@@ -1,6 +1,6 @@
 # 非黑莓高通骁龙 800 / 801 (`MSM8974`) 老旗舰 VoLTE 移植指南
 
-随着全球 2G/3G 退网（尤其是中国联通 3G 退网与电信 CDMA 退网），一加 1 (`bacon`)、小米 4 LTE (`cancro`)、索尼 Xperia Z1/Z2/Z3 (`honami`/`sirius`/`leo`)、三星 Galaxy S5 (`klte`)、LG G2/G3 等搭载 **高通骁龙 800 / 801 (`MSM8974`)** 的一代经典旗舰虽然支持 4G LTE 数据上网，但在刷入 LineageOS 17.1 / 18.1（Android 10 / 11）后普遍缺失 VoLTE 语音能力。
+随着全球 2G/3G 退网（尤其是中国联通 3G 退网与电信 CDMA 退网），一加 1 (`bacon`)、小米 4 LTE (`cancro`)、索尼 Xperia Z1/Z2/Z3 (`honami`/`sirius`/`leo`)、三星 Galaxy S5 (`klte`)、LG G2/G3 等搭载 **高通骁龙 800 / 801 (`MSM8974`)** 的一代经典旗舰虽然支持 4G LTE 数据上网，但在刷入 LineageOS 17.1 / 18.1 / 19.1（Android 10 / 11 / 12）后普遍缺失 VoLTE 语音能力。
 
 本项目的两大核心模块可以作为上述同代高通老旗舰打通原生 VoLTE 的参考蓝图。**注意：切勿在其他机型上直接盲跑 Passport 专用的 `pp_regconfig_provision_v6` 写入命令**。
 

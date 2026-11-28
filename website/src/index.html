@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Qcom32 VoLTE — 高通 32 位平台 Android 11 原生 4G VoLTE 通话栈（首发黑莓 Passport）</title>
-  <meta name="description" content="高通 32 位平台（骁龙 800/801 MSM8974）源码公开原生 4G VoLTE 与 Android 11 ImsService 通话栈，首个完整真机验证机型：黑莓 Passport（LineageOS 18.1）。个人非商用免费，支持免 Magisk 桌面一键版、免 Root 屏幕状态伴侣 App、跨平台 CLI 与社区公益 ROM 集成。">
+  <title>Qcom32 VoLTE — 高通 32 位平台 Android 11 / 12 原生 4G VoLTE 通话栈（首发黑莓 Passport）</title>
+  <meta name="description" content="高通 32 位平台（骁龙 800/801 MSM8974）源码公开原生 4G VoLTE 与 Android 11 / 12 ImsService 通话栈，首个完整真机验证机型：黑莓 Passport（LineageOS 18.1 / 19.1）。个人非商用免费，支持免 Magisk 桌面一键版、免 Root 屏幕状态伴侣 App、跨平台 CLI 与社区公益 ROM 集成。">
   <meta name="theme-color" content="#f4f5f0">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="assets/icon.png">
@@ -13,7 +13,7 @@
   <link rel="alternate" hreflang="zh-CN" href="https://qcom32-volte.octoooo.com/">
   <link rel="alternate" hreflang="en" href="https://qcom32-volte.octoooo.com/en/">
   <link rel="alternate" hreflang="x-default" href="https://qcom32-volte.octoooo.com/">
-  <meta property="og:title" content="Qcom32 VoLTE — 高通 32 位平台 Android 11 原生 4G 高清通话栈">
+  <meta property="og:title" content="Qcom32 VoLTE — 高通 32 位平台 Android 11 / 12 原生 4G 高清通话栈">
   <meta property="og:description" content="一台 Passport wolverine 完成联通通话验证；其他版本和运营商验证范围不同。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://qcom32-volte.octoooo.com/">
@@ -45,7 +45,7 @@
 
   <div class="sister-bar">
     <div class="shell">
-      <span><strong>OctoLab 经典设备 VoLTE 双项目导航：</strong>本站 <strong>Qcom32 VoLTE</strong> 面向高通 32 位 <strong>Android 11（首发黑莓 Passport LineageOS 18.1）</strong>。</span>
+      <span><strong>OctoLab 经典设备 VoLTE 双项目导航：</strong>本站 <strong>Qcom32 VoLTE</strong> 面向高通 32 位 <strong>Android 11 / 12（首发黑莓 Passport LineageOS 18.1 / 19.1）</strong>。</span>
       <span>仍在使用<strong>原厂 BlackBerry 10（OS 10.3.3）</strong>的 Q10 / Q20 / Passport / P’9983？前往姊妹项目 <a href="https://bb10-volte.octoooo.com/" target="_blank" rel="noopener noreferrer">BB10 VoLTE 官网</a> · <a href="https://github.com/Octo-o-o-o/bb10-volte" target="_blank" rel="noopener noreferrer">GitHub</a></span>
     </div>
   </div>
@@ -55,7 +55,7 @@
       <a class="brand" href="index.html" aria-label="Qcom32 VoLTE 首页">
         <img class="brand-mark" src="assets/icon.png" alt="" width="38" height="38">
         <span class="brand-name">Qcom32 VoLTE</span>
-        <span class="brand-edition">ANDROID 11 · MSM8974 · OCTOLAB</span>
+        <span class="brand-edition">ANDROID 11 / 12 · MSM8974 · OCTOLAB</span>
       </a>
       <nav class="site-nav" id="site-nav" aria-label="主导航">
         <a href="#how">分层架构</a>
@@ -86,27 +86,27 @@
       <div class="shell">
         <div class="hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>QUALCOMM 32-BIT (MSM8974) · ANDROID 11 · VERIFIED: BLACKBERRY PASSPORT</p>
-            <h1 id="hero-title">为高通 32 位老旗舰补齐<br><em>Android 11 原生 VoLTE 通话栈。</em></h1>
-            <p class="hero-lead">Qcom32 VoLTE 是 Android 11 IMS 和基带配置源码可见项目（PolyForm Noncommercial 1.0.0 + 商业授权）。仅一台 Passport SQW100-1 <code>wolverine</code>、联通 46001 完整实测。<code>oslo</code>、<code>wichita</code>、<code>keian</code>、<code>wseries</code>、<code>windermere</code> 默认只读；另有一台银色版在指定 ROM 上完成实验通话。</p>
-            <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，且 v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带；请升级至 v1.2.8-r1。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
+            <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>QUALCOMM 32-BIT (MSM8974) · ANDROID 11 / 12 · VERIFIED: BLACKBERRY PASSPORT</p>
+            <h1 id="hero-title">为高通 32 位老旗舰补齐<br><em>Android 11 / 12 原生 VoLTE 通话栈。</em></h1>
+            <p class="hero-lead">Qcom32 VoLTE 是 Android 11 / 12（API 30–32）IMS 和基带配置源码可见项目（PolyForm Noncommercial 1.0.0 + 商业授权）。仅一台 Passport SQW100-1 <code>wolverine</code>、联通 46001 在 Android 11 完整实测；同一设备在社区 LineageOS 19.1（Android 12，内置 <code>com.passport.volte</code>）也已实测双向通话与管理端只读状态。<code>oslo</code>、<code>wichita</code>、<code>keian</code>、<code>wseries</code>、<code>windermere</code> 默认只读；另有一台银色版在指定 ROM 上完成实验通话。</p>
+            <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，且 v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带；请升级至 v1.2.9-r1。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
             <div class="hero-actions">
-              <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">
+              <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">
                 <span class="button-copy"><span>下载 Windows 桌面一键版</span><small>推荐 · 无需安装 Magisk · 自带 ADB 与多机型只读体检</small></span>
                 <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
               </a>
               <a class="button button-secondary" href="#methods">查看全部 4 种使用方式</a>
             </div>
-            <p class="hero-note">当前发行：<strong data-release-version>v1.2.8-r1</strong> · 未验证版本默认只读。 <a href="guide.html">使用指南</a></p>
-            <p class="hero-note">IMS 2.10 待机优化预览。已完成电脑端连接回归，真机耗电与锁屏通话待测。 <a href="https://github.com/Octo-o-o-o/qcom32-volte/releases/tag/v1.2.7-r1">上一稳定版</a> · <a href="guide.html#radio-diagnostics">无信号只读体检</a> · <a href="guide.html#silver-edition">银色版实验流程</a></p>
+            <p class="hero-note">当前发行：<strong data-release-version>v1.2.9-r1</strong> · 支持 Android 11 / 12（API 30–32）与 ROM 内置 IMS 防冲突保护 · 未验证版本默认只读。 <a href="guide.html">使用指南</a></p>
+            <p class="hero-note">含 IMS 2.10 待机优化与 Android 12 适配；无内置 IMS 的纯净 Android 12 独立部署尚未实机验证。 <a href="guide.html#android12">Android 12 说明</a> · <a href="guide.html#radio-diagnostics">无信号只读体检</a> · <a href="guide.html#silver-edition">银色版实验流程</a></p>
           </div>
 
           <div class="hero-visual">
-            <div class="visual-index" aria-hidden="true">QCOM32 / API 30 / IMS</div>
+            <div class="visual-index" aria-hidden="true">QCOM32 / API 30-32 / IMS</div>
             <figure class="software-figure">
               <div class="software-topbar"><span>QCOM32 VOLTE STACK · OCTOLAB</span><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
               <img src="assets/og-card.png" width="1200" height="630" alt="Qcom32 VoLTE 一台 wolverine 验证概览">
-              <figcaption><span><i class="status-dot" aria-hidden="true"></i>先前版本实测：QMI_IMSA 已注册 · 原生拨号器高清通话 · 来电显示正常</span><small>v1.2.8-r1 源码</small></figcaption>
+              <figcaption><span><i class="status-dot" aria-hidden="true"></i>实测边界：Android 11 完整验收 · Android 12 内置 IMS 双向通话与免 Root 状态实测</span><small>v1.2.9-r1 源码</small></figcaption>
             </figure>
             <div class="signal-note" aria-hidden="true">
               <svg viewBox="0 0 90 44"><path d="M2 36h12l7-24 9 29 10-36 10 31h12l7-15 7 15h12"/></svg>
@@ -175,7 +175,7 @@
           <article class="method-card method-card-primary">
             <div class="method-top"><span>METHOD 01 · WINDOWS X64</span><span class="badge badge-recommended">最推荐 · 免装 Magisk</span></div>
             <h3>Windows 桌面一键激活工具</h3>
-            <p class="method-sub">qcom32-volte-1.2.8-r1-windows-x64.exe</p>
+            <p class="method-sub">qcom32-volte-1.2.9-r1-windows-x64.exe</p>
             <p>Windows 图形工具包含 ADB 与只读体检；旧发行制品不含新门禁与运行时基带识别修正。</p>
             <ul>
               <li>只需在手机「开发者选项」开启 <strong>USB 调试</strong> 与 <strong>Root 调试（Rooted debugging）</strong></li>
@@ -191,7 +191,7 @@
           <article class="method-card">
             <div class="method-top"><span>METHOD 02 · ON-DEVICE APK</span><span class="badge badge-neutral">免 su 实时面板 + 多机型体检</span></div>
             <h3>手机端独立管理与状态 App</h3>
-            <p class="method-sub">Qcom32VolteManager-1.2.8-r1.apk（org.octolab.qcom32volte）</p>
+            <p class="method-sub">Qcom32VolteManager-1.2.9-r1.apk（org.octolab.qcom32volte）</p>
             <p>安装在手机桌面的独立伴侣应用（独立签名不与 <code>UID 1001</code> 冲突），内置 SHA-256 自校验载荷、只读状态桥接与 32 位多机型识别体检面板。</p>
             <ul>
               <li><strong>无需 Magisk、无需连电脑</strong>：随时查看三网 SIM 运营商、<code>rild_ims0</code>、<code>QMI_IMSA</code> 状态，或运行 100% 只读多机型适配体检并复制 AI 提示词</li>
@@ -206,7 +206,7 @@
           <article class="method-card">
             <div class="method-top"><span>METHOD 03 · PORTABLE CLI &amp; GUI</span><span class="badge badge-neutral">macOS / Linux / 脚本党</span></div>
             <h3>跨平台便携包（CLI + Tk GUI）</h3>
-            <p class="method-sub">qcom32-volte-1.2.8-r1-portable.zip</p>
+            <p class="method-sub">qcom32-volte-1.2.9-r1-portable.zip</p>
             <p>零第三方 Python 依赖的命令行与跨平台图形工具，内置已编译签名的 ARM32 工具、双 APK 与 <code>devices/</code> Profile 库，解压即用。</p>
             <ul>
               <li><code>python3 cli/volte_ctl.py status</code> / <code>inspect-device</code> / <code>list-models</code></li>
@@ -221,9 +221,9 @@
 
           <article class="method-card">
             <div class="method-top"><span>METHOD 04 · ROM &amp; 32-BIT PORTING</span><span class="badge badge-neutral">ROM 维护者与移植开发者</span></div>
-            <h3>LineageOS 18.1 源码集成与移植套件</h3>
+            <h3>LineageOS 18.1 / 19.1 源码集成与移植套件</h3>
             <p class="method-sub">rom-integration/Android.bp + device-qcom32-volte.mk</p>
-            <p>面向 LineageOS 18.1 自编译维护者及同代高通 32 位老旗舰移植开发者的通用 Soong 编译规则与新机型 Profile 接入规范。</p>
+            <p>面向 LineageOS 18.1 / 19.1 自编译维护者及同代高通 32 位老旗舰移植开发者的通用 Soong 编译规则与新机型 Profile 接入规范。</p>
             <ul>
               <li>将通用 <code>Qcom32VolteIms</code> 直接编译进任意 32 位高通 ROM 的 <code>/system_ext/priv-app/</code></li>
               <li>提供标准化 <code>devices/&lt;id&gt;/profile.json</code> 接入流程，支持一加 1、小米 4、索尼 Z2/Z3、三星 S5 等机型扩展</li>
@@ -273,7 +273,7 @@
               <tr>
                 <td>Android 通话与来电显示</td>
                 <td>无任何 Android 端代码（文档提及的 <code>qcril.db</code> 与开机脚本在仓库 4 个脚本中均未实现）。</td>
-                <td>从零实现通用 <code>Qcom32VolteIms.apk</code> v2.8（<code>rild_ims0</code> Protobuf 引擎、持久化 <code>CarrierConfig</code>、修正 3GPP <code>CLIP→OIR</code> 极性反转与 <code>TOA=145</code> 国际前缀，彻底解决“未知来电”）。</td>
+                <td>从零实现通用 <code>Qcom32VolteIms.apk</code> v2.10（<code>rild_ims0</code> Protobuf 引擎、持久化 <code>CarrierConfig</code>、修正 3GPP <code>CLIP→OIR</code> 极性反转与 <code>TOA=145</code> 国际前缀，彻底解决“未知来电”）。</td>
               </tr>
               <tr>
                 <td>Root 前提与备份回滚</td>
@@ -305,7 +305,7 @@
             <h3>BlackBerry Passport wolverine</h3>
             <p>仅一台 SQW100-1 <code>wolverine</code> 已验证；<code>oslo</code>、<code>wichita</code>、<code>keian</code>、<code>wseries</code>、<code>windermere</code> 默认只读；其中一台银色版已走 CLI 实验路线完成呼入、呼出。</p>
             <dl>
-              <div><dt>已完整验收运营商</dt><dd>中国联通 460-01（呼出、呼入、双向 AMR-WB 语音、来电显示、LTE 保持、拔线重启自愈及全部 4 种交付方式实测通过）</dd></div>
+              <div><dt>已完整验收运营商</dt><dd>中国联通 460-01（Android 11 呼出、呼入、双向 AMR-WB 语音、来电显示、LTE 保持、拔线重启自愈及全部 4 种交付方式实测通过；社区 Android 12 LineageOS 19.1 内置 <code>com.passport.volte</code> 亦完成双向通话与免 Root 状态实测，无内置 IMS 的纯净 Android 12 独立部署待实机验证）</dd></div>
               <div><dt>电信 / 移动</dt><dd>电信 46003/46011 已验证 LTE 和 IMS。一台 46011 实测免提双向有声，听筒无声仍在排查；EPS-only 防掉线 149 秒无掉线。移动未测；FDD B3/B8 仅理论，机身无 TDD B38–41。</dd></div>
             </dl>
           </article>
@@ -345,8 +345,8 @@
         <div class="section-heading">
           <h2 id="download-title">选择对应安装包，<br><em>核对校验码即可开始。</em></h2>
           <div class="release-summary">
-            <p>当前公开版本<br><strong data-release-version>v1.2.8-r1</strong> · 个人非商用免费版（商用需授权）</p>
-            <a class="text-link" data-release-link href="https://github.com/Octo-o-o-o/qcom32-volte/releases/tag/v1.2.8-r1" target="_blank" rel="noopener noreferrer">GitHub Release 说明<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+            <p>当前公开版本<br><strong data-release-version>v1.2.9-r1</strong> · 个人非商用免费版（商用需授权）</p>
+            <a class="text-link" data-release-link href="https://github.com/Octo-o-o-o/qcom32-volte/releases/tag/v1.2.9-r1" target="_blank" rel="noopener noreferrer">GitHub Release 说明<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
           </div>
         </div>
 
@@ -355,10 +355,10 @@
             <div class="platform-heading"><svg class="platform-icon icon-fill" aria-hidden="true"><use href="#icon-windows"/></svg><span>METHOD 01 · RECOMMENDED</span></div>
             <h3>Windows 桌面版</h3>
             <p class="platform-spec"><span>Windows 10 / 11 · x64</span><span>免装 Magisk · 免装 Python/ADB</span></p>
-            <p>仅一台 wolverine 完整实测；旧版下载不含本次门禁与 .DI.4.0.1 基带修正，未经验证机型勿写入。</p>
+            <p>仅一台 wolverine 完整实测；支持 Android 11 / 12 只读检查与 ROM 内置 IMS 冲突锁定，旧版不含新门禁与 .DI.4.0.1 修正。</p>
             <div class="download-actions">
-              <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>下载 Windows 一键版 EXE</a>
-              <a class="checksum-link" data-download="windows-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">SHA-256 校验文件<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+              <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>下载 Windows 一键版 EXE</a>
+              <a class="checksum-link" data-download="windows-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">SHA-256 校验文件<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
             </div>
             <small class="package-note">独立软件未购买商业 EV 代码签名证书；若遇 SmartScreen 提示，核对 SHA-256 一致后选择“仍要运行”。</small>
           </article>
@@ -366,43 +366,43 @@
           <article class="download-card">
             <div class="platform-heading"><svg class="platform-icon" aria-hidden="true"><use href="#icon-phone"/></svg><span>METHOD 02 · ON-DEVICE COMPANION</span></div>
             <h3>Android 手机管理与状态版</h3>
-            <p class="platform-spec"><span>Qcom32VolteManager.apk</span><span>Android 11 ARM32 · 免 su 实时面板 + 多机型体检</span></p>
-            <p>手机端提供状态查看；仅一台 wolverine 实测，其他版本不得依赖旧版门禁。</p>
+            <p class="platform-spec"><span>Qcom32VolteManager.apk</span><span>Android 11 / 12 ARM32 · 免 su 实时面板 + 多机型体检</span></p>
+            <p>手机端支持读取官方与 ROM 内置 <code>com.passport.volte</code> 实时状态；仅一台 wolverine 实测，其他版本不得依赖旧版门禁。</p>
             <div class="download-actions">
-              <a class="button button-primary" data-download="manager" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/Qcom32VolteManager-1.2.8-r1.apk" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>下载手机端管理 APK</a>
-              <a class="checksum-link" data-download="manager-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/Qcom32VolteManager-1.2.8-r1.apk.sha256" target="_blank" rel="noopener noreferrer">SHA-256 校验文件<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+              <a class="button button-primary" data-download="manager" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/Qcom32VolteManager-1.2.9-r1.apk" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>下载手机端管理 APK</a>
+              <a class="checksum-link" data-download="manager-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/Qcom32VolteManager-1.2.9-r1.apk.sha256" target="_blank" rel="noopener noreferrer">SHA-256 校验文件<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
             </div>
-            <small class="package-note">已内嵌经过 SHA-256 校验的 <code>Qcom32VolteIms.apk</code> v2.8 与 <code>pp_regconfig_provision_v6</code>。</small>
+            <small class="package-note">已内嵌经过 SHA-256 校验的 <code>Qcom32VolteIms.apk</code> v2.10 与 <code>pp_regconfig_provision_v6</code>。</small>
           </article>
         </div>
 
         <div class="source-download">
           <p><strong>macOS / Linux / 社区公益 ROM 开发者包：</strong>包含跨平台便携 CLI/GUI 包、通用系统签名通话栈 APK 与完整源码包。</p>
           <div>
-            <a data-download="portable" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-portable.zip" target="_blank" rel="noopener noreferrer">跨平台便携包 ZIP</a>
-            <a data-download="rom-apk" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/Qcom32VolteIms-2.10-r1-platform.apk" target="_blank" rel="noopener noreferrer">Qcom32VolteIms 系统通话栈 APK</a>
-            <a data-download="source" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-source.zip" target="_blank" rel="noopener noreferrer">源码公开 ZIP</a>
-            <a data-download="portable-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">Portable ZIP SHA-256</a>
-            <a data-download="rom-apk-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/Qcom32VolteIms-2.10-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">IMS APK SHA-256</a>
-            <a data-download="source-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">Source ZIP SHA-256</a>
-            <a data-release-checksums href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">全部 SHA256SUMS.txt</a>
+            <a data-download="portable" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-portable.zip" target="_blank" rel="noopener noreferrer">跨平台便携包 ZIP</a>
+            <a data-download="rom-apk" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/Qcom32VolteIms-2.10-r1-platform.apk" target="_blank" rel="noopener noreferrer">Qcom32VolteIms 系统通话栈 APK</a>
+            <a data-download="source" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-source.zip" target="_blank" rel="noopener noreferrer">源码公开 ZIP</a>
+            <a data-download="portable-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">Portable ZIP SHA-256</a>
+            <a data-download="rom-apk-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/Qcom32VolteIms-2.10-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">IMS APK SHA-256</a>
+            <a data-download="source-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">Source ZIP SHA-256</a>
+            <a data-release-checksums href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">全部 SHA256SUMS.txt</a>
           </div>
         </div>
 
         <div class="mirror-note">
           <p><strong>默认通过 Cloudflare R2（<code>qcom32-downloads.octoooo.com</code>）高速直连下载，无需访问 GitHub。</strong>如遇网络波动，也可使用下方 GitHub Releases 镜像，两边文件与 SHA-256 完全一致：</p>
           <p>
-            <a data-github-download="windows" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">GitHub Windows EXE</a> ·
-            <a data-github-download="manager" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/Qcom32VolteManager-1.2.8-r1.apk" target="_blank" rel="noopener noreferrer">GitHub 手机管理 APK</a> ·
-            <a data-github-download="portable" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-portable.zip" target="_blank" rel="noopener noreferrer">GitHub 跨平台便携 ZIP</a> ·
-            <a data-github-download="rom-apk" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/Qcom32VolteIms-2.10-r1-platform.apk" target="_blank" rel="noopener noreferrer">GitHub 通话栈 APK</a> ·
-            <a data-github-download="source" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-source.zip" target="_blank" rel="noopener noreferrer">GitHub Source ZIP</a> ·
-            <a data-github-download="windows-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">GitHub Windows EXE SHA-256</a> ·
-            <a data-github-download="manager-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/Qcom32VolteManager-1.2.8-r1.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub Manager APK SHA-256</a> ·
-            <a data-github-download="portable-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP SHA-256</a> ·
-            <a data-github-download="rom-apk-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/Qcom32VolteIms-2.10-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub IMS APK SHA-256</a> ·
-            <a data-github-download="source-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Source ZIP SHA-256</a> ·
-            <a href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">GitHub SHA-256</a>
+            <a data-github-download="windows" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">GitHub Windows EXE</a> ·
+            <a data-github-download="manager" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/Qcom32VolteManager-1.2.9-r1.apk" target="_blank" rel="noopener noreferrer">GitHub 手机管理 APK</a> ·
+            <a data-github-download="portable" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-portable.zip" target="_blank" rel="noopener noreferrer">GitHub 跨平台便携 ZIP</a> ·
+            <a data-github-download="rom-apk" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/Qcom32VolteIms-2.10-r1-platform.apk" target="_blank" rel="noopener noreferrer">GitHub 通话栈 APK</a> ·
+            <a data-github-download="source" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-source.zip" target="_blank" rel="noopener noreferrer">GitHub Source ZIP</a> ·
+            <a data-github-download="windows-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">GitHub Windows EXE SHA-256</a> ·
+            <a data-github-download="manager-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/Qcom32VolteManager-1.2.9-r1.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub Manager APK SHA-256</a> ·
+            <a data-github-download="portable-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP SHA-256</a> ·
+            <a data-github-download="rom-apk-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/Qcom32VolteIms-2.10-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub IMS APK SHA-256</a> ·
+            <a data-github-download="source-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Source ZIP SHA-256</a> ·
+            <a href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">GitHub SHA-256</a>
           </p>
         </div>
       </div>
@@ -444,9 +444,10 @@
             <details><summary>Magisk?<span aria-hidden="true"></span></summary><p>实测 ROM 的桌面方式可使用 ADB Root；不同 ROM 的权限支持需自行确认。</p></details>
             <details><summary>SELinux / EFS<span aria-hidden="true"></span></summary><p>实测设备保持 Enforcing；写入前应独立备份本机 EFS。</p></details>
             <details><summary>银色版和其他版本是否验证？<span aria-hidden="true"></span></summary><p>一台 oslo 在指定 ROM 上完成实验通话。oslo、wichita、keian、wseries 和 windermere 默认只读，保留回滚。</p></details>
-            <details><summary>早期已安装旧包名 org.passport.volteims 的设备如何升级？<span aria-hidden="true"></span></summary><p>完全自动！运行 <code>v1.2.8-r1</code> 的桌面一键版或 CLI 时，工具会自动清理旧包残留、平滑迁移至新通用包名 <code>org.octolab.qcom32ims</code>（v2.8）并重新绑定持久化 <code>CarrierConfig</code>。</p></details>
-            <details><summary>来电显示正常吗？为什么早期方案会显示“未知号码”？<span aria-hidden="true"></span></summary><p>通话栈处理 3GPP <code>CLIP</code> 与 Android <code>ImsCallProfile.OIR</code> 的极性差异及国际号码格式；来显仅在此前一台联通 46001 wolverine 上实测，v2.8 本轮仅经离线/模拟验证。</p></details>
-            <details><summary>重启后无信号或提示基带不兼容怎么办？<span aria-hidden="true"></span></summary><p>v1.2.8-r1 修正了运行时基带省略 <code>MPSS</code> 前缀（如 <code>.DI.4.0.1-00158-M8974AAAAANAZM-1</code>）及免 Root 只读体检的误判，保留旧 IMS 守护进程（例如 imsqmidaemon）与基带预检，并在回滚无法打开 <code>/dev/diag</code> 时提示先恢复机外备份或刷回原版 <code>AAB982</code> <code>NON-HLOS.bin</code>；这些保护仅经离线/模拟验证，不保证恢复信号或原值。源码中的实验机型授权同样不能跳过预检。</p></details>
+            <details><summary>支持 Android 12（LineageOS 19.1）吗？ROM 内置 IMS 怎么办？<span aria-hidden="true"></span></summary><p><code>v1.2.9-r1</code> 起全栈支持 Android 11 / 12（API 30–32）。一台 <code>wolverine</code> 已在社区 LineageOS 19.1（<code>Permissive</code>，内置 <code>com.passport.volte</code> v2.10）上实测联通 46001 双向通话与免 Root 状态面板；工具会自动检测 ROM 内置包并锁定独立部署/升级以防双 IMS 冲突。无内置 IMS 的纯净 Android 12 独立部署与 <code>Enforcing</code> Android 12 尚未实机验证。</p></details>
+            <details><summary>早期已安装旧包名 org.passport.volteims 的设备如何升级？<span aria-hidden="true"></span></summary><p>完全自动！运行 <code>v1.2.9-r1</code> 的桌面一键版或 CLI 时，工具会自动清理旧包残留、平滑迁移至新通用包名 <code>org.octolab.qcom32ims</code>（v2.10）并重新绑定持久化 <code>CarrierConfig</code>（若 ROM 已内置 <code>com.passport.volte</code> 则自动跳过叠加安装）。</p></details>
+            <details><summary>来电显示正常吗？为什么早期方案会显示“未知号码”？<span aria-hidden="true"></span></summary><p>通话栈处理 3GPP <code>CLIP</code> 与 Android <code>ImsCallProfile.OIR</code> 的极性差异及国际号码格式；来显已在此前一台联通 46001 wolverine 上实测，v2.10 待机优化已通过主机连接回归与 Android 12 内置实测。</p></details>
+            <details><summary>重启后无信号或提示基带不兼容怎么办？<span aria-hidden="true"></span></summary><p>v1.2.9-r1 延续了运行时基带省略 <code>MPSS</code> 前缀（如 <code>.DI.4.0.1-00158-M8974AAAAANAZM-1</code>）及免 Root 只读体检修正，保留旧 IMS 守护进程（例如 imsqmidaemon）与基带预检，并在回滚无法打开 <code>/dev/diag</code> 时提示先恢复机外备份或刷回原版 <code>AAB982</code> <code>NON-HLOS.bin</code>；这些保护仅经离线/模拟验证，不保证恢复信号或原值。源码中的实验机型授权同样不能跳过预检。</p></details>
             <details><summary>回滚能还原原值吗？<span aria-hidden="true"></span></summary><p>不能保证。检查日志并非完整备份；固定清理会写入 00 并删除条目。请提前独立备份。</p></details>
             <details><summary>支持紧急呼叫（110/119/120/911）吗？<span aria-hidden="true"></span></summary><p>本项目属于实验性经典硬件救援方案，未经过运营商或紧急呼叫中心（E911/IMS Emergency PDN）认证。请勿将修改后的老手机作为唯一的紧急求救联络工具。</p></details>
           </div>
@@ -459,7 +460,7 @@
     <div class="shell">
       <div class="footer-brand">
         <a class="brand" href="index.html"><img class="brand-mark" src="assets/icon.png" alt="" width="38" height="38"><span class="brand-name">Qcom32 VoLTE</span></a>
-        <p>高通 32 位平台 Android 11 原生 4G VoLTE 与 ImsService 通话栈（个人非商用免费 · 商用需授权）。</p>
+        <p>高通 32 位平台 Android 11 / 12 原生 4G VoLTE 与 ImsService 通话栈（个人非商用免费 · 商用需授权）。</p>
       </div>
       <div class="footer-links">
         <a href="guide.html">使用指南</a>

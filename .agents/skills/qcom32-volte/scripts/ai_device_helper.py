@@ -32,6 +32,8 @@ from typing import Any
 PII_DIGITS_RE = re.compile(r"(?<![0-9a-fA-F])\b\d{11,20}\b(?![0-9a-fA-F])")
 
 SUPPORTED_32BIT_PLATFORMS = {"msm8974", "apq8084", "msm8226", "msm8926", "msm8610"}
+SUPPORTED_ANDROID_SDKS: tuple[int, ...] = (30, 31, 32)
+ROM_BUNDLED_IMS_PKGS: tuple[str, ...] = ("com.passport.volte",)
 CONFLICTING_LEGACY_IMS_SERVICES: tuple[str, ...] = (
     "imsqmidaemon",
     "imsdatadaemon",
@@ -256,7 +258,13 @@ def match_repo_profile(profiles: list[dict[str, Any]], device: str, model: str, 
         m = prof.get("match", {})
         if not isinstance(m, dict):
             continue
-        if int(m.get("android_sdk", 30)) != sdk_int:
+        raw_sdks = m.get("supported_android_sdks")
+        allowed_sdks = (
+            {int(x) for x in raw_sdks}
+            if isinstance(raw_sdks, list) and raw_sdks
+            else {int(m.get("android_sdk", 30))}
+        )
+        if sdk_int not in allowed_sdks:
             continue
         raw_devs = m.get("experimental_unverified_device_props" if experimental else "ro_product_device_aliases")
         dev_aliases = (
@@ -459,8 +467,16 @@ def validate_profile_dict(prof: dict[str, Any]) -> list[str]:
             errors.append("`match.ro_product_device` must be non-empty")
         if not str(m.get("ro_product_model_contains", "")).strip():
             errors.append("`match.ro_product_model_contains` must be non-empty")
-        if int(m.get("android_sdk", 0)) != 30:
-            errors.append(f"`match.android_sdk` must be 30 for Android 11 (got {m.get('android_sdk')!r})")
+        if int(m.get("android_sdk", 0)) not in SUPPORTED_ANDROID_SDKS:
+            errors.append(f"`match.android_sdk` must be in {SUPPORTED_ANDROID_SDKS} for Android 11 / 12 (got {m.get('android_sdk')!r})")
+        if "supported_android_sdks" in m:
+            raw_sdks = m.get("supported_android_sdks")
+            if (
+                not isinstance(raw_sdks, list)
+                or not raw_sdks
+                or not all(isinstance(x, int) and x in SUPPORTED_ANDROID_SDKS for x in raw_sdks)
+            ):
+                errors.append(f"`match.supported_android_sdks` must be a non-empty list of ints in {SUPPORTED_ANDROID_SDKS}")
 
     mp = prof.get("modem_provisioning")
     if not isinstance(mp, dict):
@@ -497,6 +513,10 @@ def validate_profile_dict(prof: dict[str, Any]) -> list[str]:
             errors.append("`ims_service.package` must be `org.octolab.qcom32ims`")
         if ims.get("ril_socket") != "/dev/socket/qmux_radio/rild_ims0":
             errors.append("`ims_service.ril_socket` must be `/dev/socket/qmux_radio/rild_ims0`")
+        if "rom_bundled_packages" in ims:
+            rb = ims.get("rom_bundled_packages")
+            if not isinstance(rb, list) or not rb or not all(isinstance(x, str) and x.strip() for x in rb):
+                errors.append("`ims_service.rom_bundled_packages` must be a non-empty list of package names when present")
     return errors
 
 
@@ -583,10 +603,15 @@ def classify_device_props(
     warnings: list[str] = []
     if fam:
         warnings.extend(fam.get("blocked_or_risky_variants", []))
-    if not rom_sig["prebuilt_apk_compatible"] and sdk_int == 30:
+    if not rom_sig["prebuilt_apk_compatible"] and sdk_int in SUPPORTED_ANDROID_SDKS:
         warnings.append(rom_sig["summary"])
     if selinux == "Permissive":
         warnings.append("Kernel SELinux is Permissive; Qcom32 VoLTE natively supports Enforcing and never lowers SELinux.")
+    if sdk_int >= 31 and sdk_int in SUPPORTED_ANDROID_SDKS:
+        warnings.append(
+            "Android 12 (API 31/32, LineageOS 19.1): live calls verified on one wolverine unit with ROM-bundled `com.passport.volte`; "
+            "standalone `deploy` and `rollback` on clean Android 12 ROMs without bundled IMS have not been live-tested yet."
+        )
 
     if blocker_code is not None:
         return {
@@ -599,11 +624,11 @@ def classify_device_props(
             "recommended_commands": [],
         }
 
-    if sdk_int != 30:
-        flash_hint = fam["flash_protocol"] if fam else "Unlock bootloader -> Flash TWRP/Recovery -> Flash LineageOS 18.1 (Android 11, API 30)"
+    if sdk_int not in SUPPORTED_ANDROID_SDKS:
+        flash_hint = fam["flash_protocol"] if fam else "Unlock bootloader -> Flash TWRP/Recovery -> Flash LineageOS 18.1 / 19.1 (Android 11 / 12, API 30-32)"
         return {
             "route": "NEEDS_ANDROID11_ROM_FIRST",
-            "reason": f"Connected phone is running Android SDK {sdk_int} ({build_display or 'non-Android-11'}), whereas `qcom32-volte` targets Android 11 (LineageOS 18.1, API 30).",
+            "reason": f"Connected phone is running Android SDK {sdk_int} ({build_display or 'unsupported-sdk'}), whereas `qcom32-volte` targets Android 11 / 12 (LineageOS 18.1 / 19.1, API 30-32).",
             "matched_profile": None,
             "catalog_family": fam["family_id"] if fam else None,
             "flash_protocol_hint": flash_hint,
@@ -651,10 +676,17 @@ def classify_device_props(
         }
 
     if matched_prof is not None and matched_prof.get("status") == "verified":
+        rom_bundled_list = gates.get("rom_bundled_ims_packages") if isinstance(gates.get("rom_bundled_ims_packages"), list) else []
+        rom_bundled_present = bool(rom_bundled_list) or props.get("rom_bundled_ims_present") == "true"
         if volte_healthy:
+            bundled_note = (
+                f" (via ROM-bundled `{', '.join(rom_bundled_list)}`; do NOT install standalone `org.octolab.qcom32ims` alongside it)"
+                if rom_bundled_present and rom_bundled_list
+                else (" (via ROM-bundled IMS; do NOT install standalone `org.octolab.qcom32ims`)" if rom_bundled_present else "")
+            )
             return {
                 "route": "ALREADY_ACTIVE_HEALTHY",
-                "reason": f"Verified profile `{matched_prof['profile_id']}` is matched and live VoLTE stack is already REGISTERED & healthy. Do NOT re-run EFS provisioning unnecessarily.",
+                "reason": f"Verified profile `{matched_prof['profile_id']}` is matched and live VoLTE stack is already REGISTERED & healthy{bundled_note}. Do NOT re-run EFS provisioning unnecessarily.",
                 "matched_profile": matched_prof["profile_id"],
                 "catalog_family": fam["family_id"] if fam else None,
                 "rom_signature": rom_sig,
@@ -664,14 +696,14 @@ def classify_device_props(
                     "python3 cli/volte_ctl.py install-manager",
                 ],
             }
-        ims_installed = bool(gates.get("ims_package_installed") or props.get("ims_package_installed") == "true")
+        ims_installed = bool(gates.get("ims_package_installed") or props.get("ims_package_installed") == "true" or rom_bundled_present)
         airplane_on = (props.get("airplane_mode") or "").strip() == "1"
         legacy_hits = assess_legacy_ims_daemon_conflict(props)
         if sim_state == "" and not airplane_on and ims_installed:
             return {
                 "route": "POST_DEPLOY_RADIO_LOSS_NEEDS_ROLLBACK",
                 "reason": (
-                    f"Verified profile `{matched_prof['profile_id']}` has `Qcom32VolteIms` installed, but cellular radio/SIM is unavailable "
+                    f"Verified profile `{matched_prof['profile_id']}` has an IMS service installed, but cellular radio/SIM is unavailable "
                     "(`gsm.sim.state=''`). This happens when VoLTE EFS was provisioned on an older Permissive ROM with `imsqmidaemon` or "
                     "a non-`AAB982` (`AAA*` / `DI.2.0.1`) baseband. Consider fixed `python3 cli/volte_ctl.py rollback`; original EFS values and signal recovery are not guaranteed."
                 ),
@@ -681,6 +713,24 @@ def classify_device_props(
                 "warnings": warnings,
                 "recommended_commands": [
                     "python3 cli/volte_ctl.py rollback",
+                ],
+            }
+        if rom_bundled_present:
+            pkg_desc = ", ".join(rom_bundled_list) if rom_bundled_list else ", ".join(ROM_BUNDLED_IMS_PKGS)
+            return {
+                "route": "ROM_BUNDLED_IMS_CONFLICT_GUARD",
+                "reason": (
+                    f"ROM already bundles a fork of Qcom32VolteIms ({pkg_desc}). "
+                    "Standalone `deploy` and `upgrade-apk` are blocked to prevent dual-IMS `rild_ims0` contention; "
+                    "inspect LTE/SIM status or install `Qcom32VolteManager.apk` for read-only diagnostics."
+                ),
+                "matched_profile": matched_prof["profile_id"],
+                "catalog_family": fam["family_id"] if fam else None,
+                "rom_signature": rom_sig,
+                "warnings": warnings,
+                "recommended_commands": [
+                    "python3 cli/volte_ctl.py status",
+                    "python3 cli/volte_ctl.py install-manager",
                 ],
             }
         if legacy_hits:
@@ -947,6 +997,10 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
         fw_id = extract_firmware_build_id(fw_txt)
         props["firmware_build_id"] = fw_id
     ims_pm = sh("pm path org.octolab.qcom32ims 2>/dev/null || true")
+    rom_bundled_pkgs: list[str] = []
+    for rpkg in ROM_BUNDLED_IMS_PKGS:
+        if sh(f"pm path {rpkg} 2>/dev/null || true").startswith("package:"):
+            rom_bundled_pkgs.append(rpkg)
 
     rild_sock_out = sh("ls -lZ /dev/socket/qmux_radio/rild_ims0 2>/dev/null || true")
     diag_node_out = sh("ls -lZ /dev/diag 2>/dev/null || true")
@@ -970,14 +1024,34 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
                 modem_has_syms = False
 
     svc_dump = sh("dumpsys activity service org.octolab.qcom32ims/.Qcom32VolteImsService --qmi-probe 2>/dev/null || true", timeout=25)
+    provider_dump = ""
+    if "QCOM32_VOLTE_IMS_V1" not in svc_dump:
+        for rpkg in rom_bundled_pkgs:
+            cand_dump = sh(f"dumpsys activity service {rpkg} --qmi-probe 2>/dev/null || true", timeout=25)
+            if "QCOM32_VOLTE_IMS_V1" in cand_dump or "PASSPORT_VOLTE_IMS_V1" in cand_dump:
+                svc_dump = cand_dump
+                break
+    if '"reg_status":2' not in svc_dump.replace(" ", ""):
+        for cand_pkg in ["org.octolab.qcom32ims", *rom_bundled_pkgs]:
+            p_out = sh(f"content call --uri content://{cand_pkg}.status --method get_status 2>/dev/null || true", timeout=20)
+            if "Bundle[{" in p_out and "ril_connected=" in p_out:
+                provider_dump = p_out
+                break
     tel_dbg = sh("dumpsys activity service com.android.phone/.TelephonyDebugService 2>/dev/null || true", timeout=25)
     volte_healthy = (
-        "QCOM32_VOLTE_IMS_V1" in svc_dump
-        and "rilConnected=true" in svc_dump
-        and "voiceImsReady=true" in svc_dump
-        and '"reg_status":2' in svc_dump.replace(" ", "")
-        and "mImsRegistered=true" in tel_dbg
-    )
+        (
+            "QCOM32_VOLTE_IMS_V1" in svc_dump
+            and "rilConnected=true" in svc_dump
+            and "voiceImsReady=true" in svc_dump
+            and '"reg_status":2' in svc_dump.replace(" ", "")
+        )
+        or (
+            "ril_connected=true" in provider_dump
+            and "voice_ims_ready=true" in provider_dump
+            and "reg_status=2" in provider_dump
+            and "voip=2" in provider_dump
+        )
+    ) and "mImsRegistered=true" in tel_dbg
 
     gates = {
         "rild_ims0_socket_present": "rild_ims0" in rild_sock_out and "No such file" not in rild_sock_out,
@@ -987,6 +1061,7 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
         "modem_has_ims_symbols": modem_has_syms if modem_checked else None,
         "adb_root_currently_uid0": props["adb_uid"] == "0",
         "ims_package_installed": bool(ims_pm),
+        "rom_bundled_ims_packages": rom_bundled_pkgs,
     }
 
     decision = classify_device_props(props, profiles, gates=gates, volte_healthy=volte_healthy)
@@ -1306,7 +1381,33 @@ def cmd_self_test(repo_root: Path) -> int:
     experimental_conflict = classify_device_props({**experimental_base, "gsm.sim.state": "LOADED", "init.svc.imsqmidaemon": "running"}, profiles)
     assert experimental_conflict["route"] == "EXPERIMENTAL_UNVERIFIED_EDITION"
     assert any("preflight blocks" in warning for warning in experimental_conflict["warnings"])
-    print(json.dumps({"self_test": "PASS", "assertions": 49, "catalog_families": len(DEVICE_FAMILIES)}, indent=2))
+
+    # 11. Android 12 (API 31/32) routing, ROM-bundled com.passport.volte guard, and SDK 33 rejection
+    a12_props = {
+        "ro.product.brand": "BlackBerry",
+        "ro.product.device": "wolverine",
+        "ro.product.model": "Passport",
+        "ro.board.platform": "msm8974",
+        "ro.product.cpu.abi": "armeabi-v7a",
+        "ro.build.version.sdk": "32",
+        "ro.build.tags": "test-keys",
+        "selinux": "Permissive",
+        "gsm.sim.state": "LOADED",
+        "gsm.version.baseband": live_bb,
+        "adb_uid": "2000",
+    }
+    d_a12_healthy = classify_device_props(a12_props, profiles, gates={"rom_bundled_ims_packages": ["com.passport.volte"]}, volte_healthy=True)
+    assert d_a12_healthy["route"] == "ALREADY_ACTIVE_HEALTHY"
+    assert "com.passport.volte" in d_a12_healthy["reason"]
+    d_a12_bundled_guard = classify_device_props(a12_props, profiles, gates={"rom_bundled_ims_packages": ["com.passport.volte"]}, volte_healthy=False)
+    assert d_a12_bundled_guard["route"] == "ROM_BUNDLED_IMS_CONFLICT_GUARD"
+    d_a12_clean = classify_device_props(a12_props, profiles, gates={"rom_bundled_ims_packages": []}, volte_healthy=False)
+    assert d_a12_clean["route"] == "VERIFIED_PROFILE_READY"
+    assert any("Android 12" in w for w in d_a12_clean["warnings"])
+    d_a13 = classify_device_props({**a12_props, "ro.build.version.sdk": "33"}, profiles)
+    assert d_a13["route"] == "NEEDS_ANDROID11_ROM_FIRST"
+
+    print(json.dumps({"self_test": "PASS", "assertions": 55, "catalog_families": len(DEVICE_FAMILIES)}, indent=2))
     return 0
 
 

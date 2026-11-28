@@ -11,6 +11,8 @@ const dist = path.join(root, 'dist');
 
 test('verification scope distinguishes calls, registration and unimplemented features', () => {
   assert.match(VERIFICATION_SCOPE.verifiedCalls, /46001/);
+  assert.match(VERIFICATION_SCOPE.android12, /com\.passport\.volte/);
+  assert.match(VERIFICATION_SCOPE.android12, /not yet live-verified/);
   assert.match(VERIFICATION_SCOPE.telecom, /one 46011 unit.*speakerphone.*silent earpiece/);
   assert.match(VERIFICATION_SCOPE.mobile, /untested/);
   assert.match(VERIFICATION_SCOPE.imsSms, /not implemented/);
@@ -68,6 +70,8 @@ test('guides explain combined preflight and fixed rollback limitations', async (
     assert.match(html, /AAB982/);
     assert.match(html, /(?:离线\/模拟验证|offline or with mocks only)/);
     assert.match(html, /id="radio-diagnostics"/);
+    assert.match(html, /id="android12"/);
+    assert.match(html, /com\.passport\.volte/);
     assert.match(html, /prepare-oslo-rom --apply/);
   }
 });
@@ -121,11 +125,12 @@ test('pages use canonical qcom32-volte.octoooo.com domain and cross-link bb10-vo
     assert.match(html, /https:\/\/qcom32-volte\.octoooo\.com\//);
     assert.match(html, /https:\/\/bb10-volte\.octoooo\.com\//);
     assert.match(html, /https:\/\/github\.com\/Octo-o-o-o\/bb10-volte/);
-    assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/qcom32-volte-1.2.8-r1-windows-x64.exe`));
-    assert.ok(html.includes(`${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom32-volte-1.2.8-r1-windows-x64.exe`));
+    assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/qcom32-volte-1.2.9-r1-windows-x64.exe`));
+    assert.ok(html.includes(`${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom32-volte-1.2.9-r1-windows-x64.exe`));
     assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/Qcom32VolteIms-2.10-r1-platform.apk`));
     assert.ok(html.includes('oslo'));
     assert.ok(html.includes('imsqmidaemon'));
+    assert.ok(html.includes('com.passport.volte'));
     assert.ok(html.includes('.agents/skills/qcom32-volte'));
   }
 });
@@ -155,20 +160,20 @@ test('worker 301-redirects legacy passport-volte.octoooo.com to qcom32-volte.oct
   assert.equal(await canonicalRes.text(), 'ok:/guide');
 });
 
-test('selectRelease validates full v1.2.8-r1 asset set with IMS 2.10', () => {
+test('selectRelease validates full v1.2.9-r1 asset set with IMS 2.10', () => {
   const names = buildReleaseAssetNames(RELEASE_TAG);
   assert.deepEqual(Object.values(names).sort(), [
-    'qcom32-volte-1.2.8-r1-windows-x64.exe', 'qcom32-volte-1.2.8-r1-windows-x64.exe.sha256',
-    'Qcom32VolteManager-1.2.8-r1.apk', 'Qcom32VolteManager-1.2.8-r1.apk.sha256',
+    'qcom32-volte-1.2.9-r1-windows-x64.exe', 'qcom32-volte-1.2.9-r1-windows-x64.exe.sha256',
+    'Qcom32VolteManager-1.2.9-r1.apk', 'Qcom32VolteManager-1.2.9-r1.apk.sha256',
     'Qcom32VolteIms-2.10-r1-platform.apk', 'Qcom32VolteIms-2.10-r1-platform.apk.sha256',
-    'qcom32-volte-1.2.8-r1-portable.zip', 'qcom32-volte-1.2.8-r1-portable.zip.sha256',
-    'qcom32-volte-1.2.8-r1-source.zip', 'qcom32-volte-1.2.8-r1-source.zip.sha256', 'SHA256SUMS.txt',
+    'qcom32-volte-1.2.9-r1-portable.zip', 'qcom32-volte-1.2.9-r1-portable.zip.sha256',
+    'qcom32-volte-1.2.9-r1-source.zip', 'qcom32-volte-1.2.9-r1-source.zip.sha256', 'SHA256SUMS.txt',
   ].sort());
   const mockReleases = [
     {
       tag_name: RELEASE_TAG,
       draft: false,
-      published_at: '2026-11-15T12:00:00Z',
+      published_at: '2026-11-28T14:00:00Z',
       assets: Object.values(names).map((name) => ({ name })),
     },
   ];
@@ -177,7 +182,7 @@ test('selectRelease validates full v1.2.8-r1 asset set with IMS 2.10', () => {
   assert.equal(selected.tag, RELEASE_TAG);
   assert.equal(
     selected.urls.windows,
-    `${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom32-volte-1.2.8-r1-windows-x64.exe`
+    `${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom32-volte-1.2.9-r1-windows-x64.exe`
   );
   assert.equal(
     selected.urls['rom-apk'],

@@ -1,6 +1,6 @@
 # Supported & Candidate 32-Bit Qualcomm Device Matrix (`SUPPORTED_DEVICES_MATRIX.md`)
 
-`qcom32-volte` targets **32-bit Qualcomm Snapdragon legacy platforms** (`MSM8974` Snapdragon 800/801, `APQ8084` Snapdragon 805, `MSM8926` Snapdragon 400 LTE) running **Android 11 / LineageOS 18.1 (`API 30`, `armeabi-v7a`)** where Qualcomm ended official IMS/VoLTE HAL support at Android 6.0.
+`qcom32-volte` targets **32-bit Qualcomm Snapdragon legacy platforms** (`MSM8974` Snapdragon 800/801, `APQ8084` Snapdragon 805, `MSM8926` Snapdragon 400 LTE) running **Android 11 / 12 (`LineageOS 18.1 / 19.1`, `API 30–32`, `armeabi-v7a`)** where Qualcomm ended official IMS/VoLTE HAL support at Android 6.0.
 
 Always run `python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py inspect` (or `catalog --query <model>`) before advising a user or executing commands.
 
@@ -10,7 +10,7 @@ Always run `python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py insp
 
 | Brand & Model Family | Codename(s) | SoC | Tier | Recommended Sub-Models | Hard Blockers & Trap Variants (Must Reject / Warn!) |
 | --- | --- | --- | --- | --- | --- |
-| **BlackBerry Passport** | wolverine | MSM8974 | **One SQW100-1 verified** | China Unicom 46001 | Calls, audio, caller ID, LTE and reboot verified on one device. |
+| **BlackBerry Passport** | wolverine | MSM8974 | **One SQW100-1 verified** | China Unicom 46001 | Android 11 (LineageOS 18.1): calls, audio, caller ID, LTE, reboot & 4 methods verified on one unit. Android 12 (LineageOS 19.1): calls verified on one unit with ROM-bundled `com.passport.volte` (standalone clean-ROM Android 12 deploy not yet live-verified). |
 | **Passport unverified editions** | oslo, wichita, keian, wseries, windermere | MSM8974 | **Experimental; read-only by default** | No hardware verification | CLI write requires two explicit opt-ins; rollback remains available. |
 | **Samsung Galaxy S5** | `klte`, `kltechnduo`, `klteduos`, `kltedv`, `kltekdi`, `kltekor` | `MSM8974AC` | **Candidate Port** | `SM-G900F` (Global), `SM-G9006V` (Unicom), `SM-G9008V` (CMCC), `SM-G900M`, `SM-G900T`, `SM-G900W8` | - **`SM-G900A` (AT&T)**: Permanently locked bootloader.<br>- **`SM-G900V` (Verizon CID 11)**: Locked bootloader (only eMMC CID 15 can unlock).<br>- **`SM-G900H` (`k3gxx`)**: Exynos 5422 SoC — **NOT Qualcomm**. |
 | **Xiaomi Mi 4 LTE / Mi Note** | `cancro`, `virgo` | `MSM8974AC` | **Candidate Port** | `MI 4LTE` (Unicom 4G / Telecom 4G preferred for FDD B1/B3), `MI NOTE LTE` | - **`MI 4W` / `MI 4C` (3G) / `MI 3W` (`pisces`)**: **3G-only hardware** without an LTE baseband — VoLTE is physically impossible.<br>- **`Mi 4c` (`libra`) / `Mi 4s` (`aqua`)**: 64-bit `MSM8992` (not 32-bit `qcom32-volte`).<br>- Requires **1.2 GB unified `system` partition merge** before flashing Android 11. |
@@ -36,4 +36,4 @@ When a user brings an un-flashed phone (stock Android 4.4 / 5.0 / 6.0), the AI a
    - Once TWRP is booted, instruct the user (or run via `adb shell twrp backup` where supported) to back up **`EFS` (`modemst1`, `modemst2`, `fsg`) + `boot` + `system`** and pull a copy to the host PC.
    - **Never** flash one unit's `modemst1`/`modemst2` onto another unit (contains per-device IMEI and RF calibration).
 
-Only China Telecom LTE/IMS registration is verified (calls untested; EPS-only 149 s without drops); China Mobile untested, FDD B3/B8 theoretical only, no TDD B38–41. IMS SMS is not implemented. Emergency calls are unsupported and uncertified; keep another phone. VoWiFi, video, supplementary services and non-Chinese carriers are unsupported or untested. Independently back up EFS off-device; inspection logs and fixed rollback are not original-value backup/restore. Published v1.2.4-r1 and earlier lack the edition gate, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v1.2.6-r1.
+Only China Telecom LTE/IMS registration is verified (calls untested; EPS-only 149 s without drops); China Mobile untested, FDD B3/B8 theoretical only, no TDD B38–41. IMS SMS is not implemented. Emergency calls are unsupported and uncertified; keep another phone. VoWiFi, video, supplementary services and non-Chinese carriers are unsupported or untested. Independently back up EFS off-device; inspection logs and fixed rollback are not original-value backup/restore. Published v1.2.4-r1 and earlier lack the edition gate, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v1.2.9-r1.

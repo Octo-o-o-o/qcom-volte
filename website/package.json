@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "BlackBerry Passport Android 11 Native VoLTE official website",
+  "description": "Qcom32 VoLTE — 32-bit Qualcomm Android 11 / 12 Native VoLTE official website",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",

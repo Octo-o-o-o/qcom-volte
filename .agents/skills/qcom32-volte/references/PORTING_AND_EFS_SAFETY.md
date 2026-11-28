@@ -1,6 +1,6 @@
 # 4-Gate Porting & Modem EFS Safety Runbook (`PORTING_AND_EFS_SAFETY.md`)
 
-Use this reference whenever `ai_device_helper.py inspect` returns `route: "CANDIDATE_MSM8974_PORTING"` (a 32-bit Qualcomm device on Android 11 / LineageOS 18.1 that does not yet have a `"status": "verified"` profile under `devices/*/profile.json`).
+Use this reference whenever `ai_device_helper.py inspect` returns `route: "CANDIDATE_MSM8974_PORTING"` (a 32-bit Qualcomm device on Android 11 / 12 — LineageOS 18.1 / 19.1, API 30–32 — that does not yet have a `"status": "verified"` profile under `devices/*/profile.json`).
 
 ---
 

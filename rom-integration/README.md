@@ -1,6 +1,11 @@
-# LineageOS 18.1 / Android 11 ROM 源码树原生集成指南 (`rom-integration/`)
+# LineageOS 18.1 / 19.1（Android 11 / 12）ROM 源码树原生集成指南 (`rom-integration/`)
 
-如果您是高通 32 位遗留平台（**骁龙 800 / 801 `MSM8974`**、**骁龙 805 `APQ8084`** 等，如 BlackBerry Passport `wseries`、OnePlus One `bacon`、Xiaomi Mi 4 `cancro`、Sony Xperia Z2/Z3 `sirius`/`leo`、Samsung Galaxy S5 `klte`）的 Android 11 / LineageOS 18.1 ROM 维护者，可以直接将本项目的通用通话栈 `Qcom32VolteIms`（`org.octolab.qcom32ims`）与 `libimsa_probe` 合入您的 ROM 源码树随系统编译。
+如果您是高通 32 位遗留平台（**骁龙 800 / 801 `MSM8974`**、**骁龙 805 `APQ8084`** 等，如 BlackBerry Passport `wseries`、OnePlus One `bacon`、Xiaomi Mi 4 `cancro`、Sony Xperia Z2/Z3 `sirius`/`leo`、Samsung Galaxy S5 `klte`）的 Android 11 / 12（LineageOS 18.1 / 19.1，API 30–32）ROM 维护者，可以直接将本项目的通用通话栈 `Qcom32VolteIms`（`org.octolab.qcom32ims`）与 `libimsa_probe` 合入您的 ROM 源码树随系统编译。
+
+> [!IMPORTANT]
+> **请保持官方包名 `org.octolab.qcom32ims` 与状态接口 `org.octolab.qcom32ims.status` 不变！** 若 ROM 将包名改写为其他名称（例如社区包常见的 `com.passport.volte`），不仅容易与用户后续手动安装的 `org.octolab.qcom32ims` 形成双 IMS 冲突（`v1.2.9-r1` 起工具会自动检测 `com.passport.volte` 并锁定叠加部署以防冲突），也会导致旧版管理端与 CLI 无法直接识别。
+>
+> **Android 12（LineageOS 19.1）说明**：`Qcom32VolteIms` v2.10 已在社区 LineageOS 19.1（API 32，`SELinux=Permissive`）的一台 `wolverine` 联通 46001 上验证可随系统内置完成 LTE/IMS 注册与双向通话；**严禁改动 `AndroidManifest.xml` 中零 `<uses-permission>` 约束，并保留所有含 `<intent-filter>` 组件的 `android:exported="true"` 与 `PendingIntent.FLAG_IMMUTABLE`（已内置）**。在 `SELinux=Enforcing` 的 Android 12 ROM 上请自行补齐并验证 `sepolicy` 规则。
 
 ## 一、合入 ROM 源码树的优势
 

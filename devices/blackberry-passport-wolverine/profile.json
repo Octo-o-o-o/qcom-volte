@@ -1,6 +1,6 @@
 {
   "profile_id": "blackberry-passport-wolverine",
-  "display_name": "BlackBerry Passport wolverine (one SQW100-1 verified; LineageOS 18.1 / Android 11)",
+  "display_name": "BlackBerry Passport wolverine (one SQW100-1 verified; LineageOS 18.1 / 19.1 · Android 11 / 12)",
   "status": "verified",
   "soc": "Qualcomm Snapdragon 801 (MSM8974AC, 32-bit ARMv7-A)",
   "match": {
@@ -25,6 +25,7 @@
       "Windermere"
     ],
     "android_sdk": 30,
+    "supported_android_sdks": [30, 31, 32],
     "selinux": "Enforcing"
   },
   "modem_provisioning": {
@@ -57,8 +58,11 @@
   "ims_service": {
     "package": "org.octolab.qcom32ims",
     "service_component": "org.octolab.qcom32ims/.Qcom32VolteImsService",
+    "rom_bundled_packages": [
+      "com.passport.volte"
+    ],
     "ril_socket": "/dev/socket/qmux_radio/rild_ims0",
-    "audio_hal_notes": "Native voice-ims / compress_voip tested on one wolverine unit; other editions unverified."
+    "audio_hal_notes": "Native voice-ims / compress_voip tested on one wolverine unit (Android 11 full four-method + Android 12 community ROM-bundled calls); other editions unverified."
   },
   "rf_capabilities": {
     "editions_covered": [

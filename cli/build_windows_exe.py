@@ -68,7 +68,7 @@ VSVersionInfo(
         '040904B0',
         [
           StringStruct('CompanyName', 'OctoLab'),
-          StringStruct('FileDescription', 'Qcom32 VoLTE — 32-Bit Qualcomm Android 11 Native IMS Stack Activator'),
+          StringStruct('FileDescription', 'Qcom32 VoLTE — 32-Bit Qualcomm Android 11 / 12 Native IMS Stack Activator'),
           StringStruct('FileVersion', '{version_label}'),
           StringStruct('InternalName', 'qcom32-volte'),
           StringStruct('LegalCopyright', 'Copyright (c) 2026 OctoLab (Personal Non-Commercial Free / Commercial Paid)'),

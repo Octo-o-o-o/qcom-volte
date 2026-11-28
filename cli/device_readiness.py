@@ -16,6 +16,8 @@ WEBSITE_URL = "https://qcom32-volte.octoooo.com/"
 BB10_SISTER_URL = "https://bb10-volte.octoooo.com/"
 SKILL_PATH_AGENTS = ".agents/skills/qcom32-volte/SKILL.md"
 SKILL_PATH_CLAUDE = ".claude/skills/qcom32-volte/SKILL.md"
+SUPPORTED_ANDROID_SDKS: tuple[int, ...] = (30, 31, 32)
+ROM_BUNDLED_IMS_PKGS: tuple[str, ...] = ("com.passport.volte",)
 
 PASSPORT_WSERIES_DEVICES: tuple[str, ...] = (
     "wolverine",
@@ -60,10 +62,10 @@ CATALOG_FAMILIES: list[dict[str, Any]] = [
         ],
         "name_zh": "黑莓 Passport 家族（一台 wolverine 已验证；银色版 oslo 等未验证）",
         "name_en": "BlackBerry Passport family (one wolverine verified; Silver Edition oslo and others unverified)",
-        "rom_zh": "LineageOS 18.1 (Android 11 / API 30, lineage_wseries)",
-        "rom_en": "LineageOS 18.1 (Android 11 / API 30, lineage_wseries)",
-        "status_zh": "仅一台 wolverine 真机验证；其他代号未验证，默认只读；回滚可用",
-        "status_en": "One wolverine unit verified; other codenames unverified and read-only by default; rollback available",
+        "rom_zh": "LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32, lineage_wseries)",
+        "rom_en": "LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32, lineage_wseries)",
+        "status_zh": "仅一台 wolverine 真机验证（Android 11 完整验收；Android 12 仅验证 ROM 内置 com.passport.volte 通话）；其他代号未验证，默认只读；回滚可用",
+        "status_en": "One wolverine unit verified (full Android 11 acceptance; Android 12 ROM-bundled com.passport.volte calls verified); other codenames unverified and read-only by default; rollback available",
     },
     {
         "family_id": "samsung-galaxy-s5-klte",
@@ -321,7 +323,7 @@ def identify_device_props(props: dict[str, str]) -> dict[str, Any]:
         }
 
     if is_passport_wseries(device, model):
-        if sdk_int == 30:
+        if sdk_int in SUPPORTED_ANDROID_SDKS:
             if dev_l != "wolverine":
                 return {
                     "route": "EXPERIMENTAL_UNVERIFIED_EDITION",
@@ -331,6 +333,17 @@ def identify_device_props(props: dict[str, str]) -> dict[str, Any]:
                     "name_en": "Passport unverified edition (read-only)",
                     "summary_zh": "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证；默认只读，回滚可用。",
                     "summary_en": "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证; read-only by default; rollback remains available.",
+                    "prebuilt_apk_compatible": test_keys,
+                }
+            if sdk_int >= 31:
+                return {
+                    "route": "VERIFIED_PASSPORT_READY",
+                    "family_id": "blackberry-passport-wolverine",
+                    "tier": "verified",
+                    "name_zh": "黑莓 Passport wolverine（Android 12 · 仅一台 SQW100-1 ROM 内置通话已验证）",
+                    "name_en": "BlackBerry Passport wolverine (Android 12 · ROM-bundled calls verified on one SQW100-1)",
+                    "summary_zh": "已在社区 LineageOS 19.1（Android 12）验证一台联通 46001 通过 ROM 内置 com.passport.volte 完成主被叫通话；无内置 IMS 的纯净 Android 12 独立部署尚未真机验证。",
+                    "summary_en": "Calls verified on one 46001 unit under community LineageOS 19.1 (Android 12) with ROM-bundled com.passport.volte; standalone deploy on clean Android 12 ROMs is not yet live-verified.",
                     "prebuilt_apk_compatible": test_keys,
                 }
             return {
@@ -347,10 +360,10 @@ def identify_device_props(props: dict[str, str]) -> dict[str, Any]:
             "route": "NEEDS_ANDROID11_ROM_FIRST",
             "family_id": "blackberry-passport-wolverine",
             "tier": "unverified",
-            "name_zh": "黑莓 Passport 系列（当前非 Android 11 系统）",
-            "name_en": "BlackBerry Passport Family (Requires Android 11 / API 30)",
-            "summary_zh": f"检测到 Passport ({device}) 但当前 SDK 为 {sdk_int}；原厂 BB10 系统请看 {BB10_SISTER_URL}，Android 系统请刷入 LineageOS 18.1。",
-            "summary_en": f"Passport ({device}) is on SDK {sdk_int}; visit {BB10_SISTER_URL} for BB10 OS or flash LineageOS 18.1 for Android 11.",
+            "name_zh": "黑莓 Passport 系列（当前非 Android 11 / 12 系统）",
+            "name_en": "BlackBerry Passport Family (Requires Android 11 / 12 · API 30–32)",
+            "summary_zh": f"检测到 Passport ({device}) 但当前 SDK 为 {sdk_int}；原厂 BB10 系统请看 {BB10_SISTER_URL}，Android 系统请刷入 LineageOS 18.1 / 19.1。",
+            "summary_en": f"Passport ({device}) is on SDK {sdk_int}; visit {BB10_SISTER_URL} for BB10 OS or flash LineageOS 18.1 / 19.1 for Android 11 / 12.",
             "prebuilt_apk_compatible": test_keys,
         }
 
@@ -368,15 +381,15 @@ def identify_device_props(props: dict[str, str]) -> dict[str, Any]:
     name_zh = matched_fam["name_zh"] if matched_fam else f"高通 32 位候选机型 ({model or device or 'Unknown'})"
     name_en = matched_fam["name_en"] if matched_fam else f"32-Bit Qualcomm Candidate ({model or device or 'Unknown'})"
 
-    if sdk_int != 30:
+    if sdk_int not in SUPPORTED_ANDROID_SDKS:
         return {
             "route": "NEEDS_ANDROID11_ROM_FIRST",
             "family_id": fam_id,
             "tier": "candidate",
             "name_zh": name_zh,
             "name_en": name_en,
-            "summary_zh": f"当前系统为 Android SDK {sdk_int}；请先刷入 LineageOS 18.1 (Android 11 / API 30)，再使用 AI + GitHub 仓库内置 Skill 完成 4-Gate 适配。",
-            "summary_en": f"Currently running Android SDK {sdk_int}; flash LineageOS 18.1 (Android 11 / API 30) first, then adapt via AI + GitHub repo Skill.",
+            "summary_zh": f"当前系统为 Android SDK {sdk_int}；请先刷入 LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32)，再使用 AI + GitHub 仓库内置 Skill 完成 4-Gate 适配。",
+            "summary_en": f"Currently running Android SDK {sdk_int}; flash LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32) first, then adapt via AI + GitHub repo Skill.",
             "prebuilt_apk_compatible": test_keys,
         }
 
@@ -386,8 +399,8 @@ def identify_device_props(props: dict[str, str]) -> dict[str, Any]:
         "tier": "candidate",
         "name_zh": name_zh,
         "name_en": name_en,
-        "summary_zh": "通用 Android 11 通话栈 Qcom32VolteIms 可直接复用；为防止误覆写移动数据/彩信槽位，基带写入已保护锁定，请用 AI + GitHub 仓库内置 Skill 自助适配。",
-        "summary_en": "Generic Qcom32VolteIms stack is reusable; direct EFS write is locked to protect data/MMS PDP slots — self-adapt safely with AI + GitHub repo Skill.",
+        "summary_zh": "通用 Android 11 / 12 通话栈 Qcom32VolteIms 可直接复用；为防止误覆写移动数据/彩信槽位，基带写入已保护锁定，请用 AI + GitHub 仓库内置 Skill 自助适配。",
+        "summary_en": "Generic Qcom32VolteIms stack is reusable on Android 11 / 12; direct EFS write is locked to protect data/MMS PDP slots — self-adapt safely with AI + GitHub repo Skill.",
         "prebuilt_apk_compatible": test_keys,
     }
 
@@ -641,6 +654,12 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
         ).strip()
     )
 
+    rom_bundled_ims_pkgs: list[str] = []
+    for rpkg in ROM_BUNDLED_IMS_PKGS:
+        pm_out = sanitize_text(adb.shell(f"pm path {rpkg} 2>/dev/null || true", timeout=10, check=False).strip())
+        if pm_out.startswith("package:"):
+            rom_bundled_ims_pkgs.append(rpkg)
+
     match = dict(identify_device_props(props))
     sdk_str = props.get("ro.build.version.sdk") or "0"
     sdk_int = int(sdk_str) if sdk_str.isdigit() else 0
@@ -657,7 +676,7 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
         else None
     )
     radio_startup_unavailable = False
-    if (is_passport and sdk_int == 30 and props.get("gsm.sim.state") == "LOADED"
+    if (is_passport and sdk_int in SUPPORTED_ANDROID_SDKS and props.get("gsm.sim.state") == "LOADED"
             and not props.get("gsm.version.baseband")
             and props.get("gsm.network.type", "").lower() in ("", "unknown")
             and fw_build_id in ("", "AAB982")
@@ -670,21 +689,40 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
             for line in registry.splitlines()
         )
 
-    # Gate 1: Android 11 (SDK 30) & Platform Signature
+    # Gate 1: Android 11 / 12 (SDK 30-32) & Platform Signature
+    os_ver_label = props.get("ro.build.version.release") or ("11" if sdk_int == 30 else ("12" if sdk_int in (31, 32) else "?"))
     selinux_note_zh = "；注意当前内核为 SELinux Permissive，建议确认无旧版 vendor 守护进程冲突" if selinux.lower() == "permissive" else ""
     selinux_note_en = "; note kernel is SELinux Permissive — verify no legacy vendor daemon conflicts" if selinux.lower() == "permissive" else ""
-    if sdk_int == 30 and test_keys:
+    bundled_note_zh = (
+        f"；检出 ROM 已内置 IMS 服务（{', '.join(rom_bundled_ims_pkgs)}），已自动防冲突锁定独立激活/升级"
+        if rom_bundled_ims_pkgs
+        else (
+            "；无内置 IMS 的纯净 Android 12 独立部署尚未真机验证"
+            if (sdk_int >= 31 and is_passport)
+            else ""
+        )
+    )
+    bundled_note_en = (
+        f"; ROM-bundled IMS detected ({', '.join(rom_bundled_ims_pkgs)}) — standalone deploy/upgrade locked to avoid dual-IMS conflict"
+        if rom_bundled_ims_pkgs
+        else (
+            "; standalone Android 12 deploy on clean ROMs without bundled IMS is not yet live-verified"
+            if (sdk_int >= 31 and is_passport)
+            else ""
+        )
+    )
+    if sdk_int in SUPPORTED_ANDROID_SDKS and test_keys:
         g1_status = "PASS"
-        g1_zh = f"通过（Android 11 SDK 30 + test-keys，可直接安装预编译 Qcom32VolteIms.apk{selinux_note_zh}）"
-        g1_en = f"PASS (Android 11 SDK 30 + test-keys; prebuilt Qcom32VolteIms.apk installs directly{selinux_note_en})"
-    elif sdk_int == 30:
+        g1_zh = f"通过（Android {os_ver_label} SDK {sdk_int} + test-keys，可直接安装预编译 Qcom32VolteIms.apk{selinux_note_zh}{bundled_note_zh}）"
+        g1_en = f"PASS (Android {os_ver_label} SDK {sdk_int} + test-keys; prebuilt Qcom32VolteIms.apk installs directly{selinux_note_en}{bundled_note_en})"
+    elif sdk_int in SUPPORTED_ANDROID_SDKS:
         g1_status = "WARN_RELEASE_KEYS"
-        g1_zh = f"注意（Android 11 SDK 30，但签名为 `{props.get('ro.build.tags')}`；需用 ROM 平台密钥重签 APK 或通过 rom-integration/ 集成）"
-        g1_en = f"WARN (Android 11 SDK 30 with `{props.get('ro.build.tags')}`; re-sign APK with ROM platform key or use rom-integration/)"
+        g1_zh = f"注意（Android {os_ver_label} SDK {sdk_int}，但签名为 `{props.get('ro.build.tags')}`；需用 ROM 平台密钥重签 APK 或通过 rom-integration/ 集成{bundled_note_zh}）"
+        g1_en = f"WARN (Android {os_ver_label} SDK {sdk_int} with `{props.get('ro.build.tags')}`; re-sign APK with ROM platform key or use rom-integration/{bundled_note_en})"
     else:
         g1_status = "FAIL_NEEDS_ANDROID11"
-        g1_zh = f"未满足（当前 SDK {sdk_int} / Android {props.get('ro.build.version.release') or '?'}，需先刷入 LineageOS 18.1 Android 11）"
-        g1_en = f"FAIL (Running SDK {sdk_int} / Android {props.get('ro.build.version.release') or '?'}; flash LineageOS 18.1 Android 11 first)"
+        g1_zh = f"未满足（当前 SDK {sdk_int} / Android {props.get('ro.build.version.release') or '?'}，需先刷入 LineageOS 18.1 / 19.1 Android 11 / 12）"
+        g1_en = f"FAIL (Running SDK {sdk_int} / Android {props.get('ro.build.version.release') or '?'}; flash LineageOS 18.1 / 19.1 Android 11 / 12 first)"
 
     # Gate 2: QCRIL IMS Socket, /dev/diag & Legacy IMS Daemon Conflict
     rild_ok = "rild_ims0" in rild_ls and "No such file" not in rild_ls
@@ -743,7 +781,7 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
 
     if g3_status == "FAIL_RADIO_STARTUP_UNAVAILABLE":
         match.update(route="PASSPORT_RADIO_STARTUP_UNAVAILABLE", summary_zh=g3_zh, summary_en=g3_en)
-    elif is_passport and sdk_int == 30 and (
+    elif is_passport and sdk_int in SUPPORTED_ANDROID_SDKS and (
         legacy_conflict["conflicting"] or (passport_bb is not None and not passport_bb["compatible"])
     ):
         reasons_zh: list[str] = []
@@ -805,6 +843,7 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
         "shell_uid": uid_out,
         "selinux": selinux,
         "firmware_build_id": fw_build_id,
+        "rom_bundled_ims_packages": rom_bundled_ims_pkgs,
         "legacy_ims_conflict": legacy_conflict,
         "passport_baseband_check": passport_bb,
         "props": props,
@@ -1234,5 +1273,54 @@ def run_unit_tests() -> int:
     check(airplane["catalog_match"]["route"] != "PASSPORT_RADIO_STARTUP_UNAVAILABLE", "Airplane mode excluded from radio diagnosis")
     legacy_radio = run_readonly_readiness_audit(_MockPassportAdb(radio_down=True, fw="build_id:AAA596"))
     check(legacy_radio["catalog_match"]["route"] == "NEEDS_ROM_OR_BASEBAND_UPGRADE", "Known incompatible modem remains blocked")
+
+    # 6. Android 12 (SDK 31/32) support & ROM-bundled IMS detection
+    for sdk12 in ("31", "32"):
+        m12 = identify_device_props({
+            "ro.product.brand": "BlackBerry",
+            "ro.product.model": "Passport",
+            "ro.product.device": "wolverine",
+            "ro.board.platform": "msm8974",
+            "ro.product.cpu.abi": "armeabi-v7a",
+            "ro.build.version.sdk": sdk12,
+            "ro.build.tags": "test-keys",
+        })
+        check(m12["route"] == "VERIFIED_PASSPORT_READY" and "Android 12" in m12["name_en"], f"wolverine SDK {sdk12} ready")
+        o12 = identify_device_props({
+            "ro.product.brand": "BlackBerry",
+            "ro.product.model": "Passport Silver Edition",
+            "ro.product.device": "oslo",
+            "ro.board.platform": "msm8974",
+            "ro.product.cpu.abi": "armeabi-v7a",
+            "ro.build.version.sdk": sdk12,
+            "ro.build.tags": "test-keys",
+        })
+        check(o12["route"] == "EXPERIMENTAL_UNVERIFIED_EDITION", f"oslo SDK {sdk12} stays experimental")
+    m33 = identify_device_props({
+        "ro.product.brand": "BlackBerry",
+        "ro.product.model": "Passport",
+        "ro.product.device": "wolverine",
+        "ro.board.platform": "msm8974",
+        "ro.product.cpu.abi": "armeabi-v7a",
+        "ro.build.version.sdk": "33",
+        "ro.build.tags": "test-keys",
+    })
+    check(m33["route"] == "NEEDS_ANDROID11_ROM_FIRST", "SDK 33 rejected cleanly")
+
+    class _MockPassportA12BundledAdb(_MockPassportAdb):
+        def shell(self, cmd: str, timeout: int = 15, check: bool = False) -> str:
+            if cmd == "getprop ro.build.version.sdk":
+                return "32"
+            if cmd == "getprop ro.build.version.release":
+                return "12"
+            if "pm path com.passport.volte" in cmd:
+                return "package:/system/system_ext/priv-app/Volte/Volte.apk"
+            return super().shell(cmd, timeout=timeout, check=check)
+
+    a12_audit = run_readonly_readiness_audit(_MockPassportA12BundledAdb(uid="2000"))
+    check(a12_audit["catalog_match"]["route"] == "VERIFIED_PASSPORT_READY", "Android 12 wolverine audit ready")
+    check(a12_audit["gates"]["gate1_rom"]["status"] == "PASS", "Android 12 SDK 32 passes Gate 1")
+    check(a12_audit["rom_bundled_ims_packages"] == ["com.passport.volte"], "ROM-bundled com.passport.volte detected")
+    check("com.passport.volte" in a12_audit["gates"]["gate1_rom"]["detail_zh"], "Gate 1 ZH notes ROM-bundled IMS")
 
     return assertions

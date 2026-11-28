@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Qcom32 VoLTE — Clean-Room 4G VoLTE &amp; Android 11 ImsService Stack for 32-Bit Qualcomm Platforms</title>
-  <meta name="description" content="Clean-room source-available 4G VoLTE and Android 11 ImsService stack for 32-bit Qualcomm Snapdragon 800/801 (MSM8974) platforms — first verified device profile: BlackBerry Passport on LineageOS 18.1. Free for personal non-commercial use.">
+  <title>Qcom32 VoLTE — Clean-Room 4G VoLTE &amp; Android 11 / 12 ImsService Stack for 32-Bit Qualcomm Platforms</title>
+  <meta name="description" content="Clean-room source-available 4G VoLTE and Android 11 / 12 ImsService stack for 32-bit Qualcomm Snapdragon 800/801 (MSM8974) platforms — first verified device profile: BlackBerry Passport on LineageOS 18.1 / 19.1. Free for personal non-commercial use.">
   <meta name="theme-color" content="#f4f5f0">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="../assets/icon.png">
@@ -13,7 +13,7 @@
   <link rel="alternate" hreflang="zh-CN" href="https://qcom32-volte.octoooo.com/">
   <link rel="alternate" hreflang="en" href="https://qcom32-volte.octoooo.com/en/">
   <link rel="alternate" hreflang="x-default" href="https://qcom32-volte.octoooo.com/">
-  <meta property="og:title" content="Qcom32 VoLTE — 32-Bit Qualcomm Android 11 VoLTE &amp; ImsService Stack">
+  <meta property="og:title" content="Qcom32 VoLTE — 32-Bit Qualcomm Android 11 / 12 VoLTE &amp; ImsService Stack">
   <meta property="og:description" content="One Passport wolverine unit verified for Unicom calls; other editions and carriers have different evidence limits.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://qcom32-volte.octoooo.com/en/">
@@ -45,7 +45,7 @@
 
   <div class="sister-bar">
     <div class="shell">
-      <span><strong>OctoLab Classic VoLTE Ecosystem:</strong> <strong>Qcom32 VoLTE</strong> targets 32-bit Qualcomm <strong>Android 11 (first verified profile: BlackBerry Passport LineageOS 18.1)</strong>.</span>
+      <span><strong>OctoLab Classic VoLTE Ecosystem:</strong> <strong>Qcom32 VoLTE</strong> targets 32-bit Qualcomm <strong>Android 11 / 12 (first verified profile: BlackBerry Passport LineageOS 18.1 / 19.1)</strong>.</span>
       <span>Running stock <strong>BlackBerry 10 (OS 10.3.3)</strong> on Q10 / Q20 / Passport / P’9983? Visit our sister project <a href="https://bb10-volte.octoooo.com/en/" target="_blank" rel="noopener noreferrer">BB10 VoLTE</a> · <a href="https://github.com/Octo-o-o-o/bb10-volte" target="_blank" rel="noopener noreferrer">GitHub</a></span>
     </div>
   </div>
@@ -55,7 +55,7 @@
       <a class="brand" href="index.html" aria-label="Qcom32 VoLTE Home">
         <img class="brand-mark" src="../assets/icon.png" alt="" width="38" height="38">
         <span class="brand-name">Qcom32 VoLTE</span>
-        <span class="brand-edition">ANDROID 11 · MSM8974 · OCTOLAB</span>
+        <span class="brand-edition">ANDROID 11 / 12 · MSM8974 · OCTOLAB</span>
       </a>
       <nav class="site-nav" id="site-nav" aria-label="Main navigation">
         <a href="#how">Architecture</a>
@@ -86,27 +86,27 @@
       <div class="shell">
         <div class="hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>QUALCOMM 32-BIT (MSM8974) · ANDROID 11 · VERIFIED: BLACKBERRY PASSPORT</p>
-            <h1 id="hero-title">Native 4G VoLTE &amp; Android 11<br><code>ImsService</code> for <em>32-bit Snapdragon.</em></h1>
-            <p class="hero-lead">Qcom32 VoLTE is a source-available Android 11 IMS and modem project (PolyForm Noncommercial 1.0.0; commercial license available). Only one Passport SQW100-1 <code>wolverine</code> on China Unicom 46001 was fully verified. <code>oslo</code>, <code>wichita</code>, <code>keian</code>, <code>wseries</code>, and <code>windermere</code> default to read-only. One Silver Edition completed experimental calls on the specified ROM.</p>
-            <p class="hero-note"><strong>⚠️ Emergency calls are not supported or certified; keep another phone.</strong> On LTE-only networks 110/112/911 may be unreachable. Back up modem EFS independently and keep it off-device before writing; use at your own risk. Inspection logs are not restorable backups and fixed rollback cannot guarantee original values. Independently back up modemst1, modemst2 and fsg. v1.2.4-r1 and earlier still permit one-click writes on unverified editions, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v1.2.8-r1. The v1.2.4 preflight/auto-rollback and v1.2.6 baseband-check fixes have offline/mock evidence only, not tests on a failing real device.</p>
+            <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>QUALCOMM 32-BIT (MSM8974) · ANDROID 11 / 12 · VERIFIED: BLACKBERRY PASSPORT</p>
+            <h1 id="hero-title">Native 4G VoLTE &amp; Android 11 / 12<br><code>ImsService</code> for <em>32-bit Snapdragon.</em></h1>
+            <p class="hero-lead">Qcom32 VoLTE is a source-available Android 11 / 12 (API 30–32) IMS and modem project (PolyForm Noncommercial 1.0.0; commercial license available). Only one Passport SQW100-1 <code>wolverine</code> on China Unicom 46001 was fully verified on Android 11; the same unit also completed two-way calls and read-only manager verification on community LineageOS 19.1 (Android 12, bundling <code>com.passport.volte</code>). <code>oslo</code>, <code>wichita</code>, <code>keian</code>, <code>wseries</code>, and <code>windermere</code> default to read-only. One Silver Edition completed experimental calls on the specified ROM.</p>
+            <p class="hero-note"><strong>⚠️ Emergency calls are not supported or certified; keep another phone.</strong> On LTE-only networks 110/112/911 may be unreachable. Back up modem EFS independently and keep it off-device before writing; use at your own risk. Inspection logs are not restorable backups and fixed rollback cannot guarantee original values. Independently back up modemst1, modemst2 and fsg. v1.2.4-r1 and earlier still permit one-click writes on unverified editions, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v1.2.9-r1. The v1.2.4 preflight/auto-rollback and v1.2.6 baseband-check fixes have offline/mock evidence only, not tests on a failing real device.</p>
             <div class="hero-actions">
-              <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">
+              <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">
                 <span class="button-copy"><span>Download Windows Activator EXE</span><small>Recommended · No Magisk Needed · Bundled ADB &amp; Read-Only Check</small></span>
                 <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
               </a>
               <a class="button button-secondary" href="#methods">Explore All 4 Methods</a>
             </div>
-            <p class="hero-note">Published release: <strong data-release-version>v1.2.8-r1</strong> · unverified editions are read-only by default. <a href="guide.html">Setup guide</a></p>
-            <p class="hero-note">IMS 2.10 standby preview. Host connection checks passed. Handset power and lock-screen calling await verification. <a href="https://github.com/Octo-o-o-o/qcom32-volte/releases/tag/v1.2.7-r1">Previous stable release</a> ·  <a href="guide.html#radio-diagnostics">Read-only radio check</a> · <a href="guide.html#silver-edition">Silver Edition workflow</a></p>
+            <p class="hero-note">Published release: <strong data-release-version>v1.2.9-r1</strong> · Android 11 / 12 (API 30–32) &amp; ROM-bundled IMS conflict guard · unverified editions are read-only by default. <a href="guide.html">Setup guide</a></p>
+            <p class="hero-note">Includes IMS 2.10 standby optimization and Android 12 support; standalone deploy on clean Android 12 ROMs without bundled IMS is not yet live-verified. <a href="guide.html#android12">Android 12 notes</a> · <a href="guide.html#radio-diagnostics">Read-only radio check</a> · <a href="guide.html#silver-edition">Silver Edition workflow</a></p>
           </div>
 
           <div class="hero-visual">
-            <div class="visual-index" aria-hidden="true">QCOM32 / API 30 / IMS</div>
+            <div class="visual-index" aria-hidden="true">QCOM32 / API 30-32 / IMS</div>
             <figure class="software-figure">
               <div class="software-topbar"><span>QCOM32 VOLTE STACK · OCTOLAB</span><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
-              <img src="../assets/og-card.png" width="1200" height="630" alt="Qcom32 VoLTE 32-bit Qualcomm Android 11 VoLTE stack overview">
-              <figcaption><span><i class="status-dot" aria-hidden="true"></i>Earlier version: QMI_IMSA Registered · Stock Dialer HD Voice · Working Caller ID</span><small>v1.2.8-r1 source</small></figcaption>
+              <img src="../assets/og-card.png" width="1200" height="630" alt="Qcom32 VoLTE 32-bit Qualcomm Android 11 and 12 VoLTE stack overview">
+              <figcaption><span><i class="status-dot" aria-hidden="true"></i>Verified scope: Full Android 11 acceptance · Android 12 bundled-IMS calls &amp; zero-su status verified</span><small>v1.2.9-r1 source</small></figcaption>
             </figure>
             <div class="signal-note" aria-hidden="true">
               <svg viewBox="0 0 90 44"><path d="M2 36h12l7-24 9 29 10-36 10 31h12l7-15 7 15h12"/></svg>
@@ -175,7 +175,7 @@
           <article class="method-card method-card-primary">
             <div class="method-top"><span>METHOD 01 · WINDOWS X64</span><span class="badge badge-recommended">Recommended · No Magisk</span></div>
             <h3>Standalone Windows Desktop Activator</h3>
-            <p class="method-sub">qcom32-volte-1.2.8-r1-windows-x64.exe</p>
+            <p class="method-sub">qcom32-volte-1.2.9-r1-windows-x64.exe</p>
             <p>Windows GUI includes ADB and a read-only inspection panel; legacy releases predate the edition gate and .DI.4.0.1 baseband fix.</p>
             <ul>
               <li>Enable <strong>USB debugging</strong> + <strong>Rooted debugging</strong> in LineageOS Developer Options</li>
@@ -191,7 +191,7 @@
           <article class="method-card">
             <div class="method-top"><span>METHOD 02 · ON-DEVICE APK</span><span class="badge badge-neutral">Zero-su Dashboard + AI Check</span></div>
             <h3>Android Companion Manager App</h3>
-            <p class="method-sub">Qcom32VolteManager-1.2.8-r1.apk (org.octolab.qcom32volte)</p>
+            <p class="method-sub">Qcom32VolteManager-1.2.9-r1.apk (org.octolab.qcom32volte)</p>
             <p>Standalone user-space app (signed with its own key so it never collides with <code>UID 1001</code>) embedding SHA-256-verified payloads and the 32-bit Read-Only Porting panel.</p>
             <ul>
               <li><strong>Works without Magisk or USB</strong>: view live carrier PLMN, <code>rild_ims0</code>, <code>QMI_IMSA</code> status, or run a 100% read-only 32-bit readiness check &amp; copy an AI porting prompt</li>
@@ -206,7 +206,7 @@
           <article class="method-card">
             <div class="method-top"><span>METHOD 03 · PORTABLE CLI &amp; GUI</span><span class="badge badge-neutral">macOS / Linux / Power Users</span></div>
             <h3>Cross-Platform Portable Bundle</h3>
-            <p class="method-sub">qcom32-volte-1.2.8-r1-portable.zip</p>
+            <p class="method-sub">qcom32-volte-1.2.9-r1-portable.zip</p>
             <p>Zero-dependency Python 3 CLI and Tkinter GUI paired with prebuilt ARM32 binaries, signed APKs, and <code>devices/</code> profiles.</p>
             <ul>
               <li><code>python3 cli/volte_ctl.py status</code> / <code>inspect-device</code> / <code>list-models</code></li>
@@ -221,9 +221,9 @@
 
           <article class="method-card">
             <div class="method-top"><span>METHOD 04 · ROM &amp; 32-BIT PORTING</span><span class="badge badge-neutral">ROM Maintainers</span></div>
-            <h3>LineageOS 18.1 Source Kit &amp; Porting Guide</h3>
+            <h3>LineageOS 18.1 / 19.1 Source Kit &amp; Porting Guide</h3>
             <p class="method-sub">rom-integration/Android.bp + device-qcom32-volte.mk</p>
-            <p>Drop-in Soong build rules to bake <code>Qcom32VolteIms</code> into <code>/system_ext/priv-app/</code>, plus device profile onboarding docs for fellow 32-bit Snapdragon flagships.</p>
+            <p>Drop-in Soong build rules to bake <code>Qcom32VolteIms</code> into <code>/system_ext/priv-app/</code> on Android 11 / 12, plus device profile onboarding docs for fellow 32-bit Snapdragon flagships.</p>
             <ul>
               <li>Integrates cleanly into any 32-bit Qualcomm LineageOS 18.1 tree</li>
               <li>Includes porting roadmap for OnePlus One, Xperia Z2/Z3, Galaxy S5, Mi 4, LG G3, and HTC One M8</li>
@@ -273,7 +273,7 @@
               <tr>
                 <td>Android Stack &amp; Caller ID</td>
                 <td>Zero Android app code (README mentions of <code>qcril.db</code> and boot scripts are unimplemented in its 4 shell scripts).</td>
-                <td>Clean-room <code>Qcom32VolteIms.apk</code> v2.8 (<code>rild_ims0</code> protobuf engine, persistent <code>CarrierConfig</code>, 3GPP <code>CLIP→OIR</code> + <code>TOA=145</code> Caller ID fix).</td>
+                <td>Clean-room <code>Qcom32VolteIms.apk</code> v2.10 (<code>rild_ims0</code> protobuf engine, persistent <code>CarrierConfig</code>, 3GPP <code>CLIP→OIR</code> + <code>TOA=145</code> Caller ID fix).</td>
               </tr>
               <tr>
                 <td>Root &amp; Rollback Safety</td>
@@ -305,7 +305,7 @@
             <h3>BlackBerry Passport wolverine</h3>
             <p>One SQW100-1 <code>wolverine</code> verified; <code>oslo</code>, <code>wichita</code>, <code>keian</code>, <code>wseries</code> and <code>windermere</code> have no live hardware verification.</p>
             <dl>
-              <div><dt>Live-Verified Carrier</dt><dd>China Unicom 460-01 (MO/MT calls, AMR-WB HD voice, Caller ID, LTE retention, reboot survival, and all 4 delivery workflows)</dd></div>
+              <div><dt>Live-Verified Carrier</dt><dd>China Unicom 460-01 (Android 11: MO/MT calls, AMR-WB HD voice, Caller ID, LTE retention, reboot survival, and all 4 delivery workflows; Android 12 community LineageOS 19.1 with ROM-bundled <code>com.passport.volte</code>: two-way calls &amp; zero-su manager status verified; standalone clean Android 12 deploy not yet live-verified)</dd></div>
               <div><dt>Telecom / Mobile</dt><dd>Telecom 46003/46011: LTE and IMS registration verified. One 46011 unit had two-way speakerphone audio and a silent earpiece; EPS-only fix observed for 149 seconds without drops. China Mobile untested; FDD B3/B8 theoretical only, no TDD B38–41.</dd></div>
             </dl>
           </article>
@@ -345,8 +345,8 @@
         <div class="section-heading">
           <h2 id="download-title">Pick your package,<br><em>verify its checksum, and start.</em></h2>
           <div class="release-summary">
-            <p>Current Release<br><strong data-release-version>v1.2.8-r1</strong> · Personal Non-Commercial Free / Commercial Paid</p>
-            <a class="text-link" data-release-link href="https://github.com/Octo-o-o-o/qcom32-volte/releases/tag/v1.2.8-r1" target="_blank" rel="noopener noreferrer">Release Notes<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+            <p>Current Release<br><strong data-release-version>v1.2.9-r1</strong> · Personal Non-Commercial Free / Commercial Paid</p>
+            <a class="text-link" data-release-link href="https://github.com/Octo-o-o-o/qcom32-volte/releases/tag/v1.2.9-r1" target="_blank" rel="noopener noreferrer">Release Notes<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
           </div>
         </div>
 
@@ -355,10 +355,10 @@
             <div class="platform-heading"><svg class="platform-icon icon-fill" aria-hidden="true"><use href="#icon-windows"/></svg><span>METHOD 01 · RECOMMENDED</span></div>
             <h3>Windows Desktop</h3>
             <p class="platform-spec"><span>Windows 10 / 11 · x64</span><span>No Magisk · Bundled Python/ADB</span></p>
-            <p>Only one wolverine unit was fully tested; unverified editions are read-only by default.</p>
+            <p>Only one wolverine unit was fully tested; supports Android 11 / 12 read-only checks and ROM-bundled IMS conflict locking; unverified editions remain read-only.</p>
             <div class="download-actions">
-              <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download Windows EXE</a>
-              <a class="checksum-link" data-download="windows-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">SHA-256 Checksum<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+              <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download Windows EXE</a>
+              <a class="checksum-link" data-download="windows-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">SHA-256 Checksum<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
             </div>
             <small class="package-note">Unsigned independent binary; verify the SHA-256 hash before running if Windows SmartScreen prompts.</small>
           </article>
@@ -366,43 +366,43 @@
           <article class="download-card">
             <div class="platform-heading"><svg class="platform-icon" aria-hidden="true"><use href="#icon-phone"/></svg><span>METHOD 02 · ON-DEVICE COMPANION</span></div>
             <h3>Android Companion</h3>
-            <p class="platform-spec"><span>Qcom32VolteManager.apk</span><span>Android 11 ARM32 · Zero-su Status + AI Check</span></p>
-            <p>The phone app offers status checks; only one wolverine unit was tested, and unverified editions are read-only by default.</p>
+            <p class="platform-spec"><span>Qcom32VolteManager.apk</span><span>Android 11 / 12 ARM32 · Zero-su Status + AI Check</span></p>
+            <p>Reads live status from both official and ROM-bundled <code>com.passport.volte</code> services; only one wolverine unit was tested, and unverified editions stay read-only.</p>
             <div class="download-actions">
-              <a class="button button-primary" data-download="manager" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/Qcom32VolteManager-1.2.8-r1.apk" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download Companion APK</a>
-              <a class="checksum-link" data-download="manager-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/Qcom32VolteManager-1.2.8-r1.apk.sha256" target="_blank" rel="noopener noreferrer">SHA-256 Checksum<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+              <a class="button button-primary" data-download="manager" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/Qcom32VolteManager-1.2.9-r1.apk" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download Companion APK</a>
+              <a class="checksum-link" data-download="manager-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/Qcom32VolteManager-1.2.9-r1.apk.sha256" target="_blank" rel="noopener noreferrer">SHA-256 Checksum<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
             </div>
-            <small class="package-note">Embeds SHA-256-verified <code>Qcom32VolteIms.apk</code> v2.8 and <code>pp_regconfig_provision_v6</code>.</small>
+            <small class="package-note">Embeds SHA-256-verified <code>Qcom32VolteIms.apk</code> v2.10 and <code>pp_regconfig_provision_v6</code>.</small>
           </article>
         </div>
 
         <div class="source-download">
           <p><strong>macOS / Linux / Free Community ROM Maintainers:</strong> Portable CLI/GUI bundle, platform-signed generic IMS APK, and clean source archive.</p>
           <div>
-            <a data-download="portable" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-portable.zip" target="_blank" rel="noopener noreferrer">Portable CLI/GUI ZIP</a>
-            <a data-download="rom-apk" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/Qcom32VolteIms-2.10-r1-platform.apk" target="_blank" rel="noopener noreferrer">Qcom32VolteIms Platform APK</a>
-            <a data-download="source" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-source.zip" target="_blank" rel="noopener noreferrer">Source ZIP</a>
-            <a data-download="portable-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">Portable ZIP SHA-256</a>
-            <a data-download="rom-apk-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/Qcom32VolteIms-2.10-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">IMS APK SHA-256</a>
-            <a data-download="source-sha" href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/qcom32-volte-1.2.8-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">Source ZIP SHA-256</a>
-            <a data-release-checksums href="https://qcom32-downloads.octoooo.com/v1.2.8-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
+            <a data-download="portable" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-portable.zip" target="_blank" rel="noopener noreferrer">Portable CLI/GUI ZIP</a>
+            <a data-download="rom-apk" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/Qcom32VolteIms-2.10-r1-platform.apk" target="_blank" rel="noopener noreferrer">Qcom32VolteIms Platform APK</a>
+            <a data-download="source" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-source.zip" target="_blank" rel="noopener noreferrer">Source ZIP</a>
+            <a data-download="portable-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">Portable ZIP SHA-256</a>
+            <a data-download="rom-apk-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/Qcom32VolteIms-2.10-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">IMS APK SHA-256</a>
+            <a data-download="source-sha" href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/qcom32-volte-1.2.9-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">Source ZIP SHA-256</a>
+            <a data-release-checksums href="https://qcom32-downloads.octoooo.com/v1.2.9-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
           </div>
         </div>
 
         <div class="mirror-note">
           <p><strong>Served directly via Cloudflare R2 (<code>qcom32-downloads.octoooo.com</code>).</strong> Identical files and checksums are also mirrored on GitHub Releases:</p>
           <p>
-            <a data-github-download="windows" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">GitHub Windows EXE</a> ·
-            <a data-github-download="manager" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/Qcom32VolteManager-1.2.8-r1.apk" target="_blank" rel="noopener noreferrer">GitHub Companion APK</a> ·
-            <a data-github-download="portable" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-portable.zip" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP</a> ·
-            <a data-github-download="rom-apk" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/Qcom32VolteIms-2.10-r1-platform.apk" target="_blank" rel="noopener noreferrer">GitHub IMS APK</a> ·
-            <a data-github-download="source" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-source.zip" target="_blank" rel="noopener noreferrer">GitHub Source ZIP</a> ·
-            <a data-github-download="windows-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">GitHub Windows EXE SHA-256</a> ·
-            <a data-github-download="manager-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/Qcom32VolteManager-1.2.8-r1.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub Manager APK SHA-256</a> ·
-            <a data-github-download="portable-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP SHA-256</a> ·
-            <a data-github-download="rom-apk-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/Qcom32VolteIms-2.10-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub IMS APK SHA-256</a> ·
-            <a data-github-download="source-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/qcom32-volte-1.2.8-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Source ZIP SHA-256</a> ·
-            <a href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.8-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">GitHub SHA-256</a>
+            <a data-github-download="windows" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">GitHub Windows EXE</a> ·
+            <a data-github-download="manager" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/Qcom32VolteManager-1.2.9-r1.apk" target="_blank" rel="noopener noreferrer">GitHub Companion APK</a> ·
+            <a data-github-download="portable" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-portable.zip" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP</a> ·
+            <a data-github-download="rom-apk" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/Qcom32VolteIms-2.10-r1-platform.apk" target="_blank" rel="noopener noreferrer">GitHub IMS APK</a> ·
+            <a data-github-download="source" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-source.zip" target="_blank" rel="noopener noreferrer">GitHub Source ZIP</a> ·
+            <a data-github-download="windows-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">GitHub Windows EXE SHA-256</a> ·
+            <a data-github-download="manager-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/Qcom32VolteManager-1.2.9-r1.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub Manager APK SHA-256</a> ·
+            <a data-github-download="portable-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP SHA-256</a> ·
+            <a data-github-download="rom-apk-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/Qcom32VolteIms-2.10-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub IMS APK SHA-256</a> ·
+            <a data-github-download="source-sha" href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/qcom32-volte-1.2.9-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Source ZIP SHA-256</a> ·
+            <a href="https://github.com/Octo-o-o-o/qcom32-volte/releases/download/v1.2.9-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">GitHub SHA-256</a>
           </p>
         </div>
       </div>
@@ -444,9 +444,10 @@
             <details><summary>Magisk?<span aria-hidden="true"></span></summary><p>The tested ROM supports ADB Root for desktop use; root support varies by ROM.</p></details>
             <details><summary>SELinux / EFS<span aria-hidden="true"></span></summary><p>The tested device remained Enforcing; independently back up device EFS before writing.</p></details>
             <details><summary>Are Silver and other editions verified?<span aria-hidden="true"></span></summary><p>No. oslo, wichita, keian, wseries and windermere are not hardware verified; source defaults to read-only with rollback available. Old releases lack the new gate.</p></details>
-            <details><summary>How does upgrading from legacy org.passport.volteims work?<span aria-hidden="true"></span></summary><p>Automatically. Deploying or upgrading with <code>v1.2.8-r1</code> cleans up legacy <code>org.passport.volteims</code> overrides and migrates cleanly to <code>org.octolab.qcom32ims</code> (v2.8).</p></details>
-            <details><summary>Does incoming Caller ID work properly?<span aria-hidden="true"></span></summary><p>The stack maps 3GPP <code>CLIP</code> to Android <code>ImsCallProfile.OIR_*</code> and normalizes international numbers. Caller ID was verified on one Unicom 46001 wolverine with an earlier version; v2.8 has offline/mock evidence only.</p></details>
-            <details><summary>What if radio is unavailable after reboot or baseband is flagged incompatible?<span aria-hidden="true"></span></summary><p>v1.2.8-r1 fixes false-positive rejections on runtime basebands omitting the <code>MPSS</code> prefix (such as <code>.DI.4.0.1-00158-M8974AAAAANAZM-1</code>) and unrooted read-only audits, retains checks for legacy IMS daemons such as imsqmidaemon, and adds recovery guidance when <code>/dev/diag</code> cannot open during rollback (restore off-device backups or flash stock <code>AAB982</code> <code>NON-HLOS.bin</code> first). These protections have offline/mock evidence only and do not guarantee restored signal or original EFS values. Experimental edition opt-ins in source do not bypass preflight.</p></details>
+            <details><summary>Is Android 12 (LineageOS 19.1) supported? What about ROM-bundled IMS?<span aria-hidden="true"></span></summary><p>Starting with <code>v1.2.9-r1</code>, the toolchain supports Android 11 / 12 (API 30–32). One <code>wolverine</code> unit completed two-way China Unicom 46001 calls and zero-su status verification on community LineageOS 19.1 (<code>Permissive</code>, bundling <code>com.passport.volte</code> v2.10). Tools detect ROM-bundled forks automatically and lock standalone deploy/upgrade to prevent dual-IMS contention. Standalone deploy on clean Android 12 ROMs without bundled IMS and <code>Enforcing</code> Android 12 are not yet live-verified.</p></details>
+            <details><summary>How does upgrading from legacy org.passport.volteims work?<span aria-hidden="true"></span></summary><p>Automatically. Deploying or upgrading with <code>v1.2.9-r1</code> cleans up legacy <code>org.passport.volteims</code> overrides and migrates cleanly to <code>org.octolab.qcom32ims</code> (v2.10), while safely locking overlay installs if the ROM already bundles <code>com.passport.volte</code>.</p></details>
+            <details><summary>Does incoming Caller ID work properly?<span aria-hidden="true"></span></summary><p>The stack maps 3GPP <code>CLIP</code> to Android <code>ImsCallProfile.OIR_*</code> and normalizes international numbers. Caller ID was verified on one Unicom 46001 wolverine; IMS v2.10 standby optimization passed host regression checks and Android 12 bundled-ROM calling.</p></details>
+            <details><summary>What if radio is unavailable after reboot or baseband is flagged incompatible?<span aria-hidden="true"></span></summary><p>v1.2.9-r1 preserves the fix for runtime basebands omitting the <code>MPSS</code> prefix (such as <code>.DI.4.0.1-00158-M8974AAAAANAZM-1</code>) and unrooted read-only audits, retains checks for legacy IMS daemons such as imsqmidaemon, and adds recovery guidance when <code>/dev/diag</code> cannot open during rollback (restore off-device backups or flash stock <code>AAB982</code> <code>NON-HLOS.bin</code> first). These protections have offline/mock evidence only and do not guarantee restored signal or original EFS values. Experimental edition opt-ins in source do not bypass preflight.</p></details>
             <details><summary>Does rollback restore original bytes?<span aria-hidden="true"></span></summary><p>Not guaranteed. Inspection logs are not full backups; fixed cleanup writes 00 and deletes items. Make an independent backup first.</p></details>
             <details><summary>Can I rely on this for emergency calls (911/112/110)?<span aria-hidden="true"></span></summary><p>No. This is an experimental community hardware-preservation project and has not undergone emergency services certification (E911 / IMS Emergency PDN). Do not rely on modified legacy devices as your sole emergency phone.</p></details>
           </div>
@@ -459,7 +460,7 @@
     <div class="shell">
       <div class="footer-brand">
         <a class="brand" href="index.html"><img class="brand-mark" src="../assets/icon.png" alt="" width="38" height="38"><span class="brand-name">Qcom32 VoLTE</span></a>
-        <p>Clean-room 4G VoLTE &amp; Android 11 ImsService stack for 32-bit Qualcomm platforms (Free for personal non-commercial use).</p>
+        <p>Clean-room 4G VoLTE &amp; Android 11 / 12 ImsService stack for 32-bit Qualcomm platforms (Free for personal non-commercial use).</p>
       </div>
       <div class="footer-links">
         <a href="guide.html">Setup Guide</a>

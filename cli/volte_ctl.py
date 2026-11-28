@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Standalone deployment, health-status, APK upgrade, companion-app install, and factory-rollback CLI
-for the Qcom32 VoLTE & IMS Stack (32-bit Qualcomm Legacy Platforms on Android 11; first verified
-device profile: BlackBerry Passport `wolverine` / `MSM8974` on LineageOS 18.1).
+for the Qcom32 VoLTE & IMS Stack (32-bit Qualcomm Legacy Platforms on Android 11 / 12; first verified
+device profile: BlackBerry Passport `wolverine` / `MSM8974` on LineageOS 18.1 / 19.1).
 
 Works identically in the research monorepo, standalone source-available export, portable ZIP,
 and PyInstaller single-file Windows EXE (`zero` third-party Python dependencies).
@@ -49,6 +49,8 @@ REPO_ROOT = FROZEN_ROOT if FROZEN_ROOT is not None else Path(__file__).resolve()
 
 IMS_PKG = "org.octolab.qcom32ims"
 LEGACY_IMS_PKG = "org.passport.volteims"
+ROM_BUNDLED_IMS_PKGS: tuple[str, ...] = ("com.passport.volte",)
+SUPPORTED_ANDROID_SDKS: tuple[int, ...] = (30, 31, 32)
 MANAGER_PKG = "org.octolab.qcom32volte"
 LEGACY_MANAGER_PKG = "org.passport.voltemanager"
 
@@ -117,7 +119,13 @@ def match_device_profile(device: str, model: str, sdk_int: int, *, experimental:
         m = prof.get("match", {})
         if not isinstance(m, dict):
             continue
-        if int(m.get("android_sdk", 30)) != sdk_int:
+        raw_sdks = m.get("supported_android_sdks")
+        allowed_sdks = (
+            {int(x) for x in raw_sdks}
+            if isinstance(raw_sdks, list) and raw_sdks
+            else {int(m.get("android_sdk", 30))}
+        )
+        if sdk_int not in allowed_sdks:
             continue
         raw_devs = m.get("experimental_unverified_device_props" if experimental else "ro_product_device_aliases")
         dev_aliases = (
@@ -150,10 +158,22 @@ def authorize_device_operation(identity: dict[str, object], operation: str, *,
                                experimental: bool = False, acknowledged: bool = False) -> None:
     verified = identity.get("verified_efs_profile") is True
     unverified = identity.get("experimental_unverified_edition") is True
+    raw_bundled = identity.get("rom_bundled_ims_packages")
+    bundled_pkgs = [str(p) for p in raw_bundled] if isinstance(raw_bundled, list) else []
+    rom_bundled = bool(identity.get("rom_bundled_ims_present")) or bool(bundled_pkgs)
     if operation == "rollback":
         if verified or unverified:
             return
-        raise RuntimeError("Rollback refused: device is not a recognized Passport edition on Android 11.")
+        raise RuntimeError("Rollback refused: device is not a recognized Passport edition on Android 11 / 12 (API 30-32).")
+    if operation in ("deploy", "upgrade") and rom_bundled:
+        pkg_list = ", ".join(bundled_pkgs) if bundled_pkgs else ", ".join(ROM_BUNDLED_IMS_PKGS)
+        raise RuntimeError(
+            f"Refusing standalone IMS {operation} (ZERO EFS items modified): this ROM already bundles a fork of Qcom32VolteIms ({pkg_list}). "
+            "Installing org.octolab.qcom32ims alongside it would create dual-IMS rild_ims0 contention. "
+            "Use `status`, `inspect-device`, `install-manager`, or `rollback` instead. / "
+            f"已安全拦截（未改动任何基带 EFS 项）：当前 ROM 已内置 Qcom32VolteIms 衍生服务（{pkg_list}），"
+            "叠加安装独立包会导致双 IMS 争抢 rild_ims0；请改用只读状态检查、安装管理 App 或固定回滚。"
+        )
     if operation == "deploy":
         if verified or (unverified and experimental and acknowledged):
             return
@@ -217,6 +237,33 @@ def parse_qmi_probe(raw: str) -> dict[str, int | None]:
         "voip": grab("voip"),
         "voip_rat": grab("voip_rat"),
     }
+
+
+def parse_status_provider_bundle(raw: str) -> dict[str, object]:
+    if not raw or "Bundle[{" not in raw:
+        return {"present": False}
+    has_fields = any(tok in raw for tok in ("ril_connected=", "volte_healthy=", "published_framework_reg=", "version="))
+    if not has_fields:
+        return {"present": False}
+    ver_m = re.search(r"\bversion=([^,\}\]\s]+)", raw)
+    pub_m = re.search(r"\bpublished_framework_reg=(-?\d+)", raw)
+    return {
+        "present": True,
+        "version": ver_m.group(1) if ver_m else None,
+        "ril_connected": bool(re.search(r"\bril_connected=true\b", raw)),
+        "voice_ims_ready": bool(re.search(r"\bvoice_ims_ready=true\b", raw)),
+        "feature_ready": bool(re.search(r"\bfeature_ready=true\b", raw)),
+        "published_framework_reg": int(pub_m.group(1)) if pub_m else None,
+    }
+
+
+def detect_rom_bundled_ims(adb: AdbClient) -> list[str]:
+    found: list[str] = []
+    for pkg in ROM_BUNDLED_IMS_PKGS:
+        out = adb.shell(f"pm path {pkg}", timeout=10, check=False).strip()
+        if out.startswith("package:"):
+            found.append(pkg)
+    return found
 
 
 def parse_package_stopped(dumpsys_pkg: str) -> bool | None:
@@ -292,7 +339,7 @@ class AdbClient:
         if uid_out != "0":
             raise RuntimeError(
                 f"ADB shell is UID {uid_out!r}, expected UID 0 (root). "
-                "Enable Developer Options -> Rooted debugging on LineageOS 18.1."
+                "Enable Developer Options -> Rooted debugging on LineageOS 18.1 / 19.1."
             )
 
     def wait_after_reboot(self, old_boot_id: str, timeout_sec: int = 180) -> str:
@@ -413,6 +460,7 @@ def verify_device_identity(adb: AdbClient, require_verified_efs_profile: bool = 
     matched_prof = match_verified_profile(device, model, sdk_int)
     experimental_prof = match_device_profile(device, model, sdk_int, experimental=True)
     selinux_warn = validate_selinux_mode(selinux)
+    rom_bundled_pkgs = detect_rom_bundled_ims(adb)
 
     res: dict[str, object] = {
         "brand": brand,
@@ -428,6 +476,8 @@ def verify_device_identity(adb: AdbClient, require_verified_efs_profile: bool = 
         "legacy_ims_daemons": legacy_svc_states,
         "legacy_sys_ims_props": sys_ims_props,
         "legacy_ims_conflict": legacy_conflict["conflicting"],
+        "rom_bundled_ims_packages": rom_bundled_pkgs,
+        "rom_bundled_ims_present": bool(rom_bundled_pkgs),
         "sdk": sdk_int,
         "selinux": selinux,
         "boot_id": boot_id,
@@ -511,13 +561,67 @@ def cleanup_legacy_packages(adb: AdbClient, include_manager: bool = False) -> No
 
 def query_live_volte_status(adb: AdbClient) -> dict[str, object]:
     ident = verify_device_identity(adb, require_verified_efs_profile=False)
+    active_pkg: str | None = None
+    ims_origin = "none"
     svc_raw = adb.shell(f"dumpsys activity service {IMS_SERVICE} --qmi-probe", timeout=30, check=False)
-    if "QCOM32_VOLTE_IMS_V1" not in svc_raw:
+    if "QCOM32_VOLTE_IMS_V1" in svc_raw:
+        active_pkg = IMS_PKG
+        ims_origin = "official"
+    else:
         legacy_raw = adb.shell(f"dumpsys activity service {LEGACY_IMS_SERVICE} --qmi-probe", timeout=30, check=False)
         if "PASSPORT_VOLTE_IMS_V1" in legacy_raw:
             svc_raw = legacy_raw
+            active_pkg = LEGACY_IMS_PKG
+            ims_origin = "legacy"
+        else:
+            raw_bundled = ident.get("rom_bundled_ims_packages")
+            bundled_list = [str(p) for p in raw_bundled] if isinstance(raw_bundled, list) else []
+            for rpkg in bundled_list:
+                bundled_raw = adb.shell(f"dumpsys activity service {rpkg} --qmi-probe", timeout=30, check=False)
+                if "QCOM32_VOLTE_IMS_V1" in bundled_raw or "PASSPORT_VOLTE_IMS_V1" in bundled_raw:
+                    svc_raw = bundled_raw
+                    active_pkg = rpkg
+                    ims_origin = "rom_bundled"
+                    break
+
     svc = parse_service_dump(svc_raw)
     qmi = parse_qmi_probe(svc_raw)
+
+    # Fallback to read-only VolteStatusProvider when dumpsys is absent or lacks QMI metrics (e.g. unrooted shell / ROM-bundled fork)
+    if (not svc["present"]) or (qmi["reg_status"] is None):
+        provider_candidates: list[tuple[str, str]] = [(IMS_PKG, "official")]
+        raw_bundled = ident.get("rom_bundled_ims_packages")
+        if isinstance(raw_bundled, list):
+            for rpkg in raw_bundled:
+                provider_candidates.append((str(rpkg), "rom_bundled"))
+        for cand_pkg, cand_origin in provider_candidates:
+            if active_pkg is not None and cand_pkg != active_pkg:
+                continue
+            p_raw = adb.shell(
+                f"content call --uri content://{cand_pkg}.status --method get_status",
+                timeout=20,
+                check=False,
+            )
+            p_svc = parse_status_provider_bundle(p_raw)
+            if p_svc.get("present") is True:
+                if not svc["present"]:
+                    svc = p_svc
+                else:
+                    for k, v in p_svc.items():
+                        if svc.get(k) in (None, False) and v not in (None, False):
+                            svc[k] = v
+                p_qmi = parse_qmi_probe(p_raw)
+                for qk, qv in p_qmi.items():
+                    if qmi.get(qk) is None and qv is not None:
+                        qmi[qk] = qv
+                if active_pkg is None:
+                    active_pkg = cand_pkg
+                    ims_origin = cand_origin
+                break
+
+    svc["package"] = active_pkg
+    svc["origin"] = ims_origin
+
     tel_dbg = adb.shell("dumpsys activity service com.android.phone/.TelephonyDebugService", timeout=30, check=False)
     ims_reg_matches = re.findall(r"mImsRegistered=(true|false)", tel_dbg)
     reg_raw = adb.shell("dumpsys telephony.registry", timeout=30, check=False)
@@ -699,8 +803,40 @@ def cmd_self_test(out_json: str | None = None) -> int:
             except RuntimeError:
                 assert not allowed and not deploy.called
     assert match_verified_profile("oslo", "Passport Silver Edition", 29) is None
+    assert match_verified_profile("wolverine", "Passport", 31) is not None
+    assert match_verified_profile("wolverine", "Passport", 32) is not None
+    assert match_verified_profile("wolverine", "Passport", 33) is None
+    assert match_device_profile("oslo", "Passport Silver Edition", 32, experimental=True) is not None
     assert match_verified_profile("bacon", "A0001", 30) is None
+    assert match_verified_profile("bacon", "A0001", 32) is None
     assert match_verified_profile("klte", "SM-G900F", 30) is None
+
+    # Android 12 ROM-bundled IMS conflict guard & provider parser tests
+    bundled_ident = {
+        "verified_efs_profile": True,
+        "experimental_unverified_edition": False,
+        "rom_bundled_ims_packages": ["com.passport.volte"],
+        "rom_bundled_ims_present": True,
+    }
+    for blocked_op in ("deploy", "upgrade"):
+        try:
+            authorize_device_operation(bundled_ident, blocked_op)
+            raise AssertionError(f"ROM-bundled IMS unexpectedly allowed {blocked_op}")
+        except RuntimeError as exc:
+            assert "com.passport.volte" in str(exc) and "ZERO EFS items modified" in str(exc)
+    authorize_device_operation(bundled_ident, "install-manager")
+    authorize_device_operation(bundled_ident, "rollback")
+    sample_bundle = (
+        "Result: Bundle[{pdp_connected=1, reg_status=2, legacy_reg=1, voip=2, voip_rat=1, "
+        "ril_connected=true, voice_ims_ready=true, feature_ready=true, published_framework_reg=1, "
+        "volte_healthy=true, version=2.10-qcom32-volte}]"
+    )
+    parsed_b = parse_status_provider_bundle(sample_bundle)
+    assert parsed_b["present"] is True and parsed_b["version"] == "2.10-qcom32-volte"
+    assert parsed_b["ril_connected"] is True and parsed_b["voice_ims_ready"] is True
+    assert parsed_b["published_framework_reg"] == 1
+    assert parse_qmi_probe(sample_bundle) == {"pdp_connected": 1, "reg_status": 2, "legacy_reg": 1, "voip": 2, "voip_rat": 1}
+    assert parse_status_provider_bundle("No result found.")["present"] is False
     assert parse_package_stopped("User 0: installed=true stopped=false") is False
     assert parse_package_stopped("User 0: installed=true stopped=true") is True
     fake_msisdn = "1" * 11

@@ -4,7 +4,7 @@
 Runs identically:
   - From source (`python cli/gui.py` or `Start-GUI.cmd`)
   - From portable ZIP (`python3 cli/gui.py`)
-  - From standalone Windows x64 EXE (`qcom32-volte-1.2.8-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Payloads)
+  - From standalone Windows x64 EXE (`qcom32-volte-1.2.9-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Payloads)
 
 Supports:
   - `--self-test <report.json>` for automated offline build & packaging verification without touching any connected phone
@@ -35,7 +35,7 @@ if str(SCRIPT_DIR) not in sys.path:
 import device_readiness  # noqa: E402
 import volte_ctl  # noqa: E402
 
-APP_VERSION = "1.2.8-r1"
+APP_VERSION = "1.2.9-r1"
 WEBSITE_URL = "https://qcom32-volte.octoooo.com/"
 SISTER_URL = "https://bb10-volte.octoooo.com/"
 GITHUB_URL = "https://github.com/Octo-o-o-o/qcom32-volte"
@@ -59,10 +59,10 @@ PALETTE = {
 
 STRINGS = {
     "zh": {
-        "title": f"Qcom32 VoLTE · 高通 32 位 Android 11 原生通话栈工具 v{APP_VERSION}",
-        "eyebrow": "32-BIT QUALCOMM SNAPDRAGON (MSM8974) · ANDROID 11 · CLEAN-ROOM IMS",
-        "headline": "高通 32 位平台 Android 11 原生 4G VoLTE 通话栈",
-        "subhead": "仅一台 wolverine 已验证；oslo、wichita、keian、wseries、windermere 未经真机验证，默认只读。",
+        "title": f"Qcom32 VoLTE · 高通 32 位 Android 11 / 12 原生通话栈工具 v{APP_VERSION}",
+        "eyebrow": "32-BIT QUALCOMM SNAPDRAGON (MSM8974) · ANDROID 11 / 12 · CLEAN-ROOM IMS",
+        "headline": "高通 32 位平台 Android 11 / 12 原生 4G VoLTE 通话栈",
+        "subhead": "仅一台 wolverine 已验证（Android 11 完整验收；Android 12 已验证 ROM 内置 com.passport.volte 通话）；oslo 等其他代号默认只读。",
         "lang_btn": "English",
         "web_btn": "官方网站",
         "bb10_btn": "BB10 原生系统项目",
@@ -74,8 +74,9 @@ STRINGS = {
         "state_idle": "待检测（连接手机并开启 USB 调试后点击“只读检查状态”或“多机型识别与只读体检”）",
         "state_healthy": "VoLTE 栈运行正常（IMS 已注册 + LTE 语音就绪）",
         "state_unhealthy": "已连接设备，但 VoLTE 尚未完成激活或当前 SIM 尚未注册",
+        "state_rom_bundled": "已检出 ROM 内置 IMS 服务（可查看状态与安装管理 App，已锁定叠加激活/升级防冲突）",
         "state_radio_unavailable": "基带/SIM 未就绪无信号（可执行下方固定基带清理；不保证原值或信号恢复）",
-        "actions_box": "操作（wolverine 可激活；其他 Passport 版本只读，回滚保留）",
+        "actions_box": "操作（wolverine 可激活；ROM 已内置 IMS 时锁定叠加部署；其他 Passport 版本只读，回滚保留）",
         "btn_status": "1. 只读检查状态",
         "btn_deploy": "2. 激活 VoLTE（wolverine）",
         "btn_upgrade": "仅升级 Qcom32VolteIms 桥接 APK（零写入）",
@@ -87,10 +88,10 @@ STRINGS = {
         "log_box": "执行进度与诊断输出（自动隐去手机号/ICCID）",
         "confirm_deploy_title": "确认激活 VoLTE",
         "confirm_deploy_msg": (
-            "仅一台 wolverine 已验证。写入基带有风险，请先独立备份并保存在手机之外。即将执行：\n\n"
-            "1. 预检旧 IMS 守护进程和 AAB982 基带，保存 EFS 检查日志和哈希（不是可还原的原值备份）；\n"
+            "仅一台 wolverine 已验证（无内置 IMS 的纯净 Android 12 独立部署尚未真机验证）。写入基带有风险，请先独立备份并保存在手机之外。即将执行：\n\n"
+            "1. 预检旧 IMS 守护进程、ROM 内置 IMS 冲突和 AAB982 基带，保存 EFS 检查日志和哈希（不是可还原的原值备份）；\n"
             "2. 写入机型专属 Stage 6A 协同基带配置并执行 EFS_SYNC；\n"
-            "3. 安装 Qcom32VolteIms.apk v2.8 并写入持久化 CarrierConfig（含开机/换卡通知与电信 46011 保护）；\n"
+            "3. 安装 Qcom32VolteIms.apk v2.10 并写入持久化 CarrierConfig（含开机/换卡通知与电信 46011 保护）；\n"
             "4. 正常重启并核验注册状态；若符合重启无信号条件，将尝试自动固定回滚，不保证恢复原值或信号。\n\n"
             "请确认手机已插入开通 VoLTE 的 SIM 卡且当前无正在进行的通话。是否继续？"
         ),
@@ -110,10 +111,10 @@ STRINGS = {
         "copied_msg": "已复制到剪贴板！可直接粘贴给 Claude Code / Cursor / Codex / Gemini CLI / Antigravity。",
     },
     "en": {
-        "title": f"Qcom32 VoLTE · 32-Bit Qualcomm Android 11 IMS Stack v{APP_VERSION}",
-        "eyebrow": "32-BIT QUALCOMM SNAPDRAGON (MSM8974) · ANDROID 11 · CLEAN-ROOM IMS",
+        "title": f"Qcom32 VoLTE · 32-Bit Qualcomm Android 11 / 12 IMS Stack v{APP_VERSION}",
+        "eyebrow": "32-BIT QUALCOMM SNAPDRAGON (MSM8974) · ANDROID 11 / 12 · CLEAN-ROOM IMS",
         "headline": "Clean-Room 4G VoLTE & IMS Stack for 32-Bit Qualcomm Platforms",
-        "subhead": "One wolverine unit verified; oslo, wichita, keian, wseries and windermere are experimental and read-only by default.",
+        "subhead": "One wolverine unit verified (full Android 11 acceptance; Android 12 ROM-bundled com.passport.volte calls verified); other Passport editions read-only.",
         "lang_btn": "中文",
         "web_btn": "Website",
         "bb10_btn": "Sister Project (BB10 OS)",
@@ -125,8 +126,9 @@ STRINGS = {
         "state_idle": "Ready (Connect device with USB Debugging enabled and click 'Check Status' or '32-Bit Device Check')",
         "state_healthy": "VoLTE Stack Healthy (IMS REGISTERED + LTE Voice Ready)",
         "state_unhealthy": "Device connected, but VoLTE is not yet provisioned or registered",
+        "state_rom_bundled": "ROM-bundled IMS detected (status & companion app available; standalone deploy/upgrade locked)",
         "state_radio_unavailable": "Cellular radio/SIM unavailable (fixed EFS cleanup is available; original values and signal recovery are not guaranteed)",
-        "actions_box": "Operations (wolverine activation; other Passport editions read-only, rollback available)",
+        "actions_box": "Operations (wolverine activation; locked when ROM bundles IMS; other Passport editions read-only, rollback available)",
         "btn_status": "1. Check Status (Read-Only)",
         "btn_deploy": "2. Activate VoLTE (wolverine)",
         "btn_upgrade": "Upgrade Qcom32VolteIms APK Only (Zero EFS Writes)",
@@ -138,10 +140,10 @@ STRINGS = {
         "log_box": "Progress & Redacted Telemetry Log",
         "confirm_deploy_title": "Confirm VoLTE Activation",
         "confirm_deploy_msg": (
-            "Only one wolverine unit was verified. Modem EFS writes are risky; make an independent off-device backup first:\n\n"
-            "1. Check legacy IMS daemons and AAB982 baseband; save an EFS inspection log and hashes (not a restorable backup);\n"
+            "Only one wolverine unit was verified (standalone deploy on clean Android 12 ROMs without bundled IMS is not yet live-verified). Modem EFS writes are risky; make an independent off-device backup first:\n\n"
+            "1. Check legacy IMS daemons, ROM-bundled IMS conflicts, and AAB982 baseband; save an EFS inspection log and hashes (not a restorable backup);\n"
             "2. Provision Stage 6A modem EFS items + EFS_SYNC;\n"
-            "3. Install Qcom32VolteIms.apk v2.8 & apply persistent CarrierConfig overrides (with boot/SIM-swap notifications);\n"
+            "3. Install Qcom32VolteIms.apk v2.10 & apply persistent CarrierConfig overrides (with boot/SIM-swap notifications);\n"
             "4. Reboot and verify registration; eligible radio loss triggers an attempted fixed rollback, without a guarantee of restoring original values or signal.\n\n"
             "Ensure a VoLTE-provisioned SIM card is inserted and no call is active. Continue?"
         ),
@@ -223,6 +225,7 @@ class PassportVolteApp:
         self.lang = "zh"
         self.busy = False
         self.device_write_route = "unknown"
+        self.rom_bundled_ims = False
         self.last_result: dict[str, object] | None = None
         self.last_error: str | None = None
         self.msg_queue: queue.Queue[tuple[str, object]] = queue.Queue()
@@ -475,14 +478,16 @@ class PassportVolteApp:
             btn.configure(state=state)
         if not flag:
             writable = self.device_write_route == "verified"
-            for btn in (self.btn_deploy, self.btn_upgrade, self.btn_manager):
-                btn.configure(state=tk.NORMAL if writable else tk.DISABLED)
+            for btn in (self.btn_deploy, self.btn_upgrade):
+                btn.configure(state=tk.NORMAL if (writable and not self.rom_bundled_ims) else tk.DISABLED)
+            self.btn_manager.configure(state=tk.NORMAL if writable else tk.DISABLED)
         if flag:
             self.lbl_status_banner.configure(text=self._t("busy_msg"), bg="#fff3cf", fg=PALETTE["warn"])
 
     def _inspect_selected_identity(self) -> None:
         serial = self._selected_serial()
         self.device_write_route = "unknown"
+        self.rom_bundled_ims = False
         if not self.busy:
             self._set_busy(False)
         if not serial:
@@ -498,9 +503,10 @@ class PassportVolteApp:
                 route = ("verified" if volte_ctl.match_verified_profile(device, model, sdk_int)
                          else "experimental" if volte_ctl.match_device_profile(device, model, sdk_int, experimental=True)
                          else "other")
-                self.msg_queue.put(("identity", (serial, route)))
+                rom_bundled = bool(volte_ctl.detect_rom_bundled_ims(adb))
+                self.msg_queue.put(("identity", (serial, route, rom_bundled)))
             except Exception:
-                self.msg_queue.put(("identity", (serial, "unknown")))
+                self.msg_queue.put(("identity", (serial, "unknown", False)))
 
         threading.Thread(target=inspect, daemon=True).start()
 
@@ -519,13 +525,16 @@ class PassportVolteApp:
             if kind == "progress":
                 self._append_log(str(payload))
             elif kind == "identity":
-                serial, route = payload
+                serial, route, rom_bundled = payload
                 if serial == self._selected_serial():
                     self.device_write_route = route
+                    self.rom_bundled_ims = bool(rom_bundled)
                     if not self.busy:
                         self._set_busy(False)
                     if route == "experimental":
                         self.lbl_status_banner.configure(text=volte_ctl.EXPERIMENTAL_BANNER + " · Read-only / 只读", bg="#fff3cf", fg=PALETTE["warn"])
+                    elif self.rom_bundled_ims and self.last_result is None:
+                        self.lbl_status_banner.configure(text=self._t("state_rom_bundled"), bg=PALETTE["accent_soft"], fg=PALETTE["accent"])
             elif kind == "done":
                 self._set_busy(False)
                 res = payload if isinstance(payload, dict) else {"result": payload}
@@ -747,7 +756,7 @@ class PassportVolteApp:
             f"GitHub:  {GITHUB_URL}\n"
             f"Sister Project (BB10 OS 10.3.3): {SISTER_URL}\n\n"
             "Quick Steps (one wolverine unit verified; other Passport editions read-only by default):\n"
-            "  1. Insert a VoLTE-enabled SIM card into your LineageOS 18.1 (Android 11) device.\n"
+            "  1. Insert a VoLTE-enabled SIM card into your LineageOS 18.1 / 19.1 (Android 11 / 12) device.\n"
             "  2. Open Settings -> System -> Developer options:\n"
             "       - Enable 'Android debugging' (USB debugging)\n"
             "       - Set 'Rooted debugging' ON\n"

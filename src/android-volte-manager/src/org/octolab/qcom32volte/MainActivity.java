@@ -46,8 +46,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Companion on-device status & Magisk Root manager UI for the Qcom32 VoLTE Android 11 IMS Stack.
- * First verified modem EFS profile: BlackBerry Passport (wolverine / MSM8974 / LineageOS 18.1).
+ * Companion on-device status & Magisk Root manager UI for the Qcom32 VoLTE Android 11 / 12 IMS Stack.
+ * First verified modem EFS profile: BlackBerry Passport (wolverine / MSM8974 / LineageOS 18.1 / 19.1).
  */
 public final class MainActivity extends Activity {
     private static final int COLOR_CANVAS = Color.parseColor("#F4F5F0");
@@ -62,9 +62,22 @@ public final class MainActivity extends Activity {
             "pp_regconfig_provision_v6", "libimsa_probe.so", "Qcom32VolteIms.apk"
     };
 
+    private static final class ProviderStatusResult {
+        final Bundle bundle;
+        final String packageName;
+        final boolean romBundled;
+
+        ProviderStatusResult(Bundle bundle, String packageName, boolean romBundled) {
+            this.bundle = bundle;
+            this.packageName = packageName;
+            this.romBundled = romBundled;
+        }
+    }
+
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private boolean englishMode = false;
     private boolean busy = false;
+    private volatile boolean romBundledImsDetected = false;
 
     private TextView titleView;
     private TextView subtitleView;
@@ -85,6 +98,12 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         englishMode = !Locale.getDefault().getLanguage().toLowerCase(Locale.ROOT).startsWith("zh");
+        try {
+            getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
+            romBundledImsDetected = true;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            romBundledImsDetected = false;
+        }
         buildResponsiveUi();
         refreshLabels();
         runCheckStatus();
@@ -255,7 +274,7 @@ public final class MainActivity extends Activity {
     private void refreshLabels() {
         if (englishMode) {
             titleView.setText("Qcom32 VoLTE & IMS Stack");
-            subtitleView.setText("OCTOLAB · Android 11 · IMS v2.10 · one wolverine unit verified");
+            subtitleView.setText("OCTOLAB · Android 11 / 12 · IMS v2.10 · one wolverine unit verified");
             langButton.setText("中文");
             refreshButton.setText("Check Live VoLTE & SIM Status");
             readinessButton.setText("32-Bit Device Identification & AI Porting Check (Read-Only)");
@@ -266,7 +285,7 @@ public final class MainActivity extends Activity {
             licenseNoteView.setText("Source-available: PolyForm Noncommercial 1.0.0; commercial license available: octoooo@octoooo.com");
         } else {
             titleView.setText("Qcom32 VoLTE 通话栈管理端");
-            subtitleView.setText("OCTOLAB · Android 11 · IMS v2.10 · 仅一台 wolverine 已验证");
+            subtitleView.setText("OCTOLAB · Android 11 / 12 · IMS v2.10 · 仅一台 wolverine 已验证");
             langButton.setText("English");
             refreshButton.setText("检查当前 SIM / 4G / VoLTE 状态");
             readinessButton.setText("多机型识别与只读适配体检（AI + GitHub 自助适配）");
@@ -282,8 +301,10 @@ public final class MainActivity extends Activity {
         busy = isBusy;
         refreshButton.setEnabled(!isBusy);
         readinessButton.setEnabled(!isBusy);
-        deployButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed("deploy", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT));
-        upgradeButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed("upgrade", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT));
+        deployButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
+                "deploy", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
+        upgradeButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
+                "upgrade", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
         rollbackButton.setEnabled(!isBusy);
         copyButton.setEnabled(!isBusy);
     }
@@ -309,11 +330,21 @@ public final class MainActivity extends Activity {
             } catch (Exception ignored) {}
 
             boolean imsInstalled = false;
+            String imsPkgName = "";
             String imsVer = null;
-            for (String pkgName : new String[]{VolteManagerLogic.IMS_PKG, VolteManagerLogic.LEGACY_IMS_PKG}) {
+            boolean hasRomBundledIms = false;
+            try {
+                getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
+                hasRomBundledIms = true;
+            } catch (PackageManager.NameNotFoundException ignored) {}
+            for (String pkgName : new String[]{
+                    VolteManagerLogic.IMS_PKG,
+                    VolteManagerLogic.LEGACY_IMS_PKG,
+                    VolteManagerLogic.ROM_BUNDLED_IMS_PKG}) {
                 try {
                     PackageInfo pi = getPackageManager().getPackageInfo(pkgName, 0);
                     imsInstalled = true;
+                    imsPkgName = pkgName;
                     imsVer = pi.versionName;
                     break;
                 } catch (PackageManager.NameNotFoundException ignored) {}
@@ -334,18 +365,26 @@ public final class MainActivity extends Activity {
             }
 
             boolean suOk = checkSuAvailable();
-            String svcDump = imsInstalled ? "package=" + VolteManagerLogic.IMS_PKG + "\nversion=" + imsVer : "";
+            String svcDump = imsInstalled
+                    ? ("package=" + imsPkgName + "\nversion=" + imsVer
+                        + (VolteManagerLogic.ROM_BUNDLED_IMS_PKG.equals(imsPkgName) ? "\nimsOrigin=rom_bundled" : ""))
+                    : "";
             String qmiOut = "";
             String phoneDump = "";
 
             String notifyKind = "Auto (Boot / SIM Swap)";
-            Bundle providerStatus = queryReadOnlyStatusProvider();
-            if (providerStatus != null) {
+            ProviderStatusResult providerRes = queryReadOnlyStatusProvider();
+            if (providerRes != null && providerRes.bundle != null) {
+                Bundle providerStatus = providerRes.bundle;
                 String nk = providerStatus.getString("notification_kind", "");
                 if (!nk.isEmpty() && !"NONE".equals(nk)) {
                     notifyKind = nk;
                 }
                 imsInstalled = true;
+                imsPkgName = providerRes.packageName;
+                if (providerRes.romBundled) {
+                    hasRomBundledIms = true;
+                }
                 String pv = providerStatus.getString("version");
                 if (pv != null && !pv.isEmpty()) {
                     imsVer = pv;
@@ -371,6 +410,8 @@ public final class MainActivity extends Activity {
                 boolean featReady = providerStatus.getBoolean("feature_ready", false);
                 int pubReg = providerStatus.getInt("published_framework_reg", -1);
                 svcDump = "QCOM32_VOLTE_IMS_V1\n"
+                        + "package=" + imsPkgName + "\n"
+                        + (providerRes.romBundled ? "imsOrigin=rom_bundled\n" : "")
                         + "version=" + (imsVer != null ? imsVer : "unknown") + "\n"
                         + "rilConnected=" + rilConn + "\n"
                         + "voiceImsReady=" + voiceReady + "\n"
@@ -397,6 +438,7 @@ public final class MainActivity extends Activity {
                     qmiOut = "probe_error=" + e.getMessage();
                 }
             }
+            romBundledImsDetected = hasRomBundledIms;
 
             VolteManagerLogic.StatusSnapshot snap = VolteManagerLogic.parseStatusSummary(
                     model, device, sdk, suOk, svcDump, qmiOut, phoneDump, simNum, netType, simStateProp, airplaneMode);
@@ -414,6 +456,15 @@ public final class MainActivity extends Activity {
                         : "SIM 已加载，运行时基带版本为空。请用桌面只读体检确认蜂窝状态。\n";
             }
 
+            String imsApkLine;
+            if (!snap.imsServicePresent) {
+                imsApkLine = "Not installed";
+            } else if (snap.romBundledIms) {
+                imsApkLine = "ROM-bundled (" + snap.imsPackageName + " · " + snap.imsServiceVersion + ")";
+            } else {
+                imsApkLine = "Installed (" + snap.imsPackageName + " · " + snap.imsServiceVersion + ")";
+            }
+
             String details = "Model / Device : " + model + " (" + device + ", SDK " + sdk + ")\n"
                     + "Catalog Family : " + (englishMode ? catMatch.displayNameEn : catMatch.displayNameZh) + "\n"
                     + "Device Profile : " + snap.matchedProfileId + "\n"
@@ -423,7 +474,7 @@ public final class MainActivity extends Activity {
                     + radioHint
                     + "Local Root (su): " + (snap.suAvailable ? "YES (UID 0)" : "NO (Use PC ADB Root tool)") + "\n"
                     + "Bundled Assets : " + (assetsVerified ? "Verified (3 payloads SHA-256 OK)" : "Unverified") + "\n"
-                    + "ImsService APK : " + (snap.imsServicePresent ? ("Installed (" + snap.imsServiceVersion + ")") : "Not installed") + "\n"
+                    + "ImsService APK : " + imsApkLine + "\n"
                     + "rild_ims0 Link : " + (snap.telemetryAvailable ? String.valueOf(snap.rilConnected) : "Requires su / PC") + "\n"
                     + "QMI_IMSA VoIP  : " + (snap.telemetryAvailable ? String.valueOf(snap.qmiRegistered) : "Requires su / PC") + "\n"
                     + "Framework IMS  : " + (snap.telemetryAvailable ? String.valueOf(snap.frameworkRegistered) : "Requires su / PC") + "\n"
@@ -498,10 +549,17 @@ public final class MainActivity extends Activity {
                 }
             }
 
+            String romBundledPkg = "";
+            try {
+                getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
+                romBundledPkg = VolteManagerLogic.ROM_BUNDLED_IMS_PKG;
+            } catch (PackageManager.NameNotFoundException ignored) {}
+            romBundledImsDetected = !romBundledPkg.isEmpty();
+
             String report = VolteManagerLogic.buildReadOnlyPortingReport(
                     brand, model, device, boardPlatform, cpuAbi, sdk, Build.TAGS,
                     selinux, suOk, rildPresent, diagPresent, audioOk, modemIms, englishMode,
-                    basebandProp, fwContents, daemonSb.toString());
+                    basebandProp, fwContents, daemonSb.toString(), romBundledPkg);
             String cleanReport = VolteManagerLogic.redactSensitiveDigits(report);
             VolteManagerLogic.DeviceCatalogMatch match = VolteManagerLogic.identifyDeviceCatalog(
                     brand, model, device, boardPlatform, cpuAbi, sdk, Build.TAGS);
@@ -574,7 +632,18 @@ public final class MainActivity extends Activity {
         statusBadgeView.setText(englishMode ? "Running guarded root operation..." : "正在执行受控 Root 操作，请勿断开电源…");
         worker.execute(() -> {
             try {
-                if (!VolteManagerLogic.isRootOperationAllowed(mode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT)) {
+                boolean romBundledNow = false;
+                try {
+                    getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
+                    romBundledNow = true;
+                } catch (PackageManager.NameNotFoundException ignored) {}
+                romBundledImsDetected = romBundledNow;
+                if (!VolteManagerLogic.isRootOperationAllowed(mode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledNow)) {
+                    if (romBundledNow && ("deploy".equals(mode) || "upgrade".equals(mode))) {
+                        throw new IllegalStateException(englishMode
+                                ? "ROM already bundles " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + ". Installing org.octolab.qcom32ims alongside it would cause dual-IMS rild_ims0 contention; standalone activation/upgrade is locked."
+                                : "当前 ROM 已内置 " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "，叠加安装独立 IMS 服务会导致双 IMS 争抢 rild_ims0；已安全锁定独立激活/升级。");
+                    }
                     throw new IllegalStateException(englishMode
                             ? "EFS write is locked for " + Build.MODEL + " (" + Build.DEVICE + ") to protect your mobile data/MMS PDP slots. Tap '32-Bit Device Identification & AI Porting Check' above and use AI + " + VolteManagerLogic.GITHUB_REPO_URL + " (.agents/skills/qcom32-volte/) to adapt your model safely."
                             : "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证：当前机型仅允许只读检查和回滚。");
@@ -582,7 +651,7 @@ public final class MainActivity extends Activity {
                 if (!checkSuAvailable()) {
                     throw new IllegalStateException(englishMode
                             ? "Local su (Magisk) is not available. Please connect USB and use the Qcom32 VoLTE Desktop tool via ADB Root."
-                            : "当前手机没有本地 su (Magisk) 权限。若是纯净 LineageOS 18.1，请连电脑使用 Qcom32 VoLTE 桌面激活器（走自带 ADB Root）。");
+                            : "当前手机没有本地 su (Magisk) 权限。若是纯净 LineageOS 18.1 / 19.1，请连电脑使用 Qcom32 VoLTE 桌面激活器（走自带 ADB Root）。");
                 }
                 File staged = stageVerifiedAssets();
                 String script;
@@ -684,13 +753,21 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private Bundle queryReadOnlyStatusProvider() {
-        try {
-            Uri uri = Uri.parse("content://" + VolteManagerLogic.STATUS_AUTHORITY);
-            return getContentResolver().call(uri, VolteManagerLogic.STATUS_METHOD, null, null);
-        } catch (Exception ignored) {
-            return null;
+    private ProviderStatusResult queryReadOnlyStatusProvider() {
+        String[][] authorities = new String[][]{
+                {VolteManagerLogic.STATUS_AUTHORITY, VolteManagerLogic.IMS_PKG, "official"},
+                {VolteManagerLogic.ROM_BUNDLED_STATUS_AUTHORITY, VolteManagerLogic.ROM_BUNDLED_IMS_PKG, "rom_bundled"}
+        };
+        for (String[] entry : authorities) {
+            try {
+                Uri uri = Uri.parse("content://" + entry[0]);
+                Bundle res = getContentResolver().call(uri, VolteManagerLogic.STATUS_METHOD, null, null);
+                if (res != null) {
+                    return new ProviderStatusResult(res, entry[1], "rom_bundled".equals(entry[2]));
+                }
+            } catch (Exception ignored) {}
         }
+        return null;
     }
 
     private String readLocalSimOperator() {

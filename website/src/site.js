@@ -1,10 +1,11 @@
 export const REPOSITORY_URL = 'https://github.com/Octo-o-o-o/qcom32-volte';
 export const SISTER_REPOSITORY_URL = 'https://github.com/Octo-o-o-o/bb10-volte';
-export const RELEASE_TAG = 'v1.2.8-r1';
+export const RELEASE_TAG = 'v1.2.9-r1';
 // The v1.2.4-r1 and earlier releases predate the edition gate; v1.2.4-r1 and v1.2.5-r1 predate the .DI.4.0.1 runtime baseband fix.
 export const VERIFICATION_SCOPE = Object.freeze({
   verifiedDevice: 'one SQW100-1 wolverine',
   verifiedCalls: 'China Unicom 46001',
+  android12: 'one SQW100-1 wolverine on China Unicom 46001 verified with ROM-bundled com.passport.volte on community LineageOS 19.1 Permissive; standalone deploy/rollback on clean Android 12 ROMs without bundled IMS is not yet live-verified',
   telecom: 'LTE and IMS verified; one 46011 unit had two-way speakerphone audio with a silent earpiece; EPS-only observed for 149 seconds without drops',
   mobile: 'untested; FDD B3/B8 theoretical; no TDD B38–41',
   imsSms: 'not implemented',

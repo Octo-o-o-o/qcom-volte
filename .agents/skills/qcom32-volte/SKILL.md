@@ -2,26 +2,29 @@
 name: qcom32-volte
 description: >-
   Identifies connected or user-named phones, checks compatibility, deploys or rolls back native
-  4G VoLTE on one verified Passport wolverine and checks unverified Passport editions
-  (oslo, wichita, keian, wseries, windermere) read-only, and guides safe
-  4-gate VoLTE porting and LineageOS 18.1 preparation for candidate MSM8974/APQ8084 devices
+  4G VoLTE on one verified Passport wolverine (Android 11 / 12, API 30-32) and checks unverified
+  Passport editions (oslo, wichita, keian, wseries, windermere) read-only, detects ROM-bundled
+  IMS forks (`com.passport.volte`) to avoid dual-IMS conflicts, and guides safe 4-gate VoLTE
+  porting and LineageOS 18.1 / 19.1 preparation for candidate MSM8974/APQ8084 devices
   (Samsung Galaxy S5 `klte`, Xiaomi Mi 4 `cancro`, LG G3 `d855`, OnePlus One `bacon`, Sony Xperia
   Z1/Z2/Z3, HTC One M8, Moto X 2014, Nexus 6). Use whenever the user asks to check device support,
   flash/enable/debug/upgrade/rollback VoLTE, or adapt a new 32-bit Qualcomm phone
-  （识别手机型号、刷机与激活高通32位老旗舰安卓11 VoLTE、移植新机型或回滚基带配置）.
+  （识别手机型号、刷机与激活高通32位老旗舰安卓11/12 VoLTE、移植新机型或回滚基带配置）.
 ---
 
 # Qcom32 VoLTE — AI Device Routing, Deployment & Safe Porting Skill
 
-This project is source-available (PolyForm Noncommercial 1.0.0; commercial license available). Only one SQW100-1 wolverine / China Unicom 46001 has complete call and four-method verification. China Telecom 46003/46011 has LTE attach and IMS registration only; calls are untested (EPS-only fix: 149 s without drops). China Mobile is untested; FDD B3/B8 is theoretical, and the device lacks TDD B38–41. SMS over IMS is not implemented. Emergency calls are unsupported and uncertified; keep another phone. VoWiFi, video, supplementary services and non-Chinese carriers are unsupported or untested.
+This project is source-available (PolyForm Noncommercial 1.0.0; commercial license available). Only one SQW100-1 wolverine / China Unicom 46001 has complete call and four-method verification on Android 11 (LineageOS 18.1). On Android 12 (LineageOS 19.1, API 31/32), live LTE attach, IMS registration, and two-way calls were verified on one wolverine unit with China Unicom 46001 on a community Permissive ROM that bundles `com.passport.volte`; standalone `deploy` and `rollback` on clean Android 12 ROMs without bundled IMS have not been live-tested yet. China Telecom 46003/46011 has LTE attach and IMS registration only; calls are untested (EPS-only fix: 149 s without drops). China Mobile is untested; FDD B3/B8 is theoretical, and the device lacks TDD B38–41. SMS over IMS is not implemented. Emergency calls are unsupported and uncertified; keep another phone. VoWiFi, video, supplementary services and non-Chinese carriers are unsupported or untested.
 
-EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证: oslo, wichita, keian, wseries and windermere default to read-only. CLI baseband writes require --experimental-unverified-edition plus typed confirmation or --i-understand-unverified-baseband-write. GUI and Android manager do not activate them; Passport rollback remains available. Non-Passport baseband writes are blocked. v1.2.4-r1 and earlier do not contain this gate or the claims corrections and still allow one-click writes on oslo, wichita and keian; v1.2.4-r1 and v1.2.5-r1 also falsely reject the verified wolverine runtime baseband string `.DI.4.0.1-00158-M8974AAAAANAZM-1`; upgrade to v1.2.6-r1 or later.
+EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证: oslo, wichita, keian, wseries and windermere default to read-only. CLI baseband writes require --experimental-unverified-edition plus typed confirmation or --i-understand-unverified-baseband-write. GUI and Android manager do not activate them; Passport rollback remains available. Non-Passport baseband writes are blocked. v1.2.4-r1 and earlier do not contain this gate or the claims corrections and still allow one-click writes on oslo, wichita and keian; v1.2.4-r1 and v1.2.5-r1 also falsely reject the verified wolverine runtime baseband string `.DI.4.0.1-00158-M8974AAAAANAZM-1`; upgrade to v1.2.9-r1 or later.
 
 Make an independent EFS backup and keep it off-device. Automatic inspection logs contain hashes, not restorable original bytes. Fixed rollback does not guarantee recovery of original values.
 
-`qcom32-volte` splits legacy 32-bit Qualcomm (`MSM8974` / `APQ8084` / `MSM8926`) Android 11 VoLTE into two decoupled layers:
-1. **Generic Android 11 IMS Stack (~85%)**: `Qcom32VolteIms.apk` (`org.octolab.qcom32ims`, `UID 1001`, `SELinux=Enforcing`, zero `<uses-permission>`) + `libimsa_probe.so` + `Qcom32VolteManager.apk` + 32-bit `/dev/diag` EFS2 codecs.
+`qcom32-volte` splits legacy 32-bit Qualcomm (`MSM8974` / `APQ8084` / `MSM8926`) Android 11 / 12 (API 30–32) VoLTE into two decoupled layers:
+1. **Generic Android 11 / 12 IMS Stack (~85%)**: `Qcom32VolteIms.apk` (`org.octolab.qcom32ims`, `UID 1001`, `SELinux=Enforcing`, zero `<uses-permission>`) + `libimsa_probe.so` + `Qcom32VolteManager.apk` + 32-bit `/dev/diag` EFS2 codecs.
 2. **Hardware-Guarded Modem EFS Profiles (~15%)**: `devices/<profile-id>/profile.json` + device-verified Stage 6A Hexagon DCM provisioner (`mode=0` USIM dynamic discovery, 789B `IPV4V6` `ims` PDP slot, deterministic `--rollback-all`).
+
+- **ROM-Bundled IMS Conflict Protection**: Some community LineageOS 19.1 ROMs already bundle a renamed fork of `Qcom32VolteIms` (`com.passport.volte` in `/system_ext/priv-app/`). Never install standalone `org.octolab.qcom32ims` alongside `com.passport.volte` (dual `android.uid.phone` `ImsService`s fight over `rild_ims0`). `volte_ctl.py`, the desktop GUI, and `Qcom32VolteManager` v1.2.9-r1+ automatically detect `com.passport.volte`, display live read-only status from `content://com.passport.volte.status`, and block standalone `deploy`/`upgrade-apk` while preserving `status`, `inspect-device`, `install-manager`, and `rollback`.
 
 ---
 
@@ -53,15 +56,15 @@ Follow the `decision.route` field returned by `inspect`:
 
 ## Step 2: Execute the Matched Workflow
 
-### Route A — `ALREADY_ACTIVE_HEALTHY`
-The phone matches a verified profile (e.g., `blackberry-passport-wolverine`) and VoLTE is already registered (`mImsRegistered=true`, `reg_status=2`, `voip=2`).
-- **Do not re-write modem EFS**.
+### Route A — `ALREADY_ACTIVE_HEALTHY` (or `ROM_BUNDLED_IMS_CONFLICT_GUARD`)
+The phone matches a verified profile (e.g., `blackberry-passport-wolverine`) and VoLTE is already registered (`mImsRegistered=true`, `reg_status=2`, `voip=2`), OR the ROM already bundles a fork such as `com.passport.volte`.
+- **Do not re-write modem EFS** and **do not install `org.octolab.qcom32ims` alongside a ROM-bundled IMS package**.
 - For read-only diagnostics: `python3 cli/volte_ctl.py status`
-- For zero-EFS Android-side APK upgrade: `python3 cli/volte_ctl.py upgrade-apk --reboot`
-- To install the on-device status app (works without `su`/Magisk): `python3 cli/volte_ctl.py install-manager`
+- For zero-EFS Android-side APK upgrade (only when using standalone `org.octolab.qcom32ims`, never on ROM-bundled IMS): `python3 cli/volte_ctl.py upgrade-apk --reboot`
+- To install the on-device status app (works without `su`/Magisk and reads both official & ROM-bundled status providers): `python3 cli/volte_ctl.py install-manager`
 
 ### Route B — `VERIFIED_PROFILE_READY` (or `NEEDS_SIM_OR_LTE` / `NEEDS_ROOTED_DEBUGGING`)
-The phone matches the verified wolverine profile on Android 11; one SQW100-1 unit was tested:
+The phone matches the verified wolverine profile on Android 11 / 12 (API 30–32); full standalone activation was verified on one SQW100-1 unit on Android 11 (standalone deploy on clean Android 12 ROMs without bundled IMS is not yet live-verified):
 1. Ensure an active 4G USIM is inserted (`gsm.sim.state=LOADED`, camped on `LTE`) and the phone has **Settings -> System -> Developer options -> USB debugging + Rooted debugging** enabled.
 2. Independently back up EFS off-device, run offline self-tests, then execute Stage 6A EFS provisioning + APK install + reboot verification:
    ```bash

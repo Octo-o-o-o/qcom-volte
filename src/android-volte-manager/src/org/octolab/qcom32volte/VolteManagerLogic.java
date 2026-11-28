@@ -17,9 +17,13 @@ public final class VolteManagerLogic {
     public static final String EXPECTED_DEVICE = "wolverine";
     public static final String EXPECTED_MODEL = "Passport";
     public static final int EXPECTED_SDK = 30;
+    public static final int MIN_SUPPORTED_SDK = 30;
+    public static final int MAX_SUPPORTED_SDK = 32;
     public static final String IMS_PKG = "org.octolab.qcom32ims";
     public static final String LEGACY_IMS_PKG = "org.passport.volteims";
+    public static final String ROM_BUNDLED_IMS_PKG = "com.passport.volte";
     public static final String STATUS_AUTHORITY = "org.octolab.qcom32ims.status";
+    public static final String ROM_BUNDLED_STATUS_AUTHORITY = "com.passport.volte.status";
     public static final String STATUS_METHOD = "get_status";
     public static final String GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom32-volte";
 
@@ -40,6 +44,8 @@ public final class VolteManagerLogic {
         public final boolean suAvailable;
         public final boolean telemetryAvailable;
         public final boolean imsServicePresent;
+        public final String imsPackageName;
+        public final boolean romBundledIms;
         public final String imsServiceVersion;
         public final boolean rilConnected;
         public final boolean qmiRegistered;
@@ -87,11 +93,43 @@ public final class VolteManagerLogic {
                 boolean frameworkRegistered,
                 String carrierSummary,
                 boolean radioUnavailable) {
+            this(
+                    matchedProfileId,
+                    isVerifiedEfsProfile,
+                    suAvailable,
+                    telemetryAvailable,
+                    imsServicePresent,
+                    imsServicePresent ? IMS_PKG : "",
+                    false,
+                    imsServiceVersion,
+                    rilConnected,
+                    qmiRegistered,
+                    frameworkRegistered,
+                    carrierSummary,
+                    radioUnavailable);
+        }
+
+        public StatusSnapshot(
+                String matchedProfileId,
+                boolean isVerifiedEfsProfile,
+                boolean suAvailable,
+                boolean telemetryAvailable,
+                boolean imsServicePresent,
+                String imsPackageName,
+                boolean romBundledIms,
+                String imsServiceVersion,
+                boolean rilConnected,
+                boolean qmiRegistered,
+                boolean frameworkRegistered,
+                String carrierSummary,
+                boolean radioUnavailable) {
             this.matchedProfileId = matchedProfileId != null ? matchedProfileId : "generic-qcom32-readonly";
             this.isVerifiedEfsProfile = isVerifiedEfsProfile;
             this.suAvailable = suAvailable;
             this.telemetryAvailable = telemetryAvailable;
             this.imsServicePresent = imsServicePresent;
+            this.imsPackageName = imsPackageName != null ? imsPackageName : "";
+            this.romBundledIms = romBundledIms;
             this.imsServiceVersion = imsServiceVersion != null ? imsServiceVersion : "—";
             this.rilConnected = rilConnected;
             this.qmiRegistered = qmiRegistered;
@@ -103,12 +141,18 @@ public final class VolteManagerLogic {
             this.radioUnavailable = !this.volteHealthy && radioUnavailable;
             this.carrierSummary = carrierSummary != null ? carrierSummary : "UNKNOWN";
 
-            if (this.volteHealthy) {
+            if (this.volteHealthy && this.romBundledIms) {
+                this.headlineZh = "VoLTE 通话栈已激活并注册就绪（ROM 已内置 " + this.imsPackageName + "；无需重复激活，已锁定防冲突）";
+                this.headlineEn = "VoLTE stack active & IMS registered (ROM-bundled " + this.imsPackageName + "; standalone activation locked)";
+            } else if (this.volteHealthy) {
                 this.headlineZh = "VoLTE 通话栈已激活并注册就绪（请用系统拨号器实测通话与 4G 保持）";
                 this.headlineEn = "VoLTE stack active & IMS registered (verify with native Dialer call + LTE)";
             } else if (this.radioUnavailable && imsServicePresent) {
                 this.headlineZh = "检测到基带/SIM 未就绪（无信号）— 可执行固定基带清理，再核查 ROM 与 AAB982 基带；不保证原值或信号恢复";
                 this.headlineEn = "Modem/SIM unavailable — Run fixed EFS cleanup and check ROM and AAB982 modem; original values and signal recovery are not guaranteed";
+            } else if (this.romBundledIms) {
+                this.headlineZh = "检测到 ROM 已内置 IMS 服务（" + this.imsPackageName + "），等待 4G/IMS 注册（已锁定重复激活以防双 IMS 冲突）";
+                this.headlineEn = "ROM-bundled IMS (" + this.imsPackageName + ") detected, awaiting 4G LTE + IMS registration (standalone deploy locked)";
             } else if (!isVerifiedEfsProfile) {
                 this.headlineZh = "未建档机型（EFS 写入已保护锁定；请点下方「多机型只读适配体检」并用 AI + GitHub 自助适配）";
                 this.headlineEn = "Unverified EFS profile (EFS write locked; tap '32-Bit Readiness Check' & self-adapt via AI + GitHub)";
@@ -175,8 +219,12 @@ public final class VolteManagerLogic {
         return false;
     }
 
+    public static boolean isSupportedAndroidSdk(int sdkInt) {
+        return sdkInt >= MIN_SUPPORTED_SDK && sdkInt <= MAX_SUPPORTED_SDK;
+    }
+
     public static String matchVerifiedDeviceProfile(String model, String device, int sdkInt) {
-        if (sdkInt == EXPECTED_SDK && EXPECTED_DEVICE.equalsIgnoreCase(device == null ? "" : device.trim()) && matchesPassportModelToken(model)) {
+        if (isSupportedAndroidSdk(sdkInt) && EXPECTED_DEVICE.equalsIgnoreCase(device == null ? "" : device.trim()) && matchesPassportModelToken(model)) {
             return PROFILE_WOLVERINE_ID;
         }
         return null;
@@ -187,7 +235,7 @@ public final class VolteManagerLogic {
     }
 
     public static boolean isPassportFamilyIdentity(String model, String device, int sdkInt) {
-        return sdkInt == EXPECTED_SDK && isPassportWseriesCodename(device) && matchesPassportModelToken(model);
+        return isSupportedAndroidSdk(sdkInt) && isPassportWseriesCodename(device) && matchesPassportModelToken(model);
     }
 
     public static boolean isExperimentalPassportEdition(String model, String device, int sdkInt) {
@@ -195,9 +243,25 @@ public final class VolteManagerLogic {
     }
 
     public static boolean isRootOperationAllowed(String mode, String model, String device, int sdkInt) {
-        if ("rollback".equals(mode)) return isPassportFamilyIdentity(model, device, sdkInt);
-        if ("deploy".equals(mode)) return verifyPassportIdentity(model, device, sdkInt);
-        return "upgrade".equals(mode) && !isExperimentalPassportEdition(model, device, sdkInt);
+        return isRootOperationAllowed(mode, model, device, sdkInt, false);
+    }
+
+    public static boolean isRootOperationAllowed(
+            String mode,
+            String model,
+            String device,
+            int sdkInt,
+            boolean romBundledImsPresent) {
+        if ("rollback".equals(mode)) {
+            return isPassportFamilyIdentity(model, device, sdkInt);
+        }
+        if (romBundledImsPresent) {
+            return false;
+        }
+        if ("deploy".equals(mode) || "upgrade".equals(mode)) {
+            return verifyPassportIdentity(model, device, sdkInt);
+        }
+        return false;
     }
 
     public static DeviceCatalogMatch identifyDeviceCatalog(
@@ -270,6 +334,16 @@ public final class VolteManagerLogic {
         }
 
         if (verifyPassportIdentity(model, device, sdkInt)) {
+            if (sdkInt >= 31) {
+                return new DeviceCatalogMatch(
+                        "VERIFIED_PASSPORT_READY",
+                        PROFILE_WOLVERINE_ID,
+                        "黑莓 Passport wolverine（Android 12 · 仅一台 SQW100-1 ROM 内置通话已验证）",
+                        "BlackBerry Passport wolverine (Android 12 · ROM-bundled calls verified on one SQW100-1)",
+                        "已在社区 LineageOS 19.1（Android 12）验证一台联通 46001 通过 ROM 内置 com.passport.volte 完成主被叫通话；无内置 IMS 的纯净 Android 12 独立部署尚未真机验证。",
+                        "Android 12 (LineageOS 19.1) calls verified on one 46001 unit with ROM-bundled com.passport.volte; standalone deploy on clean Android 12 ROMs is not yet live-verified.",
+                        testKeys);
+            }
             return new DeviceCatalogMatch(
                     "VERIFIED_PASSPORT_READY",
                     PROFILE_WOLVERINE_ID,
@@ -289,10 +363,10 @@ public final class VolteManagerLogic {
             return new DeviceCatalogMatch(
                     "NEEDS_ANDROID11_ROM_FIRST",
                     PROFILE_WOLVERINE_ID,
-                    "黑莓 Passport 系列（需先运行 Android 11 / API 30）",
-                    "BlackBerry Passport Family (Requires Android 11 / API 30)",
-                    "检测到 Passport 机型但系统为 SDK " + sdkInt + "；若为原厂 BB10 系统请访问 bb10-volte.octoooo.com，Android 请刷 LineageOS 18.1。",
-                    "Passport detected on SDK " + sdkInt + "; use bb10-volte.octoooo.com for BB10 OS or LineageOS 18.1 for Android 11.",
+                    "黑莓 Passport 系列（需先运行 Android 11 / 12 · API 30–32）",
+                    "BlackBerry Passport Family (Requires Android 11 / 12 · API 30–32)",
+                    "检测到 Passport 机型但系统为 SDK " + sdkInt + "；若为原厂 BB10 系统请访问 bb10-volte.octoooo.com，Android 请刷 LineageOS 18.1 或 19.1。",
+                    "Passport detected on SDK " + sdkInt + "; use bb10-volte.octoooo.com for BB10 OS or LineageOS 18.1 / 19.1 for Android 11 / 12.",
                     testKeys);
         }
 
@@ -339,14 +413,14 @@ public final class VolteManagerLogic {
             nameEn = "Samsung Note 3 / Note 4 / S4 LTE-A Snapdragon (hlte / trlte / ks01lte)";
         }
 
-        if (sdkInt != EXPECTED_SDK) {
+        if (!isSupportedAndroidSdk(sdkInt)) {
             return new DeviceCatalogMatch(
                     "NEEDS_ANDROID11_ROM_FIRST",
                     famId,
                     nameZh,
                     nameEn,
-                    "当前系统为 Android SDK " + sdkInt + "，需先刷入 LineageOS 18.1 (Android 11 / API 30) 再进行 4-Gate 适配。",
-                    "Running Android SDK " + sdkInt + "; flash LineageOS 18.1 (Android 11 / API 30) first before 4-Gate porting.",
+                    "当前系统为 Android SDK " + sdkInt + "，需先刷入 LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32) 再进行 4-Gate 适配。",
+                    "Running Android SDK " + sdkInt + "; flash LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32) first before 4-Gate porting.",
                     testKeys);
         }
 
@@ -355,8 +429,8 @@ public final class VolteManagerLogic {
                 famId,
                 nameZh,
                 nameEn,
-                "通用 Android 11 通话栈 Qcom32VolteIms 可复用；基带 EFS 槽位需使用 AI + GitHub 仓库内置 Skill 按 4-Gate 只读审计后建档。",
-                "Generic Qcom32VolteIms stack is reusable; use AI + the GitHub repo built-in Skill to run 4-Gate read-only PDP slot discovery.",
+                "通用 Android 11 / 12 通话栈 Qcom32VolteIms 可复用；基带 EFS 槽位需使用 AI + GitHub 仓库内置 Skill 按 4-Gate 只读审计后建档。",
+                "Generic Qcom32VolteIms stack is reusable on Android 11 / 12; use AI + the GitHub repo built-in Skill to run 4-Gate read-only PDP slot discovery.",
                 testKeys);
     }
 
@@ -439,9 +513,50 @@ public final class VolteManagerLogic {
             String basebandProp,
             String firmwareContents,
             String legacyDaemonSummary) {
+        return buildReadOnlyPortingReport(
+                brand,
+                model,
+                device,
+                boardPlatform,
+                cpuAbi,
+                sdkInt,
+                buildTags,
+                selinuxMode,
+                suAvailable,
+                rildSocketPresent,
+                diagNodePresent,
+                audioMarkersFound,
+                modemHasImsSymbols,
+                english,
+                basebandProp,
+                firmwareContents,
+                legacyDaemonSummary,
+                "");
+    }
+
+    public static String buildReadOnlyPortingReport(
+            String brand,
+            String model,
+            String device,
+            String boardPlatform,
+            String cpuAbi,
+            int sdkInt,
+            String buildTags,
+            String selinuxMode,
+            boolean suAvailable,
+            boolean rildSocketPresent,
+            boolean diagNodePresent,
+            boolean audioMarkersFound,
+            Boolean modemHasImsSymbols,
+            boolean english,
+            String basebandProp,
+            String firmwareContents,
+            String legacyDaemonSummary,
+            String romBundledImsPkg) {
         DeviceCatalogMatch m = identifyDeviceCatalog(brand, model, device, boardPlatform, cpuAbi, sdkInt, buildTags);
         boolean legacyConflict = hasConflictingLegacyImsDaemon(legacyDaemonSummary);
         String bbClean = basebandProp == null ? "" : basebandProp.trim();
+        String romBundledClean = romBundledImsPkg == null ? "" : romBundledImsPkg.trim();
         boolean isPassport = "VERIFIED_PASSPORT_READY".equals(m.route);
 
         String modemGate;
@@ -476,11 +591,32 @@ public final class VolteManagerLogic {
             }
         }
 
-        String romGate = (sdkInt == EXPECTED_SDK)
-                ? (m.prebuiltApkCompatible
-                        ? (english ? "PASS (SDK 30 + test-keys; prebuilt APK installs directly)" : "通过（Android 11 SDK 30 + test-keys，可直接安装预编译 APK）")
-                        : (english ? "WARN (SDK 30 + release-keys; sign with ROM platform key or use rom-integration/)" : "注意（Android 11 SDK 30 + release-keys 官方签名，需用 ROM 平台密钥重签或放入 priv-app）"))
-                : (english ? ("FAIL (SDK " + sdkInt + ", requires Android 11 SDK 30)") : ("未满足（当前 SDK " + sdkInt + "，需 Android 11 / LineageOS 18.1）"));
+        String osLabel = (sdkInt == 30) ? "Android 11" : (sdkInt == 31 ? "Android 12" : "Android 12.1");
+        String romGate;
+        if (isSupportedAndroidSdk(sdkInt)) {
+            if (m.prebuiltApkCompatible) {
+                romGate = english
+                        ? ("PASS (" + osLabel + " SDK " + sdkInt + " + test-keys; prebuilt APK installs directly)")
+                        : ("通过（" + osLabel + " SDK " + sdkInt + " + test-keys，可直接安装预编译 APK）");
+            } else {
+                romGate = english
+                        ? ("WARN (" + osLabel + " SDK " + sdkInt + " + release-keys; sign with ROM platform key or use rom-integration/)")
+                        : ("注意（" + osLabel + " SDK " + sdkInt + " + release-keys 官方签名，需用 ROM 平台密钥重签或放入 priv-app）");
+            }
+            if (!romBundledClean.isEmpty()) {
+                romGate += english
+                        ? (" | ROM-bundled IMS detected (" + safeText(romBundledClean) + "); standalone deploy/upgrade locked to prevent dual-IMS conflict")
+                        : (" | 检出 ROM 已内置 IMS（" + safeText(romBundledClean) + "），已自动锁定独立激活/升级以防双 IMS 冲突");
+            } else if (sdkInt >= 31 && isPassport) {
+                romGate += english
+                        ? " | Standalone Android 12 deploy on clean ROMs is not yet live-verified"
+                        : " | 无内置 IMS 的纯净 Android 12 独立部署尚未真机验证";
+            }
+        } else {
+            romGate = english
+                    ? ("FAIL (SDK " + sdkInt + ", requires Android 11 / 12 SDK 30-32)")
+                    : ("未满足（当前 SDK " + sdkInt + "，需 Android 11 / 12 · LineageOS 18.1 / 19.1）");
+        }
         if (legacyConflict) {
             romGate = english
                     ? ("FAIL (Legacy vendor imsqmidaemon active [" + safeText(legacyDaemonSummary) + "] — upgrade to Enforcing LineageOS 18.1 20260129+)")
@@ -657,9 +793,14 @@ public final class VolteManagerLogic {
 
         boolean hasLiveProviderOrDump = sDump.contains("QCOM32_VOLTE_IMS_V1") || sDump.contains("PASSPORT_VOLTE_IMS_V1");
         boolean telemetryOk = suAvailable || hasLiveProviderOrDump || !qDump.trim().isEmpty();
+        String parsedPkg = extractValue(sDump, "package=([^\\s]+)");
+        boolean romBundled = ROM_BUNDLED_IMS_PKG.equals(parsedPkg)
+                || sDump.contains("imsOrigin=rom_bundled");
         boolean present = hasLiveProviderOrDump
                 || sDump.contains("package=" + IMS_PKG)
-                || sDump.contains("package=" + LEGACY_IMS_PKG);
+                || sDump.contains("package=" + LEGACY_IMS_PKG)
+                || romBundled;
+        String effectivePkg = parsedPkg != null ? parsedPkg : (romBundled ? ROM_BUNDLED_IMS_PKG : (present ? IMS_PKG : ""));
         String version = extractValue(sDump, "version=([^\\s]+)");
         boolean rilConn = sDump.contains("rilConnected=true");
 
@@ -683,6 +824,8 @@ public final class VolteManagerLogic {
                 suAvailable,
                 telemetryOk,
                 present,
+                effectivePkg,
+                romBundled,
                 version,
                 rilConn,
                 qmiOk,
@@ -786,11 +929,21 @@ public final class VolteManagerLogic {
                 + "done\n";
     }
 
+    private static String romBundledImsConflictGuardLines() {
+        return "for RPKG in " + ROM_BUNDLED_IMS_PKG + "; do\n"
+                + "  if pm path \"$RPKG\" >/dev/null 2>&1; then\n"
+                + "    echo \"ERR_ROM_BUNDLED_IMS_PRESENT:$RPKG (ROM already bundles a fork of Qcom32VolteIms; installing org.octolab.qcom32ims alongside it would create dual-IMS rild_ims0 contention)\"\n"
+                + "    exit 26\n"
+                + "  fi\n"
+                + "done\n";
+    }
+
     public static String buildRootDeployScript(String appStagedDir, String backupDir) {
         String stageQuoted = quoteSh(appStagedDir);
         String backupQuoted = quoteSh(backupDir);
         return "set -e\n"
                 + verifiedDeployGuardLines()
+                + romBundledImsConflictGuardLines()
                 + passportDeploySafetyGuardLines()
                 + "TMP_PROV='/data/local/tmp/pp_regconfig_provision_v6'\n"
                 + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
@@ -813,6 +966,8 @@ public final class VolteManagerLogic {
     public static String buildRootUpgradeApkScript(String appStagedDir) {
         String stageQuoted = quoteSh(appStagedDir);
         return "set -e\n"
+                + verifiedDeployGuardLines()
+                + romBundledImsConflictGuardLines()
                 + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
                 + "trap 'rm -f /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
                 + legacyCleanupLines()

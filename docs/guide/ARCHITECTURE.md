@@ -1,6 +1,6 @@
 # 系统架构与工作原理 (`ARCHITECTURE.md`)
 
-本文档说明 BlackBerry Passport (`wolverine` / Qualcomm Snapdragon 801 `MSM8974` / LineageOS 18.1 Android 11) 原生 VoLTE 方案的端到端技术架构。
+本文档说明 BlackBerry Passport (`wolverine` / Qualcomm Snapdragon 801 `MSM8974` / LineageOS 18.1 Android 11 及 LineageOS 19.1 Android 12) 原生 VoLTE 方案的端到端技术架构。
 
 ---
 
@@ -77,8 +77,8 @@ flowchart TD
      - 设置 `ims_operation_mode=02`、`voice_domain_pref=03` (`IMS_PS_VOICE_PREFERRED_CS_SECONDARY`，即优先 VoLTE、无 VoLTE 时自动回退 CSFB)、`IMS_enable=01`，并执行 `EFS2_DIAG_SYNC` 落盘；
   3. 支持 `--rollback-all`：先回写 `IMS_enable=00` 与 `voice_domain_pref=00`，再逐一 `UNLINK` 删除全部新建条目并 `SYNC`，这是固定清理流程，不从原值备份恢复，不保证还原任意设备基线。
 
-### 3.2 `src/android-ims-service` (`Qcom32VolteIms.apk` v2.6)
-- **运行身份**：包名 `org.octolab.qcom32ims`，声明 `android:sharedUserId="android.uid.phone"`，使用 LineageOS 平台签名安装于 `/data/app/`（或集成至 `/system_ext/priv-app/`），运行在独立 `:qcom32ims` 进程（`UID 1001` / SELinux `u:r:radio:s0`），**零 `<uses-permission>` 声明**（不触碰 `com.android.phone` 原有系统电话权限），全程严守 `SELinux Enforcing`。
+### 3.2 `src/android-ims-service` (`Qcom32VolteIms.apk` v2.10)
+- **运行身份**：包名 `org.octolab.qcom32ims`，声明 `android:sharedUserId="android.uid.phone"`，使用 LineageOS 平台签名安装于 `/data/app/`（或集成至 `/system_ext/priv-app/`），运行在独立 `:qcom32ims` 进程（`UID 1001` / SELinux `u:r:radio:s0`），**零 `<uses-permission>` 声明**（不触碰 `com.android.phone` 原有系统电话权限），组件显式声明 `android:exported="true"` 与 `PendingIntent.FLAG_IMMUTABLE` 以兼容 Android 11 / 12（API 30–32），在验证过的 LineageOS 18.1 上全程严守 `SELinux Enforcing`。
 - **开机自启、换卡事件与跨重启配置**：
   - `CarrierConfigBootstrapReceiver` 入口内置 7 项系统 `<protected-broadcast>` 白名单校验（阻断非特权显式 Intent 伪造），监听 `LOCKED_BOOT_COMPLETED`、`BOOT_COMPLETED`、`SIM_STATE_CHANGED` 与 `ACTION_CARRIER_CONFIG_CHANGED`；
   - 对当前活跃 SIM `subId` 调用 `@SystemApi` 三参版 `CarrierConfigManager.overrideConfig(subId, bundle, /*persistent=*/true)` 开启 VoLTE 能力并指定 `config_ims_mmtel_package_override_string = "org.octolab.qcom32ims"`，使 `ImsResolver` 在开机或更换新 SIM 卡后无需电脑干预自动拉起并绑定 `Qcom32VolteImsService`。

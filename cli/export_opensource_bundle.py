@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Export the standalone public source-available Git repository bundle AND package v1.2.8-r1 release assets
+"""Export the standalone public source-available Git repository bundle AND package v1.2.9-r1 release assets
 for `qcom32-volte`.
 
 Outputs:
   1. `dist/qcom32-volte-opensource/` — Clean public Git repository tree (zero research clutter, zero keys, zero PII)
-  2. `dist/release-v1.2.8-r1/` (when built artifacts exist under `build/release/` & `build/windows/`):
-       - `qcom32-volte-1.2.8-r1-windows-x64.exe` (+ `.sha256`)
-       - `Qcom32VolteManager-1.2.8-r1.apk` (+ `.sha256`)
+  2. `dist/release-v1.2.9-r1/` (when built artifacts exist under `build/release/` & `build/windows/`):
+       - `qcom32-volte-1.2.9-r1-windows-x64.exe` (+ `.sha256`)
+       - `Qcom32VolteManager-1.2.9-r1.apk` (+ `.sha256`)
        - `Qcom32VolteIms-2.10-r1-platform.apk` (+ `.sha256`)
-       - `qcom32-volte-1.2.8-r1-portable.zip` (+ `.sha256`)
-       - `qcom32-volte-1.2.8-r1-source.zip` (+ `.sha256`)
+       - `qcom32-volte-1.2.9-r1-portable.zip` (+ `.sha256`)
+       - `qcom32-volte-1.2.9-r1-source.zip` (+ `.sha256`)
        - `SHA256SUMS.txt`
 """
 from __future__ import annotations

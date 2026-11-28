@@ -16,9 +16,14 @@ public final class VolteManagerLogicTest {
     }
 
     private static int runShellGuard(String script, String device, String baseband, String firmware, String daemon) throws Exception {
+        return runShellGuard(script, device, baseband, firmware, daemon, "");
+    }
+
+    private static int runShellGuard(String script, String device, String baseband, String firmware, String daemon, String romBundledPkg) throws Exception {
         Path dir = Files.createTempDirectory("qcom32-guard-test-");
         Path getprop = dir.resolve("getprop");
         Path cat = dir.resolve("cat");
+        Path pm = dir.resolve("pm");
         try {
             Files.write(getprop, ("#!/bin/sh\ncase \"$1\" in\n"
                     + "ro.product.device) printf '%s' \"$TEST_DEVICE\" ;;\n"
@@ -27,16 +32,25 @@ public final class VolteManagerLogicTest {
                     + "init.svc.imsqmidaemon) printf '%s' \"$TEST_DAEMON\" ;;\n"
                     + "esac\n").getBytes(StandardCharsets.UTF_8));
             Files.write(cat, "#!/bin/sh\nprintf '%s\\n' \"$TEST_FIRMWARE\"\n".getBytes(StandardCharsets.UTF_8));
-            if (!getprop.toFile().setExecutable(true) || !cat.toFile().setExecutable(true)) {
+            Files.write(pm, ("#!/bin/sh\nif [ \"$1\" = \"path\" ] && [ -n \"$TEST_ROM_BUNDLED_PKG\" ] && [ \"$2\" = \"$TEST_ROM_BUNDLED_PKG\" ]; then\n"
+                    + "  echo \"package:/system_ext/priv-app/Volte/Volte.apk\"\n"
+                    + "  exit 0\n"
+                    + "fi\nexit 1\n").getBytes(StandardCharsets.UTF_8));
+            if (!getprop.toFile().setExecutable(true) || !cat.toFile().setExecutable(true) || !pm.toFile().setExecutable(true)) {
                 throw new IllegalStateException("Cannot make fake commands executable");
             }
-            String preflight = script.substring(0, script.indexOf("TMP_PROV="));
+            int cutIdx = script.indexOf("TMP_PROV=");
+            if (cutIdx < 0) {
+                cutIdx = script.indexOf("TMP_APK=");
+            }
+            String preflight = script.substring(0, cutIdx);
             ProcessBuilder builder = new ProcessBuilder("/bin/sh", "-c", preflight).redirectErrorStream(true);
             builder.environment().put("PATH", dir + ":" + System.getenv("PATH"));
             builder.environment().put("TEST_DEVICE", device);
             builder.environment().put("TEST_BASEBAND", baseband);
             builder.environment().put("TEST_FIRMWARE", firmware);
             builder.environment().put("TEST_DAEMON", daemon);
+            builder.environment().put("TEST_ROM_BUNDLED_PKG", romBundledPkg);
             Process process = builder.start();
             try (java.io.InputStream input = process.getInputStream()) {
                 byte[] buf = new byte[512];
@@ -46,6 +60,7 @@ public final class VolteManagerLogicTest {
         } finally {
             Files.deleteIfExists(getprop);
             Files.deleteIfExists(cat);
+            Files.deleteIfExists(pm);
             Files.deleteIfExists(dir);
         }
     }
@@ -67,8 +82,65 @@ public final class VolteManagerLogicTest {
         check(VolteManagerLogic.matchVerifiedDeviceProfile("Passport Silver Edition", "oslo", 30) == null, "Silver Edition not verified");
         check(!VolteManagerLogic.verifyPassportIdentity("OnePlus One", "bacon", 30), "Unverified profile gated from EFS write");
         check(!VolteManagerLogic.isRootOperationAllowed("rollback", "OnePlus One", "bacon", 30), "non-Passport rollback blocked");
-        check(!VolteManagerLogic.verifyPassportIdentity("Passport", "wolverine", 29), "Non-Android-11 rejected");
-        check(!VolteManagerLogic.verifyPassportIdentity("Passport Silver Edition", "oslo", 29), "Silver Edition non-Android-11 rejected");
+        check(!VolteManagerLogic.verifyPassportIdentity("Passport", "wolverine", 29), "SDK 29 rejected");
+        check(!VolteManagerLogic.verifyPassportIdentity("Passport Silver Edition", "oslo", 29), "Silver Edition SDK 29 rejected");
+        check(!VolteManagerLogic.verifyPassportIdentity("Passport", "wolverine", 33), "SDK 33 rejected");
+
+        // 1b. Android 12 (API 31/32), upgrade gate fix, and ROM-bundled IMS guard
+        for (int sdk12 : new int[]{31, 32}) {
+            check(VolteManagerLogic.verifyPassportIdentity("Passport", "wolverine", sdk12), "wolverine SDK " + sdk12 + " verified");
+            check(VolteManagerLogic.isRootOperationAllowed("deploy", "Passport", "wolverine", sdk12), "wolverine deploy allowed SDK " + sdk12);
+            check(VolteManagerLogic.isRootOperationAllowed("upgrade", "Passport", "wolverine", sdk12), "wolverine upgrade allowed SDK " + sdk12);
+            check(VolteManagerLogic.isRootOperationAllowed("rollback", "Passport", "wolverine", sdk12), "wolverine rollback allowed SDK " + sdk12);
+            check(!VolteManagerLogic.isRootOperationAllowed("deploy", "Passport", "wolverine", sdk12, true),
+                    "ROM-bundled IMS blocks deploy on SDK " + sdk12);
+            check(!VolteManagerLogic.isRootOperationAllowed("upgrade", "Passport", "wolverine", sdk12, true),
+                    "ROM-bundled IMS blocks upgrade on SDK " + sdk12);
+            check(VolteManagerLogic.isRootOperationAllowed("rollback", "Passport", "wolverine", sdk12, true),
+                    "ROM-bundled IMS still preserves rollback on SDK " + sdk12);
+            check(VolteManagerLogic.isExperimentalPassportEdition("Passport Silver Edition", "oslo", sdk12),
+                    "oslo remains experimental on SDK " + sdk12);
+            check(!VolteManagerLogic.isRootOperationAllowed("deploy", "Passport", "oslo", sdk12),
+                    "oslo deploy blocked on SDK " + sdk12);
+            check(VolteManagerLogic.isRootOperationAllowed("rollback", "Passport", "oslo", sdk12),
+                    "oslo rollback allowed on SDK " + sdk12);
+        }
+        check(!VolteManagerLogic.isRootOperationAllowed("upgrade", "OnePlus One", "bacon", 30),
+                "upgrade gate blocks non-Passport devices");
+        check(!VolteManagerLogic.isRootOperationAllowed("upgrade", "Passport", "wolverine", 29),
+                "upgrade gate blocks unsupported SDK 29");
+        check(!VolteManagerLogic.isRootOperationAllowed("upgrade", "Passport", "wolverine", 33),
+                "upgrade gate blocks unsupported SDK 33");
+
+        VolteManagerLogic.StatusSnapshot snapRomBundled = VolteManagerLogic.parseStatusSummary(
+                "Passport",
+                "wolverine",
+                32,
+                false,
+                "QCOM32_VOLTE_IMS_V1\npackage=com.passport.volte\nimsOrigin=rom_bundled\nversion=2.10-qcom32-volte\nrilConnected=true\npublishedFrameworkReg=1",
+                "pdp_connected=1 reg_status=2 legacy_reg=1 voip=2 voip_rat=1 test_mode=0",
+                "mImsRegistered=true",
+                "46001",
+                "LTE");
+        check(snapRomBundled.volteHealthy && snapRomBundled.romBundledIms, "ROM-bundled com.passport.volte healthy on SDK 32");
+        check("com.passport.volte".equals(snapRomBundled.imsPackageName), "ROM-bundled package parsed");
+        check(snapRomBundled.headlineZh.contains("com.passport.volte") && snapRomBundled.headlineEn.contains("com.passport.volte"),
+                "ROM-bundled headline names package");
+
+        VolteManagerLogic.DeviceCatalogMatch wolv12Cat = VolteManagerLogic.identifyDeviceCatalog(
+                "BlackBerry", "Passport", "wolverine", "msm8974", "armeabi-v7a", 32, "test-keys");
+        check("VERIFIED_PASSPORT_READY".equals(wolv12Cat.route) && wolv12Cat.detailZh.contains("Android 12"),
+                "wolverine SDK 32 catalog route ready with Android 12 scope");
+        VolteManagerLogic.DeviceCatalogMatch klte12Cat = VolteManagerLogic.identifyDeviceCatalog(
+                "samsung", "SM-G900F", "klte", "msm8974", "armeabi-v7a", 32, "test-keys");
+        check("CANDIDATE_MSM8974_PORTING".equals(klte12Cat.route), "Galaxy S5 klte SDK 32 candidate");
+
+        String pp12BundledReport = VolteManagerLogic.buildReadOnlyPortingReport(
+                "BlackBerry", "Passport", "wolverine", "msm8974", "armeabi-v7a", 32, "test-keys",
+                "Permissive", false, false, false, true, null, false,
+                ".DI.4.0.1-00158-M8974AAAAANAZM-1", "", "", "com.passport.volte");
+        check(pp12BundledReport.contains("Android 12.1 SDK 32") && pp12BundledReport.contains("com.passport.volte"),
+                "SDK 32 report passes Gate 1 and reports ROM-bundled com.passport.volte");
 
         // 2. SHA-256 check
         String abcHash = VolteManagerLogic.sha256Hex("abc".getBytes(StandardCharsets.UTF_8));
@@ -157,6 +229,11 @@ public final class VolteManagerLogicTest {
         check(rollbackSh.contains("wolverine|oslo|wichita|keian|wseries|windermere)"), "Rollback enforces Passport wseries EFS guard");
         check(!rollbackSh.contains("ERR_UNVERIFIED_FIRMWARE_BUILD_ID")
                 && !rollbackSh.contains("ERR_LEGACY_IMS_DAEMON_CONFLICT"), "Rollback bypasses deploy preflight gates");
+        check(deploySh.contains("ERR_ROM_BUNDLED_IMS_PRESENT")
+                        && deploySh.indexOf("ERR_ROM_BUNDLED_IMS_PRESENT") < deploySh.indexOf("--provision-stage6a"),
+                "Deploy blocks ROM-bundled IMS package before touching EFS");
+        String upgradeSh = VolteManagerLogic.buildRootUpgradeApkScript("/data/user/0/org.octolab.qcom32volte/files/staged");
+        check(upgradeSh.contains("ERR_ROM_BUNDLED_IMS_PRESENT"), "Upgrade blocks ROM-bundled IMS package");
         if (Files.isExecutable(Paths.get("/bin/sh"))) {
             String liveBaseband = ".DI.4.0.1-00158-M8974AAAAANAZM-1";
             String goodBaseband = "MPSS.DI.4.0.1-00158-M8974AAAAANAZM-1";
@@ -164,6 +241,10 @@ public final class VolteManagerLogicTest {
                     "Deploy shell accepts live wolverine .DI.4.0.1 runtime baseband and AAB982");
             check(runShellGuard(deploySh, "wolverine", goodBaseband, "build_id:AAB982", "") == 0,
                     "Deploy shell accepts MPSS.DI.4.0.1 baseband and AAB982");
+            check(runShellGuard(deploySh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte") == 26,
+                    "Deploy shell exits 26 when ROM-bundled com.passport.volte is installed");
+            check(runShellGuard(upgradeSh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte") == 26,
+                    "Upgrade shell exits 26 when ROM-bundled com.passport.volte is installed");
             check(runShellGuard(deploySh, "wolverine", liveBaseband, "", "") == 25,
                     "Deploy shell rejects unknown firmware");
             check(runShellGuard(deploySh, "wolverine", liveBaseband, "build_id:AAB982", "running") == 23,

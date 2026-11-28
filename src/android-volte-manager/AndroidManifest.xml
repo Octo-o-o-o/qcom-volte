@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.octolab.qcom32volte"
-    android:versionCode="128"
-    android:versionName="1.2.8-r1">
+    android:versionCode="129"
+    android:versionName="1.2.9-r1">
 
     <uses-sdk
         android:minSdkVersion="30"
@@ -11,7 +11,9 @@
     <queries>
         <package android:name="org.octolab.qcom32ims" />
         <package android:name="org.passport.volteims" />
+        <package android:name="com.passport.volte" />
         <provider android:authorities="org.octolab.qcom32ims.status" />
+        <provider android:authorities="com.passport.volte.status" />
     </queries>
 
     <application
