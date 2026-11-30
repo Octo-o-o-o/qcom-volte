@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""OctoLab Desktop Activator & Health Inspector GUI for the Qcom VoLTE & IMS Stack.
+"""OctoLab Desktop Activator & Health Inspector GUI for the Qcom32 VoLTE & IMS Stack.
 
 Runs identically:
   - From source (`python cli/gui.py` or `Start-GUI.cmd`)
   - From portable ZIP (`python3 cli/gui.py`)
-  - From standalone Windows x64 EXE (`qcom-volte-2.0.0-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
+  - From standalone Windows x64 EXE (`qcom32-volte-1.2.10-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Payloads)
 
 Supports:
   - `--self-test <report.json>` for automated offline build & packaging verification without touching any connected phone
@@ -35,10 +35,10 @@ if str(SCRIPT_DIR) not in sys.path:
 import device_readiness  # noqa: E402
 import volte_ctl  # noqa: E402
 
-APP_VERSION = "2.0.0-r1"
-WEBSITE_URL = "https://qcom-volte.octoooo.com/"
+APP_VERSION = "1.2.10-r1"
+WEBSITE_URL = "https://qcom32-volte.octoooo.com/"
 SISTER_URL = "https://bb10-volte.octoooo.com/"
-GITHUB_URL = "https://github.com/Octo-o-o-o/qcom-volte"
+GITHUB_URL = "https://github.com/Octo-o-o-o/qcom32-volte"
 COMMERCIAL_EMAIL = "octoooo@octoooo.com"
 
 PALETTE = {
@@ -59,10 +59,10 @@ PALETTE = {
 
 STRINGS = {
     "zh": {
-        "title": f"Qcom VoLTE · 高通双架构（32 位 + 64 位）Android 11 / 12 原生通话栈工具 v{APP_VERSION}",
-        "eyebrow": "MULTI-ABI QUALCOMM (MSM8974 ARM32 + MSM8992 ARM64) · ANDROID 11 / 12 · CLEAN-ROOM IMS",
-        "headline": "高通老旗舰 Android 11 / 12 原生 4G VoLTE 通话栈",
-        "subhead": "已验证：黑莓 Passport wolverine（32位，A11 完整 / A12 内置 IMS）与黑莓 Priv venice（64位，联通+电信通话已测，移动待测）；其他代号默认只读。",
+        "title": f"Qcom32 VoLTE · 高通 32 位 Android 11 / 12 原生通话栈工具 v{APP_VERSION}",
+        "eyebrow": "32-BIT QUALCOMM SNAPDRAGON (MSM8974) · ANDROID 11 / 12 · CLEAN-ROOM IMS",
+        "headline": "高通 32 位平台 Android 11 / 12 原生 4G VoLTE 通话栈",
+        "subhead": "仅一台 wolverine 已验证（Android 11 完整验收；Android 12 已验证 ROM 内置 com.passport.volte 通话）；oslo 等其他代号默认只读。",
         "lang_btn": "English",
         "web_btn": "官方网站",
         "bb10_btn": "BB10 原生系统项目",
@@ -77,25 +77,25 @@ STRINGS = {
         "state_rom_bundled": "已检出 ROM 内置 IMS（可点第 2 步选择「仅写基带 EFS」或「替换重刷官方版」）",
         "state_rom_replaced": "已替换为官方 org.octolab.qcom32ims（ROM 内置包已停用；支持热升级与回滚复原）",
         "state_radio_unavailable": "基带/SIM 未就绪无信号（可执行下方固定基带清理；不保证原值或信号恢复）",
-        "actions_box": "操作（已验证 Passport wolverine & Priv venice 支持激活 / 升级 / 回滚；其他 Passport 代号只读，回滚保留）",
+        "actions_box": "操作（wolverine 支持激活 / ROM 内置 IMS 仅写 EFS 或替换重刷官方版；其他 Passport 版本只读，回滚保留）",
         "btn_status": "1. 只读检查状态",
-        "btn_deploy": "2. 激活 VoLTE（Passport / Priv）",
+        "btn_deploy": "2. 激活 VoLTE（wolverine）",
         "btn_deploy_rom_bundled": "2. 配置 / 替换重刷 VoLTE（ROM 内置 IMS）",
-        "btn_upgrade": "仅升级双架构 IMS 桥接 APK（零写入）",
+        "btn_upgrade": "仅升级 Qcom32VolteIms 桥接 APK（零写入）",
         "btn_upgrade_rom_bundled": "替换内置 IMS 为官方 APK（零 EFS 写入）",
         "btn_readiness": "多机型识别与只读体检（AI 自助适配）",
         "btn_manager": "安装手机端管理 App（含多机型只读体检）",
-        "btn_rollback": "执行对称 / 固定基带清理并卸载",
+        "btn_rollback": "执行固定基带清理并卸载",
         "btn_export": "导出脱敏诊断报告",
         "btn_notices": "离线说明与使用许可",
         "log_box": "执行进度与诊断输出（自动隐去手机号/ICCID）",
         "confirm_deploy_title": "确认激活 VoLTE",
         "confirm_deploy_msg": (
-            "已验证一台 Passport wolverine（32位）与一台 Priv venice（64位，联通+电信通话已测）。写入基带有风险，请先独立备份并保存在手机之外。即将执行：\n\n"
-            "1. 预检 ROM、基带版本（Passport 需 AAB982；Priv 需 AAQ289）并保存 EFS 检查日志（不是可还原的原值备份）；\n"
-            "2. 按机型写入对应协同基带配置并执行 EFS_SYNC（Priv 同步配置 WDS profile3 + QMI_DSD + Standalone DCM）；\n"
-            "3. 安装双架构 Qcom VoLTE IMS APK v2.11 并写入持久化 CarrierConfig；\n"
-            "4. 正常重启并核验注册状态；若符合重启无信号条件，将尝试自动回滚，不保证恢复原值或信号。\n\n"
+            "仅一台 wolverine 已验证（无内置 IMS 的纯净 Android 12 独立部署尚未真机验证）。写入基带有风险，请先独立备份并保存在手机之外。即将执行：\n\n"
+            "1. 预检旧 IMS 守护进程、ROM 内置 IMS 冲突和 AAB982 基带，保存 EFS 检查日志和哈希（不是可还原的原值备份）；\n"
+            "2. 写入机型专属 Stage 6A 协同基带配置并执行 EFS_SYNC；\n"
+            "3. 安装 Qcom32VolteIms.apk v2.11 并写入持久化 CarrierConfig（含 Android 12 XML 兼容、开机/换卡通知与电信 46011 保护）；\n"
+            "4. 正常重启并核验注册状态；若符合重启无信号条件，将尝试自动固定回滚，不保证恢复原值或信号。\n\n"
             "请确认手机已插入开通 VoLTE 的 SIM 卡且当前无正在进行的通话。是否继续？"
         ),
         "rom_choice_title": "检出 ROM 内置 IMS — 请选择处理方式",
@@ -110,20 +110,20 @@ STRINGS = {
         "rom_choice_cancel": "取消",
         "confirm_replace_apk_title": "确认替换内置 IMS 为官方 APK（零 EFS 写入）",
         "confirm_replace_apk_msg": (
-            "即将以【零基带 EFS 写入】方式将 ROM 内置 IMS（{pkgs}）替换为官方双架构 IMS APK v2.11：\n\n"
+            "即将以【零基带 EFS 写入】方式将 ROM 内置 IMS（{pkgs}）替换为官方 Qcom32VolteIms.apk v2.11：\n\n"
             "1. 不改动 /system_ext 分区，仅写入托管停用标记并停用内置包；\n"
             "2. 安装官方 org.octolab.qcom32ims（若安装失败将自动重新启用内置包）；\n"
             "3. 写入持久化 CarrierConfig 并正常重启核验（要求 test-keys ROM，可通过回滚复原内置包）。\n\n"
             "是否继续？"
         ),
-        "confirm_rollback_title": "确认执行基带清理并卸载",
+        "confirm_rollback_title": "确认执行固定基带清理",
         "confirm_rollback_msg": (
-            "即将清除持久化 CarrierConfig、卸载 IMS 桥接 APK、恢复曾被停用的 ROM 内置 IMS，并按机型规则清理 EFS 项（Priv 同步移除 WDS profile3）后重启；并不保证恢复每机原值。\n\n"
+            "即将清除持久化 CarrierConfig、卸载 Qcom32VolteIms.apk、恢复曾被停用的 ROM 内置 IMS，并按固定规则写入和删除 EFS 项后重启；并不保证恢复本机原值。\n\n"
             "是否确认执行回滚？"
         ),
         "busy_msg": "正在执行任务，请等待当前操作完成……",
         "saved_report": "脱敏诊断报告已保存至：\n",
-        "readiness_win_title": "高通双架构多机型识别 · 100% 只读四门禁体检 · AI + GitHub 自助适配面板",
+        "readiness_win_title": "高通 32 位多机型识别 · 100% 只读四门禁体检 · AI + GitHub 自助适配面板",
         "readiness_run_btn": "对当前连接手机执行 100% 只读四门禁体检",
         "readiness_matrix_btn": "显示支持机型与 AI 适配矩阵",
         "readiness_copy_btn": "复制报告与 AI 适配提示词",
@@ -132,10 +132,10 @@ STRINGS = {
         "copied_msg": "已复制到剪贴板！可直接粘贴给 Claude Code / Cursor / Codex / Gemini CLI / Antigravity。",
     },
     "en": {
-        "title": f"Qcom VoLTE · Multi-Arch (32-Bit & 64-Bit) Qualcomm Android 11 / 12 IMS Stack v{APP_VERSION}",
-        "eyebrow": "MULTI-ABI QUALCOMM (MSM8974 ARM32 + MSM8992 ARM64) · ANDROID 11 / 12 · CLEAN-ROOM IMS",
-        "headline": "Clean-Room 4G VoLTE & IMS Stack for Legacy Qualcomm Platforms",
-        "subhead": "Verified on Passport wolverine (32-bit, A11/A12) & Priv venice (64-bit, Unicom+Telecom calls verified; Mobile pending); other editions read-only.",
+        "title": f"Qcom32 VoLTE · 32-Bit Qualcomm Android 11 / 12 IMS Stack v{APP_VERSION}",
+        "eyebrow": "32-BIT QUALCOMM SNAPDRAGON (MSM8974) · ANDROID 11 / 12 · CLEAN-ROOM IMS",
+        "headline": "Clean-Room 4G VoLTE & IMS Stack for 32-Bit Qualcomm Platforms",
+        "subhead": "One wolverine unit verified (full Android 11 acceptance; Android 12 ROM-bundled com.passport.volte calls verified); other Passport editions read-only.",
         "lang_btn": "中文",
         "web_btn": "Website",
         "bb10_btn": "Sister Project (BB10 OS)",
@@ -144,31 +144,31 @@ STRINGS = {
         "serial_lbl": "ADB Device:",
         "refresh_devs": "Refresh",
         "status_box": "Live Telemetry Summary",
-        "state_idle": "Ready (Connect device with USB Debugging enabled and click 'Check Status' or 'Device Check')",
+        "state_idle": "Ready (Connect device with USB Debugging enabled and click 'Check Status' or '32-Bit Device Check')",
         "state_healthy": "VoLTE Stack Healthy (IMS REGISTERED + LTE Voice Ready)",
         "state_unhealthy": "Device connected, but VoLTE is not yet provisioned or registered",
         "state_rom_bundled": "ROM-bundled IMS detected (Step 2 offers EFS-Only or Official Replace)",
         "state_rom_replaced": "Official org.octolab.qcom32ims active (ROM-bundled IMS disabled; upgrades & rollback ready)",
         "state_radio_unavailable": "Cellular radio/SIM unavailable (fixed EFS cleanup is available; original values and signal recovery are not guaranteed)",
-        "actions_box": "Operations (Verified Passport wolverine & Priv venice: activate, upgrade, rollback; other Passport editions read-only)",
+        "actions_box": "Operations (wolverine: activate, EFS-only, or replace ROM-bundled IMS; other Passport editions read-only, rollback available)",
         "btn_status": "1. Check Status (Read-Only)",
-        "btn_deploy": "2. Activate VoLTE (Passport / Priv)",
+        "btn_deploy": "2. Activate VoLTE (wolverine)",
         "btn_deploy_rom_bundled": "2. Provision / Replace VoLTE (ROM IMS)",
-        "btn_upgrade": "Upgrade Multi-ABI IMS APK Only (Zero EFS Writes)",
+        "btn_upgrade": "Upgrade Qcom32VolteIms APK Only (Zero EFS Writes)",
         "btn_upgrade_rom_bundled": "Replace ROM IMS with Official APK (Zero EFS)",
-        "btn_readiness": "Multi-Arch Device Check & AI Porting",
+        "btn_readiness": "32-Bit Device Check & AI Porting",
         "btn_manager": "Install Mobile Companion App (with Readiness Check)",
-        "btn_rollback": "Run EFS Cleanup & Uninstall",
+        "btn_rollback": "Run Fixed EFS Cleanup & Uninstall",
         "btn_export": "Export Redacted Report",
         "btn_notices": "Guide & License",
         "log_box": "Progress & Redacted Telemetry Log",
         "confirm_deploy_title": "Confirm VoLTE Activation",
         "confirm_deploy_msg": (
-            "Verified on one Passport wolverine (32-bit) and one Priv venice (64-bit, Unicom+Telecom calls verified). Modem EFS writes carry risk; make an off-device backup first:\n\n"
-            "1. Pre-flight check ROM & baseband (Passport: AAB982; Priv: AAQ289) and save EFS inspection log (not a restorable backup);\n"
-            "2. Provision device-specific modem EFS + EFS_SYNC (Priv also configures WDS profile3 + QMI_DSD + Standalone DCM);\n"
-            "3. Install Multi-ABI Qcom VoLTE IMS APK v2.11 & apply persistent CarrierConfig overrides;\n"
-            "4. Reboot and verify registration; eligible radio loss triggers attempted automatic rollback, without a guarantee of restoring original values.\n\n"
+            "Only one wolverine unit was verified (standalone deploy on clean Android 12 ROMs without bundled IMS is not yet live-verified). Modem EFS writes are risky; make an independent off-device backup first:\n\n"
+            "1. Check legacy IMS daemons, ROM-bundled IMS conflicts, and AAB982 baseband; save an EFS inspection log and hashes (not a restorable backup);\n"
+            "2. Provision Stage 6A modem EFS items + EFS_SYNC;\n"
+            "3. Install Qcom32VolteIms.apk v2.11 & apply persistent CarrierConfig overrides (with Android 12 XML compatibility & boot/SIM-swap notifications);\n"
+            "4. Reboot and verify registration; eligible radio loss triggers an attempted fixed rollback, without a guarantee of restoring original values or signal.\n\n"
             "Ensure a VoLTE-provisioned SIM card is inserted and no call is active. Continue?"
         ),
         "rom_choice_title": "ROM-Bundled IMS Detected — Choose Safe Mode",
@@ -183,22 +183,22 @@ STRINGS = {
         "rom_choice_cancel": "Cancel",
         "confirm_replace_apk_title": "Replace ROM IMS with Official APK (Zero EFS Writes)",
         "confirm_replace_apk_msg": (
-            "This switches from ROM-bundled IMS ({pkgs}) to official Multi-ABI IMS APK v2.11 with ZERO modem EFS writes:\n\n"
+            "This switches from ROM-bundled IMS ({pkgs}) to official Qcom32VolteIms.apk v2.11 with ZERO modem EFS writes:\n\n"
             "1. Leaves /system_ext untouched; disables ROM IMS & managed supervisor flag;\n"
             "2. Installs official org.octolab.qcom32ims (automatically re-enables ROM IMS if install fails);\n"
             "3. Applies persistent CarrierConfig override and reboots to verify (requires test-keys; reversible via rollback).\n\n"
             "Continue?"
         ),
-        "confirm_rollback_title": "Confirm EFS Cleanup & Uninstall",
+        "confirm_rollback_title": "Confirm Fixed EFS Cleanup",
         "confirm_rollback_msg": (
-            "This will clear CarrierConfig overrides, uninstall the IMS bridge APK, re-enable any disabled ROM-bundled IMS, clean provisioned EFS items (and Priv WDS profile3) and reboot; original per-device bytes are not guaranteed restored.\n\n"
-            "Proceed with cleanup?"
+            "This will clear CarrierConfig overrides, uninstall Qcom32VolteIms.apk, re-enable any disabled ROM-bundled IMS, write and delete EFS items using fixed rules and reboot; original values are not guaranteed restored.\n\n"
+            "Proceed with fixed EFS cleanup?"
         ),
         "busy_msg": "Working... please keep the USB cable connected.",
         "saved_report": "Redacted diagnostic report saved to:\n",
-        "readiness_win_title": "Multi-Arch Qualcomm Catalog · 100% Read-Only 4-Gate Check · AI + GitHub Self-Adaptation",
+        "readiness_win_title": "32-Bit Qualcomm Catalog · 100% Read-Only 4-Gate Check · AI + GitHub Self-Adaptation",
         "readiness_run_btn": "Run 100% Read-Only 4-Gate Check on Phone",
-        "readiness_matrix_btn": "Show Full Qualcomm Device Matrix",
+        "readiness_matrix_btn": "Show Full 32-Bit Device Matrix",
         "readiness_copy_btn": "Copy Report & AI Prompt",
         "readiness_git_btn": "Open GitHub Repo (with AI Skill)",
         "readiness_search_lbl": "Filter model/codename:",
@@ -241,16 +241,7 @@ def verify_embedded_payloads() -> dict[str, object]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     artifacts = manifest.get("artifacts", {})
     checked: dict[str, str] = {}
-    for name in (
-        "pp_regconfig_provision_v6",
-        "libimsa_probe.so",
-        "venice_efs_provision_arm64",
-        "venice_diag_inspect_arm64",
-        "venice_qmi_ctl_arm64",
-        "libimsa_probe_arm64.so",
-        "Qcom32VolteIms.apk",
-        "Qcom32VolteManager.apk",
-    ):
+    for name in ("pp_regconfig_provision_v6", "libimsa_probe.so", "Qcom32VolteIms.apk", "Qcom32VolteManager.apk"):
         art_path = volte_ctl.resolve_artifact(None, name)
         actual_sha = hashlib.sha256(art_path.read_bytes()).hexdigest()
         expected_sha = artifacts.get(name, {}).get("sha256")
@@ -276,7 +267,6 @@ class PassportVolteApp:
         self.lang = "zh"
         self.busy = False
         self.device_write_route = "unknown"
-        self.device_profile_id = ""
         self.device_build_tags = ""
         self.rom_bundled_ims = False
         self.rom_bundled_ims_disabled = False
@@ -476,7 +466,7 @@ class PassportVolteApp:
         )
         self.txt_log.pack(fill=tk.BOTH, expand=True)
         self._append_log(
-            f"[Qcom VoLTE v{APP_VERSION}] Inspection log directory (not a restorable backup): {volte_ctl.persistent_backup_root()}"
+            f"[Qcom32 VoLTE v{APP_VERSION}] Inspection log directory (not a restorable backup): {volte_ctl.persistent_backup_root()}"
         )
 
     def toggle_language(self) -> None:
@@ -548,7 +538,6 @@ class PassportVolteApp:
     def _inspect_selected_identity(self) -> None:
         serial = self._selected_serial()
         self.device_write_route = "unknown"
-        self.device_profile_id = ""
         self.device_build_tags = ""
         self.rom_bundled_ims = False
         self.rom_bundled_ims_disabled = False
@@ -566,14 +555,13 @@ class PassportVolteApp:
                 sdk = adb.shell("getprop ro.build.version.sdk").strip()
                 build_tags = adb.shell("getprop ro.build.tags", check=False).strip()
                 sdk_int = int(sdk) if sdk.isdigit() else 0
-                verified_prof = volte_ctl.match_verified_profile(device, model, sdk_int)
-                exp_prof = None if verified_prof else volte_ctl.match_device_profile(device, model, sdk_int, experimental=True)
-                route = "verified" if verified_prof else ("experimental" if exp_prof else "other")
-                profile_id = str((verified_prof or exp_prof or {}).get("profile_id") or "")
+                route = ("verified" if volte_ctl.match_verified_profile(device, model, sdk_int)
+                         else "experimental" if volte_ctl.match_device_profile(device, model, sdk_int, experimental=True)
+                         else "other")
                 rom_state = volte_ctl.detect_rom_bundled_ims_state(adb)
-                self.msg_queue.put(("identity", (serial, route, rom_state, build_tags, device, sdk_int, profile_id)))
+                self.msg_queue.put(("identity", (serial, route, rom_state, build_tags, device, sdk_int)))
             except Exception:
-                self.msg_queue.put(("identity", (serial, "unknown", {"installed": [], "active": [], "disabled": []}, "", "", 0, "")))
+                self.msg_queue.put(("identity", (serial, "unknown", {"installed": [], "active": [], "disabled": []}, "", "", 0)))
 
         threading.Thread(target=inspect, daemon=True).start()
 
@@ -592,10 +580,9 @@ class PassportVolteApp:
             if kind == "progress":
                 self._append_log(str(payload))
             elif kind == "identity":
-                serial, route, rom_state, build_tags, device, sdk_int, profile_id = payload
+                serial, route, rom_state, build_tags, device, sdk_int = payload
                 if serial == self._selected_serial():
                     self.device_write_route = route
-                    self.device_profile_id = str(profile_id or "")
                     self.device_build_tags = str(build_tags or "")
                     active_pkgs = list(rom_state.get("active", [])) if isinstance(rom_state, dict) else []
                     disabled_pkgs = list(rom_state.get("disabled", [])) if isinstance(rom_state, dict) else []
@@ -663,7 +650,7 @@ class PassportVolteApp:
                 self._append_log(f"ERROR: {err_txt}")
                 self.lbl_status_banner.configure(text=f"Error: {err_txt[:72]}", bg="#fceaea", fg=PALETTE["danger"])
                 if not self.headless:
-                    messagebox.showerror("Qcom VoLTE", err_txt)
+                    messagebox.showerror("Qcom32 VoLTE", err_txt)
         self.root.after(50, self._poll_queue)
 
     def _run_bg(self, worker) -> None:
@@ -792,37 +779,26 @@ class PassportVolteApp:
         return choice["value"]
 
     def on_status(self) -> None:
-        self._run_bg(lambda adb, prog: (prog("Querying Qcom VoLTE / QMI_IMSA / ImsResolver state..."), volte_ctl.query_live_volte_status(adb))[1])
-
-    def _resolve_device_provisioner_pair(self) -> tuple[Path, Path | None]:
-        if self.device_profile_id == volte_ctl.PROFILE_VENICE_ID:
-            return (
-                volte_ctl.resolve_artifact(None, "venice_efs_provision_arm64"),
-                volte_ctl.resolve_artifact(None, "venice_qmi_ctl_arm64"),
-            )
-        return (
-            volte_ctl.resolve_artifact(None, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6"),
-            None,
-        )
+        self._run_bg(lambda adb, prog: (prog("Querying Qcom32 VoLTE / QMI_IMSA / ImsResolver state..."), volte_ctl.query_live_volte_status(adb))[1])
 
     def on_deploy(self) -> None:
-        prov, qmi_ctl = self._resolve_device_provisioner_pair()
+        prov = volte_ctl.resolve_artifact(None, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6")
         if self.rom_bundled_ims:
             picked = self._choose_rom_bundled_deploy_mode()
             if picked == "efs_only":
-                self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, None, prov, on_progress=prog, efs_only=True, qmi_ctl_path=qmi_ctl))
+                self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, None, prov, on_progress=prog, efs_only=True))
             elif picked == "replace":
                 apk = volte_ctl.resolve_artifact(None, "Qcom32VolteIms.apk")
                 self._run_bg(
                     lambda adb, prog: volte_ctl.run_deploy_flow(
-                        adb, apk, prov, on_progress=prog, replace_rom_bundled_ims=True, qmi_ctl_path=qmi_ctl
+                        adb, apk, prov, on_progress=prog, replace_rom_bundled_ims=True
                     )
                 )
             return
         if not messagebox.askyesno(self._t("confirm_deploy_title"), self._t("confirm_deploy_msg")):
             return
         apk = volte_ctl.resolve_artifact(None, "Qcom32VolteIms.apk")
-        self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, apk, prov, on_progress=prog, qmi_ctl_path=qmi_ctl))
+        self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, apk, prov, on_progress=prog))
 
     def on_upgrade_apk(self) -> None:
         apk = volte_ctl.resolve_artifact(None, "Qcom32VolteIms.apk")
@@ -924,7 +900,7 @@ class PassportVolteApp:
             self.root.clipboard_append(raw)
             self.root.update_idletasks()
             if not self.headless:
-                messagebox.showinfo("Qcom VoLTE", self._t("copied_msg"), parent=win)
+                messagebox.showinfo("Qcom32 VoLTE", self._t("copied_msg"), parent=win)
 
         btn_probe = tk.Button(
             top_bar, text=self._t("readiness_run_btn"), command=run_live_readonly_check,
@@ -971,12 +947,12 @@ class PassportVolteApp:
     def on_rollback(self) -> None:
         if not messagebox.askyesno(self._t("confirm_rollback_title"), self._t("confirm_rollback_msg")):
             return
-        prov, qmi_ctl = self._resolve_device_provisioner_pair()
-        self._run_bg(lambda adb, prog: volte_ctl.run_rollback_flow(adb, prov, on_progress=prog, qmi_ctl_path=qmi_ctl))
+        prov = volte_ctl.resolve_artifact(None, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6")
+        self._run_bg(lambda adb, prog: volte_ctl.run_rollback_flow(adb, prov, on_progress=prog))
 
     def on_export_report(self) -> None:
         content = volte_ctl.sanitize_text(self.txt_log.get("1.0", tk.END))
-        default_name = f"qcom-volte-report-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}.txt"
+        default_name = f"qcom32-volte-report-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}.txt"
         target = filedialog.asksaveasfilename(
             defaultextension=".txt",
             initialfile=default_name,
@@ -984,25 +960,25 @@ class PassportVolteApp:
         )
         if target:
             Path(target).write_text(content, encoding="utf-8")
-            messagebox.showinfo("Qcom VoLTE", self._t("saved_report") + target)
+            messagebox.showinfo("Qcom32 VoLTE", self._t("saved_report") + target)
 
     def on_show_notices(self) -> None:
         notices_text = (
-            f"Qcom VoLTE & IMS Stack v{APP_VERSION}\n"
+            f"Qcom32 VoLTE & IMS Stack v{APP_VERSION}\n"
             f"Website: {WEBSITE_URL}\n"
             f"GitHub:  {GITHUB_URL}\n"
             f"Sister Project (BB10 OS 10.3.3): {SISTER_URL}\n\n"
-            "Quick Steps (verified on Passport wolverine 32-bit & Priv venice 64-bit; other Passport editions read-only by default):\n"
+            "Quick Steps (one wolverine unit verified; other Passport editions read-only by default):\n"
             "  1. Insert a VoLTE-enabled SIM card into your LineageOS 18.1 / 19.1 (Android 11 / 12) device.\n"
             "  2. Open Settings -> System -> Developer options:\n"
             "       - Enable 'Android debugging' (USB debugging)\n"
             "       - Set 'Rooted debugging' ON\n"
             "  3. Connect via USB, accept the RSA prompt on the phone, and click:\n"
             "       [1. Check Status] -> [2. Activate VoLTE].\n"
-            "  4. Other Legacy Qualcomm Phones (Galaxy S5 klte, Mi 4 cancro, OnePlus One bacon, Xperia Z2/Z3, LG G3):\n"
-            "       - Click [Multi-Arch Device Check & AI Porting] for a 100% read-only 4-Gate readiness report.\n"
+            "  4. Other 32-Bit Qualcomm Phones (Galaxy S5 klte, Mi 4 cancro, OnePlus One bacon, Xperia Z2/Z3, LG G3):\n"
+            "       - Click [32-Bit Device Check & AI Porting] for a 100% read-only 4-Gate readiness report.\n"
             f"       - Clone {GITHUB_URL} and open it in Claude Code / Cursor / Codex / Gemini CLI / Antigravity\n"
-            "         (uses the built-in `.agents/skills/qcom-volte/` AI Skill to adapt your model safely).\n\n"
+            "         (uses the built-in `.agents/skills/qcom32-volte/` AI Skill to adapt your model safely).\n\n"
             "Source-available: PolyForm Noncommercial 1.0.0; commercial license available.\n"
             "源码可见：PolyForm Noncommercial 1.0.0 + 商业授权。\n"
             f"See COMMERCIAL-LICENSE.md / {COMMERCIAL_EMAIL}.\n"

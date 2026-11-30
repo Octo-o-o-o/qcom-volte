@@ -2,27 +2,27 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>https://qcom-volte.octoooo.com/</loc>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qcom-volte.octoooo.com/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://qcom-volte.octoooo.com/en/"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://qcom-volte.octoooo.com/"/>
+    <loc>https://qcom32-volte.octoooo.com/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qcom32-volte.octoooo.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qcom32-volte.octoooo.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qcom32-volte.octoooo.com/"/>
   </url>
   <url>
-    <loc>https://qcom-volte.octoooo.com/guide</loc>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qcom-volte.octoooo.com/guide"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://qcom-volte.octoooo.com/en/guide"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://qcom-volte.octoooo.com/guide"/>
+    <loc>https://qcom32-volte.octoooo.com/guide</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qcom32-volte.octoooo.com/guide"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qcom32-volte.octoooo.com/en/guide"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qcom32-volte.octoooo.com/guide"/>
   </url>
   <url>
-    <loc>https://qcom-volte.octoooo.com/en/</loc>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qcom-volte.octoooo.com/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://qcom-volte.octoooo.com/en/"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://qcom-volte.octoooo.com/"/>
+    <loc>https://qcom32-volte.octoooo.com/en/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qcom32-volte.octoooo.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qcom32-volte.octoooo.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qcom32-volte.octoooo.com/"/>
   </url>
   <url>
-    <loc>https://qcom-volte.octoooo.com/en/guide</loc>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qcom-volte.octoooo.com/guide"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://qcom-volte.octoooo.com/en/guide"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://qcom-volte.octoooo.com/guide"/>
+    <loc>https://qcom32-volte.octoooo.com/en/guide</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://qcom32-volte.octoooo.com/guide"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://qcom32-volte.octoooo.com/en/guide"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://qcom32-volte.octoooo.com/guide"/>
   </url>
 </urlset>

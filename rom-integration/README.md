@@ -1,30 +1,28 @@
 # LineageOS 18.1 / 19.1（Android 11 / 12）ROM 源码树原生集成指南 (`rom-integration/`)
 
-如果您是高通遗留平台（**32 位骁龙 800 / 801 `MSM8974`**、**骁龙 805 `APQ8084`**，以及 **64 位骁龙 808 `MSM8992` / 810 `MSM8994`**，如 BlackBerry Passport `wseries`、BlackBerry Priv `venice`、OnePlus One `bacon`、Xiaomi Mi 4 `cancro`、Sony Xperia Z2/Z3 `sirius`/`leo`、Samsung Galaxy S5 `klte`）的 Android 11 / 12（LineageOS 18.1 / 19.1，API 30–32）ROM 维护者，可以直接将本项目的通用双架构通话栈 `Qcom32VolteIms`（`org.octolab.qcom32ims`，`Android.bp` 已支持 `arm` + `arm64`）与 `libimsa_probe` 合入您的 ROM 源码树随系统编译。
+如果您是高通 32 位遗留平台（**骁龙 800 / 801 `MSM8974`**、**骁龙 805 `APQ8084`** 等，如 BlackBerry Passport `wseries`、OnePlus One `bacon`、Xiaomi Mi 4 `cancro`、Sony Xperia Z2/Z3 `sirius`/`leo`、Samsung Galaxy S5 `klte`）的 Android 11 / 12（LineageOS 18.1 / 19.1，API 30–32）ROM 维护者，可以直接将本项目的通用通话栈 `Qcom32VolteIms`（`org.octolab.qcom32ims`）与 `libimsa_probe` 合入您的 ROM 源码树随系统编译。
 
 > [!IMPORTANT]
-> **请保持官方包名 `org.octolab.qcom32ims` 与状态接口 `org.octolab.qcom32ims.status` 不变！** 若 ROM 将包名改写为其他名称（例如社区包常见的 `com.passport.volte`），不仅容易与用户后续手动安装的 `org.octolab.qcom32ims` 形成双 IMS 冲突（工具会自动检测 `com.passport.volte` 并提供安全二选一模式），也会导致旧版管理端与 CLI 无法直接识别。
+> **请保持官方包名 `org.octolab.qcom32ims` 与状态接口 `org.octolab.qcom32ims.status` 不变！** 若 ROM 将包名改写为其他名称（例如社区包常见的 `com.passport.volte`），容易与用户后续手动安装的 `org.octolab.qcom32ims` 形成双 IMS 冲突（`v1.2.9-r1` 起默认拦截盲目叠加，`v1.2.10-r1` 起需显式选择 `--efs-only` 或无损 `--replace-rom-bundled-ims` 切换），也会导致旧版管理端与 CLI 无法直接识别。
 >
-> **双架构与版本说明**：
-> - **BlackBerry Priv (`venice` / `MSM8992`, 64-bit `arm64-v8a`)**：`Qcom32VolteIms` v2.10 Multi-ABI Fat APK 已在 LineageOS 18.1（Android 11, API 30, `AAQ289` / `MPSS.BO.2.6`）上实测联通 46001 与电信 46003/46011 主被叫通话、冷重启免人工注册与 5.1 秒飞行模式自恢复；`Android.bp` 的 `arch: { arm64: { srcs: [...] } }` 会自动编译 64 位 `libimsa_probe.so`。
-> - **Android 12（LineageOS 19.1）说明**：`Qcom32VolteIms` v2.10 已在社区 LineageOS 19.1（API 32，`SELinux=Permissive`）的一台 `wolverine` 联通 46001 上验证可随系统内置完成 LTE/IMS 注册与双向通话；**严禁改动 `AndroidManifest.xml` 中零 `<uses-permission>` 约束，并保留所有含 `<intent-filter>` 组件的 `android:exported="true"` 与 `PendingIntent.FLAG_IMMUTABLE`（已内置）**。在 `SELinux=Enforcing` 的 Android 12 ROM 上请自行补齐并验证 `sepolicy` 规则。
+> **Android 12（LineageOS 19.1）说明**：`Qcom32VolteIms` v2.11 新增 `TelephonyPermissions.isShell(int)` 反射安全探针与持久化 `CarrierConfig` XML 回退，已在一台社区 LineageOS 19.1（API 32，`SELinux=Permissive`）的 `wolverine` 联通 46001 上验证无损替换运行与跨重启恢复；**严禁改动 `AndroidManifest.xml` 中零 `<uses-permission>` 约束，并保留所有含 `<intent-filter>` 组件的 `android:exported="true"` 与 `PendingIntent.FLAG_IMMUTABLE`（已内置）**。在 `SELinux=Enforcing` 的 Android 12 ROM 上请自行补齐并验证 `sepolicy` 规则。
 
 ## 一、合入 ROM 源码树的优势
 
 1. **天然匹配 `platform` 签名**：无需关心用户刷入的是官方 `testkey` 还是您私有密钥签名的自编译包，`Soong` / `Make` 会自动使用当前构建树的 `certificate: "platform"` 为 `Qcom32VolteIms` 签名，安全运行于 `android.uid.phone` (`UID 1001`)。
 2. **零 `<uses-permission>` 回归保障**：随系统构建放入 `/system_ext/priv-app/Qcom32VolteIms/`，不会触发 `sharedUserId` 权限重置。
-3. **通用 `rild_ims0` 协议层与机型基带供给解耦**：`Qcom32VolteIms` 直接对接高通 QCRIL `/dev/socket/qmux_radio/rild_ims0` Protobuf 接口（32 位与 64 位同协议兼容）；而基带 EFS2 是持久存储在手机 `modemst1/modemst2` 分区中的非易失数据（已验证机型 Profile 见 [`devices/blackberry-passport-wolverine/`](../devices/blackberry-passport-wolverine/profile.json) 与 [`devices/blackberry-priv-venice/`](../devices/blackberry-priv-venice/profile.json)）。
+3. **通用 `rild_ims0` 协议层与机型基带供给解耦**：`Qcom32VolteIms` 直接对接高通 32 位 QCRIL `/dev/socket/qmux_radio/rild_ims0` Protobuf 接口；而基带 EFS2 是持久存储在手机 `modemst1/modemst2` 分区中的非易失数据（首个完整验证机型 Profile 见 [`devices/blackberry-passport-wolverine/`](../devices/blackberry-passport-wolverine/profile.json)）。
 
 ## 二、集成步骤（3 步完成）
 
-1. 在您的 Android 11 / 12 源码树新建目录 `packages/services/Qcom32VolteIms/`，将本仓库的以下目录拷入：
+1. 在您的 Android 11 源码树新建目录 `packages/services/Qcom32VolteIms/`，将本仓库的以下目录拷入：
    - `src/android-ims-service/AndroidManifest.xml` -> `packages/services/Qcom32VolteIms/AndroidManifest.xml`
    - `src/android-ims-service/res/` -> `packages/services/Qcom32VolteIms/res/`
    - `src/android-ims-service/src/` -> `packages/services/Qcom32VolteIms/src/`
    - `src/qmi-imsa-probe/` -> `packages/services/Qcom32VolteIms/jni/`
    - `rom-integration/Android.bp` -> `packages/services/Qcom32VolteIms/Android.bp`
    - `rom-integration/device-qcom32-volte.mk` -> `packages/services/Qcom32VolteIms/device-qcom32-volte.mk`
-2. 在您的设备仓库（如 `device/blackberry/wseries/device.mk` 或 `device/blackberry/venice/device.mk`）末尾引入 [`device-qcom32-volte.mk`](device-qcom32-volte.mk)：
+2. 在您的设备仓库（如 `device/blackberry/wseries/device.mk`）末尾引入 [`device-qcom32-volte.mk`](device-qcom32-volte.mk)：
    ```makefile
    $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
    ```
@@ -35,7 +33,7 @@
    <string name="config_ims_mmtel_package">org.octolab.qcom32ims</string>
    ```
 
-各 `MSM8974` / `MSM8992` 机型基带 PDP Profile 与音频路由适配详见 [`docs/guide/MSM8974_PORTING_GUIDE.md`](../docs/guide/MSM8974_PORTING_GUIDE.md) 与 [`devices/README.md`](../devices/README.md)。
+各 `MSM8974` 机型基带 PDP Profile 与音频路由适配详见 [`docs/guide/MSM8974_PORTING_GUIDE.md`](../docs/guide/MSM8974_PORTING_GUIDE.md) 与 [`devices/README.md`](../devices/README.md)。
 
 ## 三、社区公益 ROM 与商业授权边界
 

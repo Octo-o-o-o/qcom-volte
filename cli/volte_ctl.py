@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Standalone deployment, health-status, APK upgrade, companion-app install, and factory-rollback CLI
-for the Qcom VoLTE & IMS Stack (32-bit & 64-bit legacy Qualcomm platforms on Android 11 / 12; verified
-device profiles: BlackBerry Passport `wolverine` / `MSM8974` on LineageOS 18.1 / 19.1, and BlackBerry
-Priv `venice` / `MSM8992` on LineageOS 18.1).
+for the Qcom32 VoLTE & IMS Stack (32-bit Qualcomm Legacy Platforms on Android 11 / 12; first verified
+device profile: BlackBerry Passport `wolverine` / `MSM8974` on LineageOS 18.1 / 19.1).
 
 Works identically in the research monorepo, standalone source-available export, portable ZIP,
 and PyInstaller single-file Windows EXE (`zero` third-party Python dependencies).
@@ -11,7 +10,7 @@ Commands:
   python3 cli/volte_ctl.py self-test        # Run offline parser, profile-guard, catalog & PII-redaction unit tests
   python3 cli/volte_ctl.py status           # Read-only live VoLTE / QMI_IMSA / ImsResolver health check
   python3 cli/volte_ctl.py inspect-device   # 100% read-only 4-Gate readiness check + AI & GitHub self-porting guide
-  python3 cli/volte_ctl.py list-models      # List verified devices and candidate Qualcomm families
+  python3 cli/volte_ctl.py list-models      # List Passport editions and candidate 32-bit Qualcomm families
   python3 cli/volte_ctl.py deploy           # Guarded modem EFS provisioning + APK install + reboot verification
   python3 cli/volte_ctl.py prepare-oslo-rom # Inspect or prepare the tested Silver Edition ROM
   python3 cli/volte_ctl.py upgrade-apk      # Zero-EFS-write in-place APK upgrade + optional reboot verification
@@ -66,9 +65,6 @@ LEGACY_ADMIN_RECEIVER = f"{LEGACY_IMS_PKG}/.VolteAdminReceiver"
 LEGACY_ADMIN_ACTION = "org.passport.volteims.ACTION_ADMIN"
 
 REMOTE_TMP_PROVISIONER = "/data/local/tmp/pp_regconfig_provision_v6"
-REMOTE_TMP_VENICE_PROVISIONER = "/data/local/tmp/venice_efs_provision_arm64"
-REMOTE_TMP_VENICE_QMI_CTL = "/data/local/tmp/venice_qmi_ctl_arm64"
-PROFILE_VENICE_ID = "blackberry-priv-venice"
 EXPECTED_VERSION = "2.11-qcom32-volte"
 
 PII_REDACT_RE = re.compile(r"\b\d{11,20}\b")
@@ -180,7 +176,7 @@ def authorize_device_operation(
     if operation == "rollback":
         if verified or unverified:
             return
-        raise RuntimeError("Rollback refused: device is not a recognized Passport or Priv profile on Android 11 / 12 (API 30-32).")
+        raise RuntimeError("Rollback refused: device is not a recognized Passport edition on Android 11 / 12 (API 30-32).")
     if operation in ("deploy", "upgrade") and rom_bundled:
         pkg_list = ", ".join(bundled_pkgs) if bundled_pkgs else ", ".join(ROM_BUNDLED_IMS_PKGS)
         if rom_bundled_mode == "block":
@@ -602,12 +598,7 @@ def verify_device_identity(adb: AdbClient, require_verified_efs_profile: bool = 
         sv = sanitize_text(adb.shell(f"getprop {sys_k}", timeout=10, check=False).strip())
         if sv:
             sys_ims_props[sys_k] = sv
-    is_priv_hw = device_readiness.is_priv_venice(device, model)
-    legacy_conflict = (
-        {"conflicting": False, "active_services": [], "active_sys_props": [], "detail_zh": "", "detail_en": ""}
-        if is_priv_hw
-        else device_readiness.assess_legacy_ims_daemon_conflict(legacy_svc_states, sys_ims_props)
-    )
+    legacy_conflict = device_readiness.assess_legacy_ims_daemon_conflict(legacy_svc_states, sys_ims_props)
 
     cat_match = device_readiness.identify_device_props(
         {
@@ -662,34 +653,8 @@ def verify_device_identity(adb: AdbClient, require_verified_efs_profile: bool = 
     return res
 
 
-def is_priv_venice_identity(ident: dict[str, object]) -> bool:
-    return str(ident.get("matched_profile") or "") == PROFILE_VENICE_ID
-
-
 def validate_passport_deploy_environment(adb: AdbClient, ident: dict[str, object]) -> dict[str, str]:
-    """Pre-flight ROM & baseband safety guard executed BEFORE any modem EFS write on Passport or Priv."""
-    if is_priv_venice_identity(ident):
-        fw_raw = sanitize_text(
-            adb.shell(
-                "cat /firmware/IMAGE/CONTENTS.TXT /firmware/image/contents.txt "
-                "/vendor/firmware_mnt/IMAGE/CONTENTS.TXT /vendor/firmware_mnt/image/contents.txt 2>/dev/null || true",
-                timeout=15,
-                check=False,
-            ).strip()
-        )
-        fw_build_id = device_readiness.extract_firmware_build_id(fw_raw)
-        baseband = str(ident.get("baseband") or "")
-        bb_check = device_readiness.assess_priv_baseband(baseband, fw_build_id)
-        if not bb_check["compatible"]:
-            raise RuntimeError(
-                f"Refusing EFS write (ZERO EFS items modified): incompatible Priv baseband "
-                f"(gsm.version.baseband={baseband!r}, firmware_build_id={fw_build_id!r}, reason={bb_check['reason']}). "
-                "BlackBerry Priv (`venice` / `MSM8992`) VoLTE requires stock `AAQ289` (`MPSS.BO.2.6` / `M8994FAAAANAZM`) modem firmware. / "
-                f"已安全拦截（未改动任何基带 EFS 项）：当前 Priv 基带版本 ({baseband or '未知'} / {fw_build_id or '无容器标识'}) 不兼容，"
-                "需原厂 `AAQ289` (`MPSS.BO.2.6`) 基带镜像后再激活 VoLTE。"
-            )
-        return {"baseband": baseband, "firmware_build_id": fw_build_id}
-
+    """Pre-flight ROM & baseband safety guard executed BEFORE any modem EFS write on Passport."""
     legacy_svcs = ident.get("legacy_ims_daemons")
     sys_props = ident.get("legacy_sys_ims_props")
     conflict = device_readiness.assess_legacy_ims_daemon_conflict(
@@ -1495,98 +1460,9 @@ def cmd_self_test(out_json: str | None = None) -> int:
             got_boot = slow_adb.wait_after_reboot("boot-old", timeout_sec=60)
         assert got_boot == "boot-slow-a12" and slow_adb.wait_calls == 2
 
-        # (h) BlackBerry Priv (venice / MSM8992 / ARM64) verified profile, baseband guard, WDS+DSD+DCM deploy & rollback
-        priv_prof = match_verified_profile("venice", "Priv", 30)
-        assert priv_prof is not None and priv_prof["profile_id"] == PROFILE_VENICE_ID
-        assert match_verified_profile("venice", "STV100-1", 30) is not None
-        assert match_verified_profile("venice", "Priv", 31) is None
-
-        fake_venice_prov = td_path / "venice_efs_provision_arm64"
-        fake_venice_qmi = td_path / "venice_qmi_ctl_arm64"
-        fake_venice_prov.write_bytes(b"venice-prov-placeholder")
-        fake_venice_qmi.write_bytes(b"venice-qmi-placeholder")
-
-        base_priv_props = {
-            "ro.product.brand": "blackberry",
-            "ro.product.device": "venice",
-            "ro.product.model": "Priv",
-            "ro.board.platform": "msm8992",
-            "ro.product.cpu.abi": "arm64-v8a",
-            "ro.build.tags": "test-keys",
-            "ro.build.version.sdk": "30",
-            "ro.lineage.version": "18.1-20260129-UNOFFICIAL-venice",
-            "gsm.version.baseband": "6.2.c2-00007-M8994FAAAANAZM-1.73672.1.97850.1",
-            "gsm.sim.state": "LOADED",
-            "gsm.sim.operator.numeric": "46001",
-            "gsm.network.type": "LTE",
-            "init.svc.imsqmidaemon": "running",
-            "sys.ims.QMI_DAEMON_STATUS": "1",
-            "selinux": "Permissive",
-            "boot_id": "priv-boot-0",
-            "airplane_mode": "0",
-        }
-
-        class _SimPrivAdb(_SimPassportAdb):
-            def shell(self, cmd: str, timeout: int = 60, check: bool = True) -> str:
-                if "--provision-venice-volte" in cmd:
-                    self.commands.append(f"shell:{cmd}")
-                    return "VENICE_PROVISION_OK\n"
-                if "--rollback-venice-volte" in cmd:
-                    self.commands.append(f"shell:{cmd}")
-                    return "VENICE_ROLLBACK_OK\n"
-                if "--create-ims-profile" in cmd or "--dsd-set-ims-apn" in cmd or "--delete-profile" in cmd:
-                    self.commands.append(f"shell:{cmd}")
-                    return "VENICE_QMI_OK\n"
-                if cmd == f"dumpsys activity service {IMS_SERVICE} --qmi-probe":
-                    self.commands.append(f"shell:{cmd}")
-                    return (
-                        f"QCOM32_VOLTE_IMS_V1\nversion={EXPECTED_VERSION}\n"
-                        "rilConnected=true\nvoiceImsReady=true\nfeatureReadyCalled=true\npublishedFrameworkReg=1\n"
-                        '{"pdp_connected":1,"reg_status":2,"legacy_reg":1,"voip":2,"voip_rat":1}\n'
-                    )
-                if cmd == "dumpsys activity service com.android.phone/.TelephonyDebugService":
-                    self.commands.append(f"shell:{cmd}")
-                    return "mImsRegistered=true\n"
-                return super().shell(cmd, timeout=timeout, check=check)
-
-        # h1. Incompatible Priv baseband rejected BEFORE any push/write
-        adb_priv_bad = _SimPrivAdb(base_priv_props, fw_contents="build_id:AAA111")
-        blocked_priv_bb = False
-        try:
-            run_deploy_flow(
-                adb_priv_bad, fake_apk, fake_venice_prov,
-                qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
-            )
-        except RuntimeError as exc:
-            blocked_priv_bb = "ZERO EFS items modified" in str(exc) and "AAQ289" in str(exc)
-        assert blocked_priv_bb is True and not any("run:push" in c for c in adb_priv_bad.commands)
-
-        # h2. Verified Priv deploy runs WDS + DSD + Standalone DCM EFS (NEVER QMI_IMSS 0x0053)
-        adb_priv_ok = _SimPrivAdb(base_priv_props, fw_contents="build_id:AAQ289")
-        priv_ident_check = verify_device_identity(adb_priv_ok, require_verified_efs_profile=False)
-        assert priv_ident_check["legacy_ims_conflict"] is False, priv_ident_check
-        priv_res = run_deploy_flow(
-            adb_priv_ok, fake_apk, fake_venice_prov,
-            qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
-        )
-        assert priv_res["volte_stack_healthy"] is True and priv_res["verified_firmware_build_id"] == "AAQ289"
-        assert any("--create-ims-profile" in c for c in adb_priv_ok.commands)
-        assert any("--dsd-set-ims-apn" in c for c in adb_priv_ok.commands)
-        assert any("--provision-venice-volte" in c for c in adb_priv_ok.commands)
-        assert not any("--imss-enable-volte" in c or "--provision-stage6a" in c for c in adb_priv_ok.commands)
-
-        # h3. Verified Priv symmetric rollback runs --rollback-venice-volte + --delete-profile 3
-        priv_rb = run_rollback_flow(
-            adb_priv_ok, fake_venice_prov,
-            qmi_ctl_path=fake_venice_qmi, post_reboot_sim_wait_sec=0, backup_root=td_path,
-        )
-        assert priv_rb["rollback"] == "COMPLETE"
-        assert any("--rollback-venice-volte" in c for c in adb_priv_ok.commands)
-        assert any("--delete-profile 3" in c for c in adb_priv_ok.commands)
-
     readiness_assertions = device_readiness.run_unit_tests()
     emit_json({"self_test": "PASS", "readiness_assertions": readiness_assertions,
-               "edition_gate_cases": 28, "upstream_assertions": 75 + readiness_assertions}, out_json)
+               "edition_gate_cases": 28, "upstream_assertions": 60 + readiness_assertions}, out_json)
     return 0
 
 
@@ -1604,7 +1480,6 @@ def run_deploy_flow(
     efs_only: bool = False,
     replace_rom_bundled_ims: bool = False,
     allow_custom_signed_apk: bool = False,
-    qmi_ctl_path: Path | None = None,
 ) -> dict[str, object]:
     def step(msg: str) -> None:
         if on_progress:
@@ -1650,8 +1525,7 @@ def run_deploy_flow(
     if "LOADED" not in str(ident["sim_state"]):
         raise RuntimeError(f"SIM must be LOADED before deployment (got {ident['sim_state']!r}).")
 
-    is_priv = is_priv_venice_identity(ident)
-    step("Checking ROM & baseband compatibility..." if is_priv else "Checking ROM legacy IMS daemons & Passport baseband compatibility...")
+    step("Checking ROM legacy IMS daemons & Passport baseband compatibility...")
     env_info = validate_passport_deploy_environment(adb, ident)
 
     if not efs_only:
@@ -1687,41 +1561,19 @@ def run_deploy_flow(
     backup_dir = root_dir / ("volte-ctl-deploy-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     backup_dir.mkdir(parents=True, exist_ok=True)
 
-    if is_priv:
-        resolved_qmi = qmi_ctl_path if qmi_ctl_path is not None else resolve_artifact(None, "venice_qmi_ctl_arm64")
-        try:
-            step(f"Saving Priv EFS inspection log (not a restorable backup) to {backup_dir}...")
-            adb.run(["push", str(prov_path), REMOTE_TMP_VENICE_PROVISIONER], timeout=30)
-            adb.run(["push", str(resolved_qmi), REMOTE_TMP_VENICE_QMI_CTL], timeout=30)
-            adb.shell(f"chmod 0700 {REMOTE_TMP_VENICE_PROVISIONER} {REMOTE_TMP_VENICE_QMI_CTL}")
+    try:
+        step(f"Saving EFS inspection log (not a restorable backup) to {backup_dir}...")
+        adb.run(["push", str(prov_path), REMOTE_TMP_PROVISIONER], timeout=30)
+        adb.shell(f"chmod 0700 {REMOTE_TMP_PROVISIONER}")
 
-            inspect_before = adb.shell(f"{REMOTE_TMP_VENICE_PROVISIONER} --inspect-state", timeout=60)
-            (backup_dir / "efs-inspect-before.txt").write_text(inspect_before, encoding="utf-8")
+        inspect_before = adb.shell(f"{REMOTE_TMP_PROVISIONER} --inspect-state", timeout=60)
+        (backup_dir / "efs-inspect-before.txt").write_text(inspect_before, encoding="utf-8")
 
-            step("Configuring Priv WDS IMS profile3 & QMI_DSD IMS APN mapping (never sends QMI_IMSS 0x0053)...")
-            qmi_wds = adb.shell(f"{REMOTE_TMP_VENICE_QMI_CTL} --create-ims-profile", timeout=60)
-            qmi_dsd = adb.shell(f"{REMOTE_TMP_VENICE_QMI_CTL} --dsd-set-ims-apn", timeout=60)
-            (backup_dir / "venice-qmi-setup.txt").write_text(qmi_wds + "\n" + qmi_dsd, encoding="utf-8")
-
-            step("Provisioning Priv MPSS.BO.2.6 Standalone DCM + IMS EFS (53 items + EFS_SYNC)...")
-            prov_out = adb.shell(f"{REMOTE_TMP_VENICE_PROVISIONER} --provision-venice-volte", timeout=120)
-            (backup_dir / "efs-provision-venice.txt").write_text(prov_out, encoding="utf-8")
-        finally:
-            adb.shell(f"rm -f {REMOTE_TMP_VENICE_PROVISIONER} {REMOTE_TMP_VENICE_QMI_CTL}", check=False)
-    else:
-        try:
-            step(f"Saving EFS inspection log (not a restorable backup) to {backup_dir}...")
-            adb.run(["push", str(prov_path), REMOTE_TMP_PROVISIONER], timeout=30)
-            adb.shell(f"chmod 0700 {REMOTE_TMP_PROVISIONER}")
-
-            inspect_before = adb.shell(f"{REMOTE_TMP_PROVISIONER} --inspect-state", timeout=60)
-            (backup_dir / "efs-inspect-before.txt").write_text(inspect_before, encoding="utf-8")
-
-            step("Provisioning Stage 6A modem EFS items + IPV4V6 profile4 + EFS_SYNC...")
-            prov_out = adb.shell(f"{REMOTE_TMP_PROVISIONER} --provision-stage6a", timeout=90)
-            (backup_dir / "efs-provision-stage6a.txt").write_text(prov_out, encoding="utf-8")
-        finally:
-            adb.shell(f"rm -f {REMOTE_TMP_PROVISIONER}", check=False)
+        step("Provisioning Stage 6A modem EFS items + IPV4V6 profile4 + EFS_SYNC...")
+        prov_out = adb.shell(f"{REMOTE_TMP_PROVISIONER} --provision-stage6a", timeout=90)
+        (backup_dir / "efs-provision-stage6a.txt").write_text(prov_out, encoding="utf-8")
+    finally:
+        adb.shell(f"rm -f {REMOTE_TMP_PROVISIONER}", check=False)
 
     if efs_only:
         step("EFS-only mode: preserving existing ROM-bundled IMS service (zero APK install)...")
@@ -1770,7 +1622,6 @@ def run_deploy_flow(
                     on_progress=on_progress,
                     uninstall_manager=False,
                     backup_root=backup_root,
-                    qmi_ctl_path=qmi_ctl_path,
                 )
             except Exception as rb_exc:
                 raise RuntimeError(
@@ -1979,7 +1830,6 @@ def run_rollback_flow(
     uninstall_manager: bool = True,
     post_reboot_sim_wait_sec: int = 20,
     backup_root: Path | None = None,
-    qmi_ctl_path: Path | None = None,
 ) -> dict[str, object]:
     def step(msg: str) -> None:
         if on_progress:
@@ -1987,8 +1837,7 @@ def run_rollback_flow(
 
     ident = verify_device_identity(adb, require_verified_efs_profile=False)
     authorize_device_operation(ident, "rollback")
-    is_priv = is_priv_venice_identity(ident)
-    step("Enabling ADB Root & clearing CarrierConfig overrides..." if is_priv else "Enabling ADB Root, stopping any legacy vendor IMS daemons & clearing CarrierConfig overrides...")
+    step("Enabling ADB Root, stopping any legacy vendor IMS daemons & clearing CarrierConfig overrides...")
     adb.ensure_root()
     after_root = verify_device_identity(adb, require_verified_efs_profile=False)
     if any(after_root[k] != ident[k] for k in ("device", "model", "sdk", "boot_id")):
@@ -1996,13 +1845,12 @@ def run_rollback_flow(
     ident = after_root
     authorize_device_operation(ident, "rollback")
 
-    if not is_priv:
-        adb.shell(
-            "setprop sys.ims.DATA_DAEMON_STATUS 0; setprop sys.ims.QMI_DAEMON_STATUS 0; "
-            "stop imscmservice ims_rtp_daemon imsdatadaemon imsqmidaemon 2>/dev/null || true",
-            timeout=15,
-            check=False,
-        )
+    adb.shell(
+        "setprop sys.ims.DATA_DAEMON_STATUS 0; setprop sys.ims.QMI_DAEMON_STATUS 0; "
+        "stop imscmservice ims_rtp_daemon imsdatadaemon imsqmidaemon 2>/dev/null || true",
+        timeout=15,
+        check=False,
+    )
     cleanup_legacy_packages(adb, include_manager=uninstall_manager)
     adb.shell(
         "timeout 10 content call --uri content://org.octolab.qcom32ims.status "
@@ -2040,39 +1888,26 @@ def run_rollback_flow(
     root_dir = backup_root if backup_root is not None else persistent_backup_root()
     backup_dir = root_dir / ("volte-ctl-rollback-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     backup_dir.mkdir(parents=True, exist_ok=True)
-    if is_priv:
-        resolved_qmi = qmi_ctl_path if qmi_ctl_path is not None else resolve_artifact(None, "venice_qmi_ctl_arm64")
+    try:
+        step("Running fixed EFS cleanup + EFS_SYNC (not original-value restoration)...")
+        adb.run(["push", str(prov_path), REMOTE_TMP_PROVISIONER], timeout=30)
+        adb.shell(f"chmod 0700 {REMOTE_TMP_PROVISIONER}")
         try:
-            step("Running Priv symmetric EFS rollback + WDS profile3 cleanup + EFS_SYNC...")
-            adb.run(["push", str(prov_path), REMOTE_TMP_VENICE_PROVISIONER], timeout=30)
-            adb.run(["push", str(resolved_qmi), REMOTE_TMP_VENICE_QMI_CTL], timeout=30)
-            adb.shell(f"chmod 0700 {REMOTE_TMP_VENICE_PROVISIONER} {REMOTE_TMP_VENICE_QMI_CTL}")
-            rb_out = adb.shell(f"{REMOTE_TMP_VENICE_PROVISIONER} --rollback-venice-volte", timeout=120)
-            qmi_del = adb.shell(f"{REMOTE_TMP_VENICE_QMI_CTL} --delete-profile 3", timeout=60, check=False)
-            (backup_dir / "efs-rollback-venice.txt").write_text(rb_out + "\n" + qmi_del, encoding="utf-8")
-        finally:
-            adb.shell(f"rm -f {REMOTE_TMP_VENICE_PROVISIONER} {REMOTE_TMP_VENICE_QMI_CTL}", check=False)
-    else:
-        try:
-            step("Running fixed EFS cleanup + EFS_SYNC (not original-value restoration)...")
-            adb.run(["push", str(prov_path), REMOTE_TMP_PROVISIONER], timeout=30)
-            adb.shell(f"chmod 0700 {REMOTE_TMP_PROVISIONER}")
-            try:
-                rb_out = adb.shell(f"{REMOTE_TMP_PROVISIONER} --rollback-all", timeout=90)
-            except Exception as exc:
-                raise RuntimeError(
-                    f"Fixed EFS rollback over `/dev/diag` failed ({exc}). "
-                    "If Hexagon MPSS cannot boot or `/dev/diag` is unreachable (e.g. BB10 RCFS radio or incompatible `modem` image "
-                    "crashing while `IMS_enable=01`), restore your off-device `modemst1`/`modemst2`/`fsg` backup first, or flash "
-                    "unmodified BlackBerry Android `AAB982` `NON-HLOS.bin` to the `modem` partition so MPSS + `/dev/diag` come online "
-                    "before retrying `rollback`. / "
-                    f"通过 `/dev/diag` 执行固定基带回滚失败（{exc}）。若当前 `modem` 分区仍为原厂 BB10 射频或旧基带导致基带 DSP 未能启动，"
-                    "若有刷机前手机外的 `modemst1`/`modemst2`/`fsg` 独立备份请优先恢复；否则请先刷入原版黑莓 Android `AAB982` 的 `NON-HLOS.bin` "
-                    "到 `modem` 分区使 `/dev/diag` 上线后再试回滚（固定回滚不保证恢复单机原值或信号）。"
-                ) from exc
-            (backup_dir / "efs-rollback-all.txt").write_text(rb_out, encoding="utf-8")
-        finally:
-            adb.shell(f"rm -f {REMOTE_TMP_PROVISIONER}", check=False)
+            rb_out = adb.shell(f"{REMOTE_TMP_PROVISIONER} --rollback-all", timeout=90)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Fixed EFS rollback over `/dev/diag` failed ({exc}). "
+                "If Hexagon MPSS cannot boot or `/dev/diag` is unreachable (e.g. BB10 RCFS radio or incompatible `modem` image "
+                "crashing while `IMS_enable=01`), restore your off-device `modemst1`/`modemst2`/`fsg` backup first, or flash "
+                "unmodified BlackBerry Android `AAB982` `NON-HLOS.bin` to the `modem` partition so MPSS + `/dev/diag` come online "
+                "before retrying `rollback`. / "
+                f"通过 `/dev/diag` 执行固定基带回滚失败（{exc}）。若当前 `modem` 分区仍为原厂 BB10 射频或旧基带导致基带 DSP 未能启动，"
+                "若有刷机前手机外的 `modemst1`/`modemst2`/`fsg` 独立备份请优先恢复；否则请先刷入原版黑莓 Android `AAB982` 的 `NON-HLOS.bin` "
+                "到 `modem` 分区使 `/dev/diag` 上线后再试回滚（固定回滚不保证恢复单机原值或信号）。"
+            ) from exc
+        (backup_dir / "efs-rollback-all.txt").write_text(rb_out, encoding="utf-8")
+    finally:
+        adb.shell(f"rm -f {REMOTE_TMP_PROVISIONER}", check=False)
 
     step("Rebooting phone normally after fixed EFS cleanup...")
     new_boot = adb.wait_after_reboot(str(ident["boot_id"]))
@@ -2114,10 +1949,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_models.add_argument("--query", default=None, help="Optional model/codename filter (e.g. oslo, klte, cancro)")
 
-    p_deploy = sub.add_parser("deploy", help="Guarded modem EFS provisioning + APK install + reboot verification (Passport & Priv)")
-    p_deploy.add_argument("--apk", default=None, help="Path to signed Multi-ABI Qcom32VolteIms.apk")
-    p_deploy.add_argument("--provisioner", default=None, help="Path to provisioner binary (auto-selects ARM32 Passport or ARM64 Priv)")
-    p_deploy.add_argument("--qmi-ctl", default=None, help="Optional path to ARM64 venice_qmi_ctl_arm64 (Priv only)")
+    p_deploy = sub.add_parser("deploy", help="Guarded Stage 6A modem EFS provisioning + APK install + reboot verification")
+    p_deploy.add_argument("--apk", default=None, help="Path to signed Qcom32VolteIms.apk")
+    p_deploy.add_argument("--provisioner", default=None, help="Path to ARM32 pp_regconfig_provision_v6")
     deploy_rom_mode = p_deploy.add_mutually_exclusive_group()
     deploy_rom_mode.add_argument(
         "--efs-only",
@@ -2154,9 +1988,8 @@ def main(argv: list[str] | None = None) -> int:
     p_mgr = sub.add_parser("install-manager", help="Install optional on-device companion app Qcom32VolteManager.apk")
     p_mgr.add_argument("--manager-apk", default=None, help="Path to signed Qcom32VolteManager.apk")
 
-    p_rb = sub.add_parser("rollback", help="Run fixed/symmetric EFS cleanup, uninstall APK, and reboot")
-    p_rb.add_argument("--provisioner", default=None, help="Path to provisioner binary (auto-selects ARM32 Passport or ARM64 Priv)")
-    p_rb.add_argument("--qmi-ctl", default=None, help="Optional path to ARM64 venice_qmi_ctl_arm64 (Priv only)")
+    p_rb = sub.add_parser("rollback", help="Run fixed EFS cleanup, uninstall APK, and reboot; does not restore original bytes")
+    p_rb.add_argument("--provisioner", default=None, help="Path to ARM32 pp_regconfig_provision_v6")
 
     args = ap.parse_args(argv)
     if args.subcmd == "self-test":
@@ -2202,12 +2035,7 @@ def main(argv: list[str] | None = None) -> int:
             allow_custom_signed_apk=bool(args.apk),
         )
         apk = None if args.efs_only else resolve_artifact(args.apk, "Qcom32VolteIms.apk")
-        if is_priv_venice_identity(ident):
-            prov = resolve_artifact(args.provisioner, "venice_efs_provision_arm64")
-            qmi_ctl = resolve_artifact(args.qmi_ctl, "venice_qmi_ctl_arm64")
-        else:
-            prov = resolve_artifact(args.provisioner, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6")
-            qmi_ctl = None
+        prov = resolve_artifact(args.provisioner, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6")
         emit_json(
             run_deploy_flow(
                 adb,
@@ -2219,7 +2047,6 @@ def main(argv: list[str] | None = None) -> int:
                 efs_only=args.efs_only,
                 replace_rom_bundled_ims=args.replace_rom_bundled_ims,
                 allow_custom_signed_apk=bool(args.apk),
-                qmi_ctl_path=qmi_ctl,
             ),
             args.out_json,
         )
@@ -2243,14 +2070,8 @@ def main(argv: list[str] | None = None) -> int:
         emit_json(run_install_manager_flow(adb, mgr), args.out_json)
         return 0
     if args.subcmd == "rollback":
-        rb_ident = verify_device_identity(adb, require_verified_efs_profile=False)
-        if is_priv_venice_identity(rb_ident):
-            prov = resolve_artifact(args.provisioner, "venice_efs_provision_arm64")
-            qmi_ctl = resolve_artifact(args.qmi_ctl, "venice_qmi_ctl_arm64")
-        else:
-            prov = resolve_artifact(args.provisioner, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6")
-            qmi_ctl = None
-        emit_json(run_rollback_flow(adb, prov, qmi_ctl_path=qmi_ctl), args.out_json)
+        prov = resolve_artifact(args.provisioner, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6")
+        emit_json(run_rollback_flow(adb, prov), args.out_json)
         return 0
     return 1
 

@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""Build standalone Windows x64 single-file desktop activator EXE for the Qcom VoLTE & IMS Stack.
+"""Build standalone Windows x64 single-file desktop activator EXE for the Qcom32 VoLTE & IMS Stack.
 
 Bundles:
   - Python 3 + Tcl/Tk runtime (via PyInstaller `--onefile --windowed --noupx`)
   - Official Android Platform-Tools (`adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `NOTICE.txt`)
-  - Verified Multi-ABI phone release payloads (`pp_regconfig_provision_v6`, `libimsa_probe.so`,
-    `venice_efs_provision_arm64`, `venice_diag_inspect_arm64`, `venice_qmi_ctl_arm64`, `libimsa_probe_arm64.so`,
-    `Qcom32VolteIms.apk`, `Qcom32VolteManager.apk`, `release-manifest.json`)
+  - Verified phone release payloads (`pp_regconfig_provision_v6`, `libimsa_probe.so`, `Qcom32VolteIms.apk`, `Qcom32VolteManager.apk`, `release-manifest.json`)
   - Device profile registry (`devices/*/profile.json`)
   - Brand icons (`assets/app.ico`, `assets/icon.png`, `assets/icon-96.png`) & `THIRD-PARTY-NOTICES.txt`
 
 Performs post-build PyInstaller archive inspection (rejecting any `.pem`, `.key`, `.pk8`, `.jks`, `.keystore`, or `private/`)
-and runs `qcom-volte-<ver>-windows-x64.exe --self-test` offline to guarantee startup & SHA-256 payload integrity.
+and runs `qcom32-volte-<ver>-windows-x64.exe --self-test` offline to guarantee startup & SHA-256 payload integrity.
 """
 from __future__ import annotations
 
@@ -70,12 +68,12 @@ VSVersionInfo(
         '040904B0',
         [
           StringStruct('CompanyName', 'OctoLab'),
-          StringStruct('FileDescription', 'Qcom VoLTE — Multi-Arch Qualcomm Android 11 / 12 Native IMS Stack Activator'),
+          StringStruct('FileDescription', 'Qcom32 VoLTE — 32-Bit Qualcomm Android 11 / 12 Native IMS Stack Activator'),
           StringStruct('FileVersion', '{version_label}'),
-          StringStruct('InternalName', 'qcom-volte'),
+          StringStruct('InternalName', 'qcom32-volte'),
           StringStruct('LegalCopyright', 'Copyright (c) 2026 OctoLab (Personal Non-Commercial Free / Commercial Paid)'),
-          StringStruct('OriginalFilename', 'qcom-volte-{version_label}-windows-x64.exe'),
-          StringStruct('ProductName', 'Qcom VoLTE & IMS Stack'),
+          StringStruct('OriginalFilename', 'qcom32-volte-{version_label}-windows-x64.exe'),
+          StringStruct('ProductName', 'Qcom32 VoLTE & IMS Stack'),
           StringStruct('ProductVersion', '{version_label}')
         ]
       )
@@ -100,15 +98,10 @@ def inspect_pyinstaller_archive(exe_path: Path) -> int:
     required = {
         "payloads/pp_regconfig_provision_v6",
         "payloads/libimsa_probe.so",
-        "payloads/venice_efs_provision_arm64",
-        "payloads/venice_diag_inspect_arm64",
-        "payloads/venice_qmi_ctl_arm64",
-        "payloads/libimsa_probe_arm64.so",
         "payloads/Qcom32VolteIms.apk",
         "payloads/Qcom32VolteManager.apk",
         "payloads/release-manifest.json",
         "devices/blackberry-passport-wolverine/profile.json",
-        "devices/blackberry-priv-venice/profile.json",
         "vendor/platform-tools/adb.exe",
         "THIRD-PARTY-NOTICES.txt",
     }
@@ -135,8 +128,7 @@ def main() -> int:
     ver_parts = [int(x) for x in ver.split(".")]
     ver_tuple = (ver_parts[0], ver_parts[1], ver_parts[2], rev)
     version_label = f"{ver}-r{rev}"
-    pkg_slug = proj.get("name") or "qcom-volte"
-    exe_name = f"{pkg_slug}-{version_label}-windows-x64"
+    exe_name = f"qcom32-volte-{version_label}-windows-x64"
 
     release_dir = Path(args.release_dir).expanduser().resolve()
     out_dir = Path(args.out_dir).expanduser().resolve()
@@ -163,10 +155,6 @@ def main() -> int:
     for fname in (
         "pp_regconfig_provision_v6",
         "libimsa_probe.so",
-        "venice_efs_provision_arm64",
-        "venice_diag_inspect_arm64",
-        "venice_qmi_ctl_arm64",
-        "libimsa_probe_arm64.so",
         "Qcom32VolteIms.apk",
         "Qcom32VolteManager.apk",
         "release-manifest.json",

@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Complete Setup &amp; Integration Guide | Qcom VoLTE</title>
-  <meta name="description" content="Step-by-step setup guide for Qcom VoLTE (Multi-Arch 32-bit &amp; 64-bit Qualcomm Android 11 / 12 VoLTE stack for BlackBerry Passport and BlackBerry Priv): Rooted Debugging, Windows EXE, Companion APK, Portable CLI, Priv 64-bit notes, ROM integration, Android 12 dual modes, SIM swaps, and rollback.">
+  <title>Complete Setup &amp; Integration Guide | Qcom32 VoLTE</title>
+  <meta name="description" content="Step-by-step setup guide for Qcom32 VoLTE (32-bit Qualcomm Android 11 / 12 VoLTE stack, first verified profile: BlackBerry Passport LineageOS 18.1 / 19.1): Rooted Debugging, Windows EXE, Companion APK, Portable CLI, ROM integration, Android 12 &amp; ROM-bundled IMS notes, SIM swaps, and fixed EFS cleanup.">
   <meta name="theme-color" content="#f4f5f0">
   <link rel="icon" type="image/png" href="../assets/icon.png">
-  <link rel="canonical" href="https://qcom-volte.octoooo.com/en/guide">
-  <link rel="alternate" hreflang="zh-CN" href="https://qcom-volte.octoooo.com/guide">
-  <link rel="alternate" hreflang="en" href="https://qcom-volte.octoooo.com/en/guide">
-  <link rel="alternate" hreflang="x-default" href="https://qcom-volte.octoooo.com/guide">
-  <meta property="og:title" content="Complete Setup &amp; Integration Guide | Qcom VoLTE">
-  <meta property="og:description" content="Installation, verification limits, and rollback guide for BlackBerry Passport wolverine and BlackBerry Priv venice.">
+  <link rel="canonical" href="https://qcom32-volte.octoooo.com/en/guide">
+  <link rel="alternate" hreflang="zh-CN" href="https://qcom32-volte.octoooo.com/guide">
+  <link rel="alternate" hreflang="en" href="https://qcom32-volte.octoooo.com/en/guide">
+  <link rel="alternate" hreflang="x-default" href="https://qcom32-volte.octoooo.com/guide">
+  <meta property="og:title" content="Complete Setup &amp; Integration Guide | Qcom32 VoLTE">
+  <meta property="og:description" content="Installation and safety limits for one verified wolverine unit.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://qcom-volte.octoooo.com/en/guide">
+  <meta property="og:url" content="https://qcom32-volte.octoooo.com/en/guide">
   <script src="../appearance.js"></script>
   <link rel="stylesheet" href="../styles.css">
   <link rel="stylesheet" href="../guide.css">
@@ -24,17 +24,17 @@
 
   <div class="sister-bar">
     <div class="shell">
-      <span><strong>OS Check:</strong> This guide covers 32-bit &amp; 64-bit legacy Qualcomm <strong>Android 11 / 12 (BlackBerry Passport &amp; Priv LineageOS 18.1 / 19.1)</strong>.</span>
+      <span><strong>OS Check:</strong> This guide covers 32-bit Qualcomm <strong>Android 11 / 12 (first verified profile: BlackBerry Passport LineageOS 18.1 / 19.1)</strong>.</span>
       <span>Stock BB10 OS 10.3.3 users: open the <a href="https://bb10-volte.octoooo.com/en/guide" target="_blank" rel="noopener noreferrer">BB10 VoLTE Guide →</a></span>
     </div>
   </div>
 
   <header class="site-header">
     <div class="shell">
-      <a class="brand" href="index.html" aria-label="Qcom VoLTE Home">
+      <a class="brand" href="index.html" aria-label="Qcom32 VoLTE Home">
         <img class="brand-mark" src="../assets/icon.png" alt="" width="38" height="38">
-        <span class="brand-name">Qcom VoLTE</span>
-        <span class="brand-edition">MULTI-ABI · ANDROID 11 / 12 · OCTOLAB</span>
+        <span class="brand-name">Qcom32 VoLTE</span>
+        <span class="brand-edition">ANDROID 11 / 12 · MSM8974 · OCTOLAB</span>
       </a>
       <nav class="site-nav" id="site-nav" aria-label="Main navigation">
         <a href="index.html#how">Architecture</a>
@@ -46,7 +46,7 @@
       </nav>
       <div class="header-actions">
         <a class="language-switch" data-language-switch="zh-CN" href="../guide.html" lang="zh-CN" hreflang="zh-CN" aria-label="切换为中文">中文</a>
-        <a class="github-link" href="https://github.com/Octo-o-o-o/qcom-volte" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="github-link" href="https://github.com/Octo-o-o-o/qcom32-volte" target="_blank" rel="noopener noreferrer">GitHub</a>
         <select class="theme-select" id="appearance" aria-label="Appearance">
           <option value="system">System</option>
           <option value="light">Light</option>
@@ -60,13 +60,13 @@
   <main id="main">
     <section class="guide-hero" aria-labelledby="guide-title">
       <div class="shell">
-        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v2.0.0-r1</span></p>
-        <h1 id="guide-title">From device inspection to Multi-ABI installation and rollback</h1>
-        <p class="guide-intro">Verified on BlackBerry Passport wolverine (32-bit, Unicom Android 11/12) and BlackBerry Priv venice (64-bit, Unicom &amp; Telecom calls verified; Mobile pending).</p>
-        <p class="hero-note"><strong>⚠️ Emergency calls are not supported or certified; keep another phone.</strong> On LTE-only networks 110/112/911 may be unreachable. Back up modem EFS independently and keep it off-device before writing; use at your own risk. Inspection logs are not restorable backups and fixed rollback cannot guarantee original values. Independently back up modemst1, modemst2 and fsg. v1.2.4-r1 and earlier still permit one-click writes on unverified editions, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v2.0.0-r1. The v1.2.4 preflight/auto-rollback and v1.2.6 baseband-check fixes have offline/mock evidence only, not tests on a failing real device.</p>
+        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v1.2.10-r1</span></p>
+        <h1 id="guide-title">From device inspection to installation and rollback</h1>
+        <p class="guide-intro">Only one Unicom wolverine unit completed full Android 11 acceptance; the same unit also verified calls with ROM-bundled IMS on community Android 12.</p>
+        <p class="hero-note"><strong>⚠️ Emergency calls are not supported or certified; keep another phone.</strong> On LTE-only networks 110/112/911 may be unreachable. Back up modem EFS independently and keep it off-device before writing; use at your own risk. Inspection logs are not restorable backups and fixed rollback cannot guarantee original values. Independently back up modemst1, modemst2 and fsg. v1.2.4-r1 and earlier still permit one-click writes on unverified editions, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v1.2.10-r1. The v1.2.4 preflight/auto-rollback and v1.2.6 baseband-check fixes have offline/mock evidence only, not tests on a failing real device.</p>
         <div class="guide-actions">
-          <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>Download Windows EXE</span><small>Recommended · Passport ARM32 + Priv ARM64 · No Magisk</small></span></a>
-          <a class="button button-secondary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/QcomVolteManager-2.0.0-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>Download Companion APK</span><small>Zero-su Dashboard + AI Check</small></span></a>
+          <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.10-r1/qcom32-volte-1.2.10-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>Download Windows EXE</span><small>Recommended · No Magisk</small></span></a>
+          <a class="button button-secondary" data-download="manager" href="https://qcom32-downloads.octoooo.com/v1.2.10-r1/Qcom32VolteManager-1.2.10-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>Download Companion APK</span><small>Zero-su Dashboard + AI Check</small></span></a>
         </div>
       </div>
     </section>
@@ -76,17 +76,16 @@
         <p class="guide-toc-title" id="toc-title">On This Page</p>
         <nav aria-label="Guide sections">
           <ol>
-            <li><a href="#prepare">Prerequisites &amp; Device Profiles</a></li>
+            <li><a href="#prepare">Prerequisites &amp; Device Profile</a></li>
             <li><a href="#root-debug">Enable Rooted Debugging</a></li>
             <li><a href="#method-windows">Method 1: Windows EXE</a></li>
             <li><a href="#method-manager">Method 2: Companion APK</a></li>
             <li><a href="#method-cli">Method 3: Portable CLI / GUI</a></li>
-            <li><a href="#priv">BlackBerry Priv (venice 64-Bit)</a></li>
-            <li><a href="#method-rom">Method 4: ROM &amp; Porting</a></li>
-            <li><a href="#android12">Android 12 &amp; Dual Safe Modes</a></li>
-            <li><a href="#sim-swap">SIM Swap &amp; Verification Limits</a></li>
+            <li><a href="#method-rom">Method 4: ROM &amp; 32-Bit Porting</a></li>
+            <li><a href="#android12">Android 12 &amp; ROM-Bundled IMS</a></li>
+            <li><a href="#sim-swap">SIM swap verification limits</a></li>
             <li><a href="#acceptance">Live Call Acceptance</a></li>
-            <li><a href="#rollback">EFS Cleanup &amp; Uninstall</a></li>
+            <li><a href="#rollback">Fixed EFS Cleanup</a></li>
             <li><a href="#verify">Verify SHA-256 Checksums</a></li>
           </ol>
         </nav>
@@ -94,14 +93,14 @@
 
       <div class="guide-content">
         <section class="guide-section" id="prepare">
-          <h2>01. Prerequisites &amp; Verified Device Profiles</h2>
+          <h2>01. Prerequisites &amp; Verified Device Profile</h2>
           <ol class="step-list">
-            <li><strong>Passport (32-bit):</strong> One SQW100-1 <code>wolverine</code> verified; <code>oslo</code>, <code>wichita</code>, <code>keian</code>, <code>wseries</code>, and <code>windermere</code> default to read-only (rollback kept). Deployment checks legacy IMS daemons, runtime <code>DI.4.0.1</code> (such as <code>.DI.4.0.1-00158-M8974AAAAANAZM-1</code>) and <code>AAAAANAZM</code>, plus firmware <code>build_id:AAB982</code> under root (checked offline or with mocks only).</li>
-            <li><strong>Priv (64-bit):</strong> One <code>venice</code> (STV100, Snapdragon 808 <code>MSM8992</code>, LineageOS 18.1 Android 11) verified; deployment enforces <code>MPSS.BO.2.6</code> / <code>M8994FAAAANAZM</code> and firmware <code>build_id:AAQ289</code>.</li>
-            <li><strong>Provisioned SIM:</strong> Insert an active 4G/5G USIM with VoLTE enabled on supported LTE bands and confirm LTE data attaches normally.</li>
+            <li>One SQW100-1 wolverine completed full acceptance. The source defaults to read-only on oslo, wichita, keian, wseries and windermere. Rollback remains available.</li>
+            <li>Source deployment also checks for legacy IMS daemons, runtime DI.4.0.1 (such as .DI.4.0.1-00158-M8974AAAAANAZM-1) and AAAAANAZM baseband identifiers, and firmware build_id AAB982 under root (unrooted read-only checks report pending root verification rather than false-positive baseband incompatibility); rollback bypasses deployment gates. Eligible post-reboot radio loss triggers an attempted fixed rollback, without guaranteeing original values or signal recovery. These protections were checked offline or with mocks only.</li>
+            <li><strong>Provisioned SIM:</strong> Insert an active 4G/5G USIM with VoLTE enabled on supported FDD-LTE bands and confirm LTE data attaches normally.</li>
             <li><strong>Idle Phone State:</strong> Ensure no call is active, battery is above 30%, and use a reliable USB data cable.</li>
           </ol>
-          <div class="callout">Independently back up EFS (modemst1 / modemst2 / fsg) off-device; the inspection log is not a restorable full backup.</div>
+          <div class="callout">Independently back up EFS off-device; the inspection log is not a restorable full backup.</div>
         </section>
 
         <section class="guide-section" id="root-debug">
@@ -111,61 +110,46 @@
             <li>Open <strong>Settings → About phone</strong> and tap <strong>Build number</strong> 7 times to unlock Developer Options.</li>
             <li>Open <strong>Settings → System → Advanced → Developer options</strong>.</li>
             <li>Turn ON <strong>Android debugging</strong> and <strong>Rooted debugging</strong> on the same screen.</li>
-            <li>Connect via USB and accept the “Allow USB debugging?” RSA dialog on the phone. (Once activation finishes, you can turn OFF “Rooted debugging” anytime.)</li>
+            <li>Connect via USB and accept the “Allow USB debugging?” RSA fingerprint dialog on the phone. (Once activation finishes, you can turn OFF “Rooted debugging” anytime—the stack ran natively on the tested device under <code>SELinux Enforcing</code>.)</li>
           </ol>
         </section>
 
         <section class="guide-section" id="method-windows">
           <h2>03. Method 1: Windows Desktop One-Click EXE (Recommended)</h2>
           <ol class="step-list">
-            <li>Download and launch <code>qcom-volte-2.0.0-r1-windows-x64.exe</code> (no Python or ADB install required).</li>
-            <li>Verify your device serial appears in “ADB Device” and click <strong>“1. Check Status (Read-Only)”</strong> (or click <strong>“Multi-Arch Device Check &amp; AI Porting”</strong> on other Qualcomm phones).</li>
-            <li>Once Passport <code>wolverine</code> or Priv <code>venice</code> is matched, click <strong>“2. Activate VoLTE (Passport / Priv)”</strong> (if Android 12 bundles <code>com.passport.volte</code>, a safe dual-mode picker opens).</li>
-            <li>The tool routes ARM32 or ARM64 modem provisioning automatically, installs the Multi-ABI Fat APK, and reboots to verify registration; the inspection log is not a restorable backup.</li>
-            <li>Click <strong>“Install Mobile Companion App”</strong> so live IMS status is always readable on the phone screen while unplugged.</li>
+            <li>Download and launch <code>qcom32-volte-1.2.10-r1-windows-x64.exe</code>.</li>
+            <li>Verify your device serial appears in “ADB Device” and click <strong>“1. Check Status (Read-Only)”</strong> (for non-Passport 32-bit Qualcomm devices, click <strong>“32-Bit Device Identification &amp; AI Porting Check (Read-Only)”</strong> to run a 0-write 4-Gate audit and copy an AI porting prompt).</li>
+            <li>On the v1.2.10-r1 GUI, confirm the wolverine profile and select <strong>“2. Activate VoLTE (wolverine)”</strong> (automatically locked if the ROM already bundles <code>com.passport.volte</code>); the inspection log is not a restorable EFS backup.</li>
+            <li>The tool saves an EFS inspection log and hashes, then writes configuration, installs and reboots; the log cannot restore all original bytes.</li>
+            <li>Click <strong>“Install Mobile Companion App”</strong> so you can monitor live IMS status directly on the phone screen while unplugged.</li>
           </ol>
         </section>
 
         <section class="guide-section" id="method-manager">
           <h2>04. Method 2: On-Device Companion App</h2>
           <ol class="step-list">
-            <li>Install <code>QcomVolteManager-2.0.0-r1.apk</code> (launcher icon: <strong>Qcom VoLTE</strong>).</li>
-            <li><strong>Without Magisk (Zero-su Dashboard + AI Check):</strong> Tap “Refresh Live Status” anytime to read carrier PLMN, <code>rild_ims0</code>, <code>QMI_IMSA</code> bearer/registration, and framework IMS state over <code>content://org.octolab.qcom32ims.status</code> (or ROM-bundled <code>content://com.passport.volte.status</code>).</li>
-            <li>On-device activation supports verified Passport <code>wolverine</code> and Priv <code>venice</code>; other Passport editions remain read-only with rollback available.</li>
+            <li>Install <code>Qcom32VolteManager-1.2.10-r1.apk</code> (launcher icon: <strong>Qcom32 VoLTE</strong>).</li>
+            <li><strong>Without Magisk (Zero-su Live Dashboard + Read-Only AI Porting Check):</strong> Tap “Refresh Live Status” anytime to read carrier PLMN, <code>rild_ims0</code>, <code>QMI_IMSA</code> bearer/registration, and framework IMS state over <code>content://org.octolab.qcom32ims.status</code> (or ROM-bundled <code>content://com.passport.volte.status</code>), or tap “32-Bit Device Identification &amp; AI Porting Check (Read-Only)” on any 32-bit phone to copy an AI porting report.</li>
+            <li>On-device source allows activation only on wolverine (locked when ROM-bundled IMS is detected); other Passport editions may inspect or roll back.</li>
           </ol>
         </section>
 
         <section class="guide-section" id="method-cli">
           <h2>05. Method 3: macOS / Linux / Cross-Platform Portable ZIP</h2>
-          <p>Extract <code>qcom-volte-2.0.0-r1-portable.zip</code> (requires Python 3.9+ and <code>adb</code>):</p>
+          <p>Extract <code>qcom32-volte-1.2.10-r1-portable.zip</code> (requires Python 3.9+ and <code>adb</code>):</p>
           <pre class="code-block"><code>python3 cli/volte_ctl.py self-test
 python3 cli/volte_ctl.py list-models
 python3 cli/volte_ctl.py status
 python3 cli/volte_ctl.py inspect-device
 python3 cli/volte_ctl.py deploy
-# Android 12 with ROM-bundled com.passport.volte:
-python3 cli/volte_ctl.py deploy --efs-only
-python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims
 python3 cli/volte_ctl.py install-manager
 # Or launch the cross-platform Tkinter GUI:
 python3 cli/gui.py</code></pre>
         </section>
 
-        <section class="guide-section" id="priv">
-          <h2>06. BlackBerry Priv (venice / MSM8992 · 64-Bit ARM64)</h2>
-          <p>BlackBerry Priv runs a 64-bit Snapdragon 808 (<code>MSM8992</code>) with stock <code>AAQ289</code> (<code>MPSS.BO.2.6</code>) modem firmware. Its QCRIL <code>rild_ims0</code> protobuf wire protocol is 100% compatible with the shared Multi-ABI Fat APK (bundling <code>arm64-v8a/libimsa_probe.so</code>), while modem provisioning handles four critical platform differences:</p>
-          <ol class="step-list">
-            <li><strong>64-bit Linux 3.10 <code>/dev/diag</code> ABI:</strong> <code>venice_efs_provision_arm64</code> uses 64-bit pointer-based <code>ioctl</code> with <code>CALLBACK_MODE (6)</code> + <code>DATA_TYPE_RAW</code>.</li>
-            <li><strong><code>QMI_WDS Profile 3</code> + <code>QMI_DSD</code> APN Mapping:</strong> LineageOS 18.1 omits stock QtiTelephonyService, so <code>venice_qmi_ctl_arm64</code> creates IPV4V6 <code>ims</code> Profile 3 and registers the <code>ims</code> APN via <code>QMI_DSD (0x0032)</code> so <code>SetHoSysPref</code> stops comparing <code>ims</code> against <code>3gwap</code>.</li>
-            <li><strong>Standalone Hexagon DCM (<code>ims_hybrid_enable=00</code>):</strong> Provisions 53 EFS/DS items (including <code>/data/ps_sys_data_configurations.txt</code>) to avoid <code>netmgrd</code> crashes caused by missing <code>cnd</code>.</li>
-            <li><strong>NEVER call <code>QMI_IMSS 0x0053</code>:</strong> On <code>MPSS.BO.2.6</code>, <code>qp_ims_config[3]</code> is an OMA-DM disabled mask (must stay <code>0x00</code>); calling <code>0x0053</code> writes <code>0x0d</code> and locks <code>dm_volte_disabled=1</code>. Our tooling guarantees <code>0x0053</code> is never sent.</li>
-          </ol>
-          <div class="callout">Verification scope: one STV100 <code>venice</code> unit is live-verified for <strong>China Unicom 46001</strong> (<code>SIP/2.0 200 OK</code>, cold reboot, 5.1 s airplane recovery &amp; MO/MT voice calls) and <strong>China Telecom 46003/46011</strong> (MO/MT calls); China Mobile 46000 IMS config is ready and pending live SIM confirmation.</div>
-        </section>
-
         <section class="guide-section" id="after-activation">
           <h2>After activation</h2>
-          <p>You can uninstall the Qcom VoLTE companion in Android app settings and turn off Rooted debugging. Keep Qcom VoLTE IMS (<code>org.octolab.qcom32ims</code>) enabled for native calls.</p>
+          <p>You can uninstall the Qcom32 VoLTE companion in Android app settings. Keep Qcom32 VoLTE IMS enabled for native calls.</p>
         </section>
 
         <section class="guide-section" id="radio-diagnostics">
@@ -180,36 +164,32 @@ python3 cli/gui.py</code></pre>
         </section>
 
         <section class="guide-section" id="method-rom">
-          <h2>07. Method 4: LineageOS 18.1 / 19.1 ROM Integration &amp; Porting</h2>
-          <p>Free non-commercial community ROM builders can bake Multi-ABI <code>Qcom32VolteIms</code> (<code>arm</code> + <code>arm64</code>) into <code>/system_ext/priv-app/</code> using <code>rom-integration/Android.bp</code> and <code>device-qcom32-volte.mk</code> (retaining <code>LICENSE</code>, <code>COMMERCIAL-LICENSE.md</code>, and <code>Required Notice:</code>):</p>
+          <h2>06. Method 4: LineageOS 18.1 ROM Integration &amp; 32-Bit Porting</h2>
+          <p>Free non-commercial community ROM builders can bake <code>Qcom32VolteIms</code> into <code>/system_ext/priv-app/</code> using <code>rom-integration/Android.bp</code> and <code>device-qcom32-volte.mk</code> (retaining <code>LICENSE</code>, <code>COMMERCIAL-LICENSE.md</code>, and <code>Required Notice:</code>):</p>
           <pre class="code-block"><code>mkdir -p packages/services/Qcom32VolteIms
 cp -r src/android-ims-service/src src/android-ims-service/res src/android-ims-service/AndroidManifest.xml \
       src/qmi-imsa-probe rom-integration/Android.bp rom-integration/device-qcom32-volte.mk \
       packages/services/Qcom32VolteIms/
-# Add to your device.mk (e.g. wseries or venice):
+# Add to your 32-bit Qualcomm device.mk:
 $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)</code></pre>
-          <p>Paid/commercial ROM builds, paid flashing services, and reselling pre-flashed secondhand phones require a prior <a href="https://github.com/Octo-o-o-o/qcom-volte/blob/main/COMMERCIAL-LICENSE.md" target="_blank" rel="noopener noreferrer">Commercial License (octoooo@octoooo.com)</a>. For onboarding new models via <code>devices/&lt;id&gt;/profile.json</code>, see <a href="https://github.com/Octo-o-o-o/qcom-volte/blob/main/docs/guide/MSM8974_PORTING_GUIDE.md" target="_blank" rel="noopener noreferrer">MSM8974_PORTING_GUIDE.md</a> and <a href="https://github.com/Octo-o-o-o/qcom-volte/blob/main/devices/README.md" target="_blank" rel="noopener noreferrer">devices/README.md</a>.</p>
+          <p>Because Android ROM zips do not overwrite Qualcomm’s dedicated modem EFS partition, modem EFS provisioning must still be run once per handset. Paid/commercial ROM builds, paid flashing services, and reselling pre-flashed secondhand phones require a prior <a href="https://github.com/Octo-o-o-o/qcom32-volte/blob/main/COMMERCIAL-LICENSE.md" target="_blank" rel="noopener noreferrer">Commercial License (octoooo@octoooo.com)</a>. For onboarding OnePlus One, Xperia Z2/Z3, Galaxy S5, Mi 4, LG G3, and HTC One M8 via <code>devices/&lt;id&gt;/profile.json</code>, see <a href="https://github.com/Octo-o-o-o/qcom32-volte/blob/main/docs/guide/MSM8974_PORTING_GUIDE.md" target="_blank" rel="noopener noreferrer">MSM8974_PORTING_GUIDE.md</a> and <a href="https://github.com/Octo-o-o-o/qcom32-volte/blob/main/devices/README.md" target="_blank" rel="noopener noreferrer">devices/README.md</a>.</p>
         </section>
 
         <section class="guide-section" id="android12">
           <h2>Android 12 (LineageOS 19.1) &amp; ROM-Bundled IMS Dual Modes</h2>
-          <p>One Passport <code>wolverine</code> completed LTE attach, IMS registration, and two-way China Unicom 46001 calls on a community LineageOS 19.1 build (<code>Permissive</code>, bundling <code>com.passport.volte</code>). To prevent dual-IMS <code>rild_ims0</code> contention, <code>v2.0.0-r1</code> keeps default standalone deploy blocked whenever <code>com.passport.volte</code> is active and provides two explicit safe modes:</p>
-          <ol class="step-list">
-            <li><strong>Mode A (<code>deploy --efs-only</code>):</strong> Provisions Stage 6A modem EFS and reboots without installing official APKs (reuses ROM-bundled IMS; works on <code>release-keys</code> too).</li>
-            <li><strong>Mode B (<code>deploy --replace-rom-bundled-ims</code> or zero-EFS <code>upgrade-apk --replace-rom-bundled-ims --reboot</code>):</strong> Leaves <code>/system_ext</code> untouched, disables the ROM-bundled IMS + supervisor non-destructively, verifies official <code>org.octolab.qcom32ims</code> install before touching EFS (auto-restoring on failure), and reboots (<code>test-keys</code> required; reversible via <code>rollback</code>).</li>
-          </ol>
-          <p>Standalone deploy on clean Android 12 ROMs without bundled IMS and <code>SELinux=Enforcing</code> Android 12 are not yet live-verified.</p>
+          <p><code>v1.2.10-r1</code> supports Android 11 / 12 (API 30–32) across the CLI, desktop GUI/EXE, Android companion app, and AI skill, shipping <code>Qcom32VolteIms</code> v2.11 (which adds a reflection safety probe and <code>UID 1001</code> persistent XML <code>CarrierConfig</code> fallback to prevent <code>com.android.phone</code> crash loops on community LineageOS 19.1 builds missing <code>TelephonyPermissions.isShell(int)</code>). One <code>wolverine</code> unit on China Unicom 46001 completed a 5-phase live cycle on community LineageOS 19.1 (<code>Permissive</code>, bundling <code>com.passport.volte</code>): <code>--efs-only</code>, <code>--replace-rom-bundled-ims</code> + 65 s soak, in-place upgrade, and symmetric rollback (manual voice-call confirmation on replaced official IMS 2.11 pending).</p>
+          <p><strong>Dual-IMS conflict protection &amp; dual modes:</strong> Bare <code>deploy</code> / <code>upgrade-apk</code> still blocks blind overlay installs whenever <code>com.passport.volte</code> is active. Across GUI, Manager App, and CLI, users now choose explicitly between <strong>Mode A (<code>deploy --efs-only</code>)</strong> to write Stage 6A modem EFS while reusing ROM-bundled IMS (works on <code>release-keys</code>) and <strong>Mode B (<code>deploy --replace-rom-bundled-ims</code> or zero-EFS <code>upgrade-apk --replace-rom-bundled-ims</code>)</strong> to disable the bundled package + supervisor without touching <code>/system_ext</code> and run official <code>org.octolab.qcom32ims</code> v2.11 (requires <code>test-keys</code>; symmetric <code>rollback</code> re-enables <code>com.passport.volte</code>). Standalone deploy on clean Android 12 ROMs without bundled IMS and <code>SELinux=Enforcing</code> Android 12 are not yet live-verified.</p>
         </section>
 
         <section class="guide-section" id="sim-swap">
-          <h2>08. SIM Swapping &amp; Verification Limits</h2>
-          <p><strong>Passport:</strong> Calls verified on one Unicom 46001 wolverine and one experimental oslo; Telecom 46003/46011 LTE and IMS registration verified (one 46011 unit had two-way speakerphone audio and a silent earpiece; EPS-only fix 149 seconds without drops); Mobile untested (FDD B3/B8 theoretical, no TDD B38–41). <strong>Priv:</strong> Unicom 46001 &amp; Telecom 46003/46011 MO/MT voice calls verified; Mobile 46000 config ready and pending live SIM check. SMS over IMS is not implemented; emergency calls, VoWiFi, video, supplementary services and non-Chinese carriers are unsupported or untested.</p>
+          <h2>07. SIM swapping and verification limits</h2>
+          <p>Calls verified on a Unicom 46001 wolverine and an experimental oslo. Telecom 46003/46011 LTE and IMS registration verified; one 46011 unit had two-way speakerphone audio and a silent earpiece, EPS-only fix 149 seconds without drops. Mobile untested; FDD B3/B8 theoretical, no TDD B38–41. SMS over IMS is not implemented; emergency calls, VoWiFi, video, supplementary services and non-Chinese carriers are unsupported or untested.</p>
         </section>
 
         <section class="guide-section" id="acceptance">
-          <h2>09. Live Call Acceptance Checklist</h2>
+          <h2>08. Live Call Acceptance Checklist</h2>
           <ol class="step-list">
-            <li><strong>Unplug the USB cable</strong> and verify <strong>Qcom VoLTE</strong> shows “VoLTE Stack Active &amp; Registered”;</li>
+            <li><strong>Unplug the USB cable</strong> and verify <strong>Qcom32 VoLTE</strong> shows “VoLTE Stack Active &amp; Registered”;</li>
             <li>Place an outgoing call in the stock Dialer: confirm <strong>clear two-way audio</strong> and verify the status bar stays on <strong>LTE / 4G</strong>;</li>
             <li>Receive an incoming call: confirm <strong>ringing, accurate Caller ID display (not “Unknown”), and clean hangup</strong>;</li>
             <li><strong>Reboot the phone normally</strong>, wait ~25 seconds after unlock, and place another call to confirm hands-free boot recovery.</li>
@@ -217,19 +197,19 @@ $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
         </section>
 
         <section class="guide-section" id="rollback">
-          <h2>10. EFS Cleanup &amp; Uninstall</h2>
-          <p>Select <strong>“Run EFS Cleanup &amp; Uninstall”</strong> in the desktop app, or run:</p>
+          <h2>09. Fixed EFS cleanup</h2>
+          <p>Select <strong>“Run Fixed EFS Cleanup &amp; Uninstall”</strong>; this performs fixed cleanup and does not restore per-device original values. Or run:</p>
           <pre class="code-block"><code>python3 cli/volte_ctl.py rollback</code></pre>
-          <p>Passport clears Stage 6A items and writes 00; Priv restores <code>IMS_enable=00</code>, <code>voice_domain_pref=00</code>, and <code>ps_sys_data_configurations.txt</code>, unlinks all 52 added EFS files, and deletes WDS Profile 3. Fixed cleanup does not guarantee restoring per-device original bytes from the inspection log; if <code>/dev/diag</code> cannot open, restore your independent off-device <code>modemst1</code> / <code>modemst2</code> / <code>fsg</code> backup or stock baseband first.</p>
+          <p>Fixed cleanup writes 00 and deletes items; it does not restore original bytes from the inspection log. If <code>/dev/diag</code> fails to open because an incompatible modem image cannot boot, restore your independent off-device <code>modemst1</code> / <code>modemst2</code> / <code>fsg</code> backup or flash stock BlackBerry Android <code>AAB982</code> <code>NON-HLOS.bin</code> before retrying rollback.</p>
         </section>
 
         <section class="guide-section" id="verify">
-          <h2>11. Verify SHA-256 Checksums</h2>
+          <h2>10. Verify SHA-256 Checksums</h2>
           <pre class="code-block"><code># Windows PowerShell:
-Get-FileHash "$HOME\Downloads\qcom-volte-2.0.0-r1-windows-x64.exe" -Algorithm SHA256
+Get-FileHash "$HOME\Downloads\qcom32-volte-1.2.10-r1-windows-x64.exe" -Algorithm SHA256
 
 # macOS / Linux:
-shasum -a 256 ~/Downloads/qcom-volte-2.0.0-r1-portable.zip</code></pre>
+shasum -a 256 ~/Downloads/qcom32-volte-1.2.10-r1-portable.zip</code></pre>
         </section>
       </div>
     </div>
@@ -238,14 +218,14 @@ shasum -a 256 ~/Downloads/qcom-volte-2.0.0-r1-portable.zip</code></pre>
   <footer class="footer">
     <div class="shell">
       <div class="footer-brand">
-        <a class="brand" href="index.html"><img class="brand-mark" src="../assets/icon.png" alt="" width="38" height="38"><span class="brand-name">Qcom VoLTE</span></a>
-        <p>Multi-Arch (32-bit &amp; 64-bit) Clean-Room 4G VoLTE &amp; Android 11 / 12 ImsService stack (source-available · PolyForm Noncommercial 1.0.0).</p>
+        <a class="brand" href="index.html"><img class="brand-mark" src="../assets/icon.png" alt="" width="38" height="38"><span class="brand-name">Qcom32 VoLTE</span></a>
+        <p>Clean-room 4G VoLTE &amp; Android 11 / 12 ImsService stack for 32-bit Qualcomm platforms (source-available · PolyForm Noncommercial 1.0.0).</p>
       </div>
       <div class="footer-links">
         <a href="index.html">Home</a>
         <a href="https://bb10-volte.octoooo.com/en/" target="_blank" rel="noopener noreferrer">Sister Project: BB10 VoLTE</a>
-        <a href="https://github.com/Octo-o-o-o/qcom-volte" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/Octo-o-o-o/qcom-volte/blob/main/COMMERCIAL-LICENSE.md" target="_blank" rel="noopener noreferrer">Commercial License</a>
+        <a href="https://github.com/Octo-o-o-o/qcom32-volte" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/Octo-o-o-o/qcom32-volte/blob/main/COMMERCIAL-LICENSE.md" target="_blank" rel="noopener noreferrer">Commercial License</a>
         <a href="https://octoooo.com" target="_blank" rel="noopener noreferrer">OctoLab</a>
       </div>
       <div class="footer-bottom">

@@ -14,10 +14,8 @@ import java.util.regex.Pattern;
  */
 public final class VolteManagerLogic {
     public static final String PROFILE_WOLVERINE_ID = "blackberry-passport-wolverine";
-    public static final String PROFILE_VENICE_ID = "blackberry-priv-venice";
     public static final String EXPECTED_DEVICE = "wolverine";
     public static final String EXPECTED_MODEL = "Passport";
-    public static final String VENICE_DEVICE = "venice";
     public static final int EXPECTED_SDK = 30;
     public static final int MIN_SUPPORTED_SDK = 30;
     public static final int MAX_SUPPORTED_SDK = 32;
@@ -30,16 +28,13 @@ public final class VolteManagerLogic {
     public static final String STATUS_AUTHORITY = "org.octolab.qcom32ims.status";
     public static final String ROM_BUNDLED_STATUS_AUTHORITY = "com.passport.volte.status";
     public static final String STATUS_METHOD = "get_status";
-    public static final String GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom-volte";
+    public static final String GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom32-volte";
 
     private static final String[] PASSPORT_WSERIES_DEVICES = new String[]{
             "wolverine", "oslo", "wichita", "keian", "wseries", "windermere"
     };
     private static final String[] PASSPORT_MODEL_TOKENS = new String[]{
             "passport", "sqw100", "oslo", "wichita", "keian", "windermere"
-    };
-    private static final String[] PRIV_MODEL_TOKENS = new String[]{
-            "priv", "stv100", "venice"
     };
 
     private static final Pattern PII_DIGITS = Pattern.compile("\\b\\d{11,20}\\b");
@@ -231,28 +226,9 @@ public final class VolteManagerLogic {
         return sdkInt >= MIN_SUPPORTED_SDK && sdkInt <= MAX_SUPPORTED_SDK;
     }
 
-    private static boolean matchesPrivModelToken(String model) {
-        String mod = model == null ? "" : model.trim().toLowerCase(Locale.ROOT);
-        for (String tok : PRIV_MODEL_TOKENS) {
-            if (mod.contains(tok)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public static boolean isPrivVeniceIdentity(String model, String device, int sdkInt) {
-        return sdkInt == EXPECTED_SDK
-                && VENICE_DEVICE.equalsIgnoreCase(device == null ? "" : device.trim())
-                && matchesPrivModelToken(model);
-    }
-
     public static String matchVerifiedDeviceProfile(String model, String device, int sdkInt) {
         if (isSupportedAndroidSdk(sdkInt) && EXPECTED_DEVICE.equalsIgnoreCase(device == null ? "" : device.trim()) && matchesPassportModelToken(model)) {
             return PROFILE_WOLVERINE_ID;
-        }
-        if (isPrivVeniceIdentity(model, device, sdkInt)) {
-            return PROFILE_VENICE_ID;
         }
         return null;
     }
@@ -280,7 +256,7 @@ public final class VolteManagerLogic {
             int sdkInt,
             boolean romBundledImsPresent) {
         if ("rollback".equals(mode)) {
-            return isPassportFamilyIdentity(model, device, sdkInt) || isPrivVeniceIdentity(model, device, sdkInt);
+            return isPassportFamilyIdentity(model, device, sdkInt);
         }
         if ("deploy_efs_only".equals(mode)
                 || "deploy_replace".equals(mode)
@@ -291,7 +267,7 @@ public final class VolteManagerLogic {
             return false;
         }
         if ("deploy".equals(mode) || "upgrade".equals(mode)) {
-            return verifyPassportIdentity(model, device, sdkInt) || isPrivVeniceIdentity(model, device, sdkInt);
+            return verifyPassportIdentity(model, device, sdkInt);
         }
         return false;
     }
@@ -312,24 +288,14 @@ public final class VolteManagerLogic {
         String tagsL = buildTags == null ? "" : buildTags.trim().toLowerCase(Locale.ROOT);
         boolean testKeys = tagsL.contains("test-keys");
 
-        if (isPrivVeniceIdentity(model, device, sdkInt)) {
-            return new DeviceCatalogMatch(
-                    "VERIFIED_PRIV_READY",
-                    PROFILE_VENICE_ID,
-                    "黑莓 Priv venice（ARM64 · 一台 STV100 联通/电信通话已验证）",
-                    "BlackBerry Priv venice (ARM64 · one STV100 verified on Unicom & Telecom)",
-                    "已在 LineageOS 18.1（Android 11 / AAQ289 MPSS.BO.2.6）验证一台联通 46001 与电信 46003/46011 主被叫通话、冷重启与 5.1 秒飞行模式自恢复；移动 46000 待实卡复核。",
-                    "Verified on one LineageOS 18.1 (Android 11 / AAQ289 MPSS.BO.2.6) unit with Unicom 46001 & Telecom 46003/46011 MO/MT calls, cold reboot, and 5.1s airplane recovery; China Mobile 46000 pending live check.",
-                    testKeys);
-        }
         if (abiL.startsWith("arm64")) {
             return new DeviceCatalogMatch(
                     "UNSUPPORTED_64BIT_PLATFORM",
                     "unsupported-64bit",
-                    "未建档 64 位平台（仅只读体检）",
-                    "Unverified 64-Bit Platform (Read-Only)",
-                    "检测到 64 位 ABI (" + cpuAbi + ")；当前仅验证了 BlackBerry Priv (venice / MSM8992)，其他 64 位机型保持只读锁定以防破坏基带。",
-                    "Detected 64-bit ABI (" + cpuAbi + "); only BlackBerry Priv (venice / MSM8992) is verified for 64-bit writes; other 64-bit devices remain read-only.",
+                    "64 位平台（非本项目目标架构）",
+                    "64-Bit Platform (Out of Scope)",
+                    "检测到 64 位 ABI (" + cpuAbi + ")；Qcom32 VoLTE 专为缺少现代 ImsService 的高通 32 位老旗舰（MSM8974/APQ8084/MSM8926）设计。",
+                    "Detected 64-bit ABI (" + cpuAbi + "); Qcom32 VoLTE targets legacy 32-bit Qualcomm platforms (MSM8974/APQ8084/MSM8926).",
                     testKeys);
         }
         if (devL.equals("k3gxx") || devL.equals("k3g") || modU.contains("G900H")
@@ -682,7 +648,7 @@ public final class VolteManagerLogic {
                 : (english ? "WARN (Check /vendor/etc/mixer_paths.xml for Voice-MMode1)" : "待核查（建议检查 /vendor/etc/mixer_paths.xml 是否含 Voice-MMode1）");
 
         if (english) {
-            return "=== Qcom VoLTE Read-Only Readiness & AI Porting Report ===\n"
+            return "=== Qcom32 VoLTE Read-Only Readiness & AI Porting Report ===\n"
                     + "Device       : " + safeText(brand) + " " + safeText(model) + " (" + safeText(device) + ")\n"
                     + "SoC / ABI    : " + safeText(boardPlatform) + " / " + safeText(cpuAbi) + " | SDK " + sdkInt + " | SELinux=" + safeText(selinuxMode) + "\n"
                     + "Catalog Match: " + m.displayNameEn + " [" + m.familyId + "]\n"
@@ -694,16 +660,16 @@ public final class VolteManagerLogic {
                     + "  Gate 3 (Modem IMS)   : " + modemGate + "\n"
                     + "  Gate 4 (Audio HAL)   : " + audioGate + "\n\n"
                     + "[How to Adapt Your Phone Yourself with AI + GitHub]\n"
-                    + "  Why EFS write is locked: Passport's IMS APN is /pdp_profiles/profile4, Priv uses WDS profile3 +\n"
-                    + "  QMI_DSD + Standalone DCM, whereas Samsung/Xiaomi/OnePlus/Sony may use those slots for data/MMS.\n"
+                    + "  Why EFS write is locked: Passport's IMS APN is /pdp_profiles/profile4, whereas Samsung/Xiaomi/\n"
+                    + "  OnePlus/Sony may use profile4 for MMS or mobile data. Blindly writing it would break data/MMS.\n"
                     + "  1. Clone the source-available repo (PolyForm Noncommercial 1.0.0; commercial license available): " + GITHUB_REPO_URL + "\n"
                     + "  2. Open the repo folder in Claude Code, Cursor, Codex, Gemini CLI, or Antigravity\n"
-                    + "     (it includes the built-in `.agents/skills/qcom-volte/` & `.claude/skills/qcom-volte/` AI Skill!).\n"
+                    + "     (it includes the built-in `.agents/skills/qcom32-volte/` & `.claude/skills/qcom32-volte/` AI Skill!).\n"
                     + "  3. Connect USB, paste this report, and tell your AI assistant:\n"
-                    + "     \"Run the qcom-volte 4-Gate read-only inspection on my connected " + safeText(model) + " (" + safeText(device) + "),\n"
+                    + "     \"Run the qcom32-volte 4-Gate read-only inspection on my connected " + safeText(model) + " (" + safeText(device) + "),\n"
                     + "      decode /pdp_profiles/ safely without overwriting data/MMS slots, and help me build its profile.json.\"\n";
         }
-        return "=== Qcom VoLTE 多机型只读适配体检与 AI 自助适配报告 ===\n"
+        return "=== Qcom32 VoLTE 多机型只读适配体检与 AI 自助适配报告 ===\n"
                 + "当前设备   : " + safeText(brand) + " " + safeText(model) + " (" + safeText(device) + ")\n"
                 + "平台与系统 : " + safeText(boardPlatform) + " / " + safeText(cpuAbi) + " | SDK " + sdkInt + " | SELinux=" + safeText(selinuxMode) + "\n"
                 + "识别机系   : " + m.displayNameZh + " [" + m.familyId + "]\n"
@@ -715,14 +681,14 @@ public final class VolteManagerLogic {
                 + "  Gate 3 (基带引擎)   : " + modemGate + "\n"
                 + "  Gate 4 (音频通路)   : " + audioGate + "\n\n"
                 + "【如何使用 AI + GitHub 项目自行适配本机型？】\n"
-                + "  为什么默认锁定写基带：Passport 的 IMS 槽位是 /pdp_profiles/profile4，Priv 为 WDS profile3 + QMI_DSD + Standalone DCM；\n"
-                + "  而三星 S5、小米 4、一加 1、索尼 Z2/Z3、LG G3 等机型的槽位可能是彩信或上网配置，盲写会破坏移动数据。\n"
+                + "  为什么默认锁定写基带：Passport 的 IMS 槽位是 /pdp_profiles/profile4，但三星 S5、小米 4、一加 1、\n"
+                + "  索尼 Z2/Z3、LG G3 等机型的 profile4 可能是彩信或上网槽位，盲写会破坏移动数据。\n"
                 + "  项目已在 GitHub 内置多智能体 AI Skill，您可以用 AI 助手安全自助对应：\n"
                 + "  1. 在电脑克隆源码可见仓库（PolyForm Noncommercial 1.0.0 + 商业授权）：" + GITHUB_REPO_URL + "\n"
                 + "  2. 用 Claude Code、Cursor、Codex、Gemini CLI 或 Antigravity 打开仓库目录\n"
-                + "     （会自动加载仓库内置的 `.agents/skills/qcom-volte/` 与 `.claude/skills/qcom-volte/` 适配技能）；\n"
+                + "     （会自动加载仓库内置的 `.agents/skills/qcom32-volte/` 与 `.claude/skills/qcom32-volte/` 适配技能）；\n"
                 + "  3. 手机连上电脑 USB，复制本报告发给 AI 并输入：\n"
-                + "     「请按仓库内置 qcom-volte 技能对这台 " + safeText(model) + " (" + safeText(device) + ") 执行只读 4-Gate 体检，\n"
+                + "     「请按仓库内置 qcom32-volte 技能对这台 " + safeText(model) + " (" + safeText(device) + ") 执行只读 4-Gate 体检，\n"
                 + "      只读解码 /pdp_profiles/ 找出安全的 IMS 槽位并生成专属 profile.json 完成适配。」\n";
     }
 
@@ -1183,95 +1149,6 @@ public final class VolteManagerLogic {
                 + "chmod 0700 \"$TMP_PROV\"\n"
                 + "\"$TMP_PROV\" --rollback-all\n"
                 + "echo 'ROLLBACK_OK'\n";
-    }
-
-    private static String veniceDeviceGuardLines() {
-        return "DEV=$(getprop ro.product.device)\n"
-                + "case \"$DEV\" in\n"
-                + "  venice) ;;\n"
-                + "  *) echo \"ERR_UNVERIFIED_VENICE_DEVICE:$DEV\"; exit 21 ;;\n"
-                + "esac\n";
-    }
-
-    private static String veniceDeploySafetyGuardLines() {
-        return "SIM_ST=$(getprop gsm.sim.state)\n"
-                + "case \"$SIM_ST\" in\n"
-                + "  *LOADED*) ;;\n"
-                + "  *) echo \"ERR_SIM_NOT_LOADED:gsm.sim.state=$SIM_ST\"; exit 22 ;;\n"
-                + "esac\n"
-                + "BB_VER=$(getprop gsm.version.baseband)\n"
-                + "case \"$BB_VER\" in\n"
-                + "  *M8994FAAAANAZM*|*BO.2.6*) ;;\n"
-                + "  *) echo \"ERR_INCOMPATIBLE_PRIV_BASEBAND:baseband=$BB_VER (Expected AAQ289 MPSS.BO.2.6 / M8994FAAAANAZM)\"; exit 24 ;;\n"
-                + "esac\n"
-                + "FW_TXT=$(cat /firmware/image/contents.txt /firmware/IMAGE/CONTENTS.TXT /vendor/firmware_mnt/image/contents.txt 2>/dev/null || true)\n"
-                + "if ! printf '%s\\n' \"$FW_TXT\" | grep -iqE '^[[:space:]]*build_id[[:space:]]*:[[:space:]]*AAQ289([[:space:]]|$)'; then\n"
-                + "  echo \"ERR_UNVERIFIED_PRIV_FIRMWARE_BUILD_ID:AAQ289 is required\"; exit 25\n"
-                + "fi\n";
-    }
-
-    public static String buildVeniceRootDeployScript(String appStagedDir, String backupDir) {
-        String stageQuoted = quoteSh(appStagedDir);
-        String backupQuoted = quoteSh(backupDir);
-        return "set -e\n"
-                + veniceDeviceGuardLines()
-                + testKeysGuardLines()
-                + veniceDeploySafetyGuardLines()
-                + "TMP_PROV='/data/local/tmp/venice_efs_provision_arm64'\n"
-                + "TMP_QMI='/data/local/tmp/venice_qmi_ctl_arm64'\n"
-                + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
-                + "trap 'rm -f /data/local/tmp/venice_efs_provision_arm64 /data/local/tmp/venice_qmi_ctl_arm64 /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
-                + "mkdir -p " + backupQuoted + "\n"
-                + "cp " + stageQuoted + "/venice_efs_provision_arm64 \"$TMP_PROV\"\n"
-                + "cp " + stageQuoted + "/venice_qmi_ctl_arm64 \"$TMP_QMI\"\n"
-                + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"
-                + "chmod 0700 \"$TMP_PROV\" \"$TMP_QMI\"\n"
-                + "chmod 0644 \"$TMP_APK\"\n"
-                + "\"$TMP_PROV\" --inspect-state > " + backupQuoted + "/venice-efs-inspect-before.txt\n"
-                + "\"$TMP_QMI\" --create-ims-profile > " + backupQuoted + "/venice-wds-profile.txt\n"
-                + "\"$TMP_QMI\" --dsd-set-ims-apn > " + backupQuoted + "/venice-dsd-apn.txt\n"
-                + "\"$TMP_PROV\" --provision-venice-volte > " + backupQuoted + "/venice-efs-provision.txt\n"
-                + "cat " + backupQuoted + "/venice-efs-provision.txt\n"
-                + "pm install -r \"$TMP_APK\"\n"
-                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
-                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op apply_override --es cmd apply_override --ez reboot_required true --include-stopped-packages\n"
-                + "echo 'DEPLOY_VENICE_VOLTE_AND_APK_OK'\n";
-    }
-
-    public static String buildVeniceRootUpgradeApkScript(String appStagedDir) {
-        String stageQuoted = quoteSh(appStagedDir);
-        return "set -e\n"
-                + veniceDeviceGuardLines()
-                + testKeysGuardLines()
-                + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
-                + "trap 'rm -f /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
-                + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"
-                + "chmod 0644 \"$TMP_APK\"\n"
-                + "pm install -r \"$TMP_APK\"\n"
-                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
-                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op apply_override --es cmd apply_override --include-stopped-packages\n"
-                + "echo 'UPGRADE_VENICE_APK_OK'\n";
-    }
-
-    public static String buildVeniceRootRollbackScript(String appStagedDir) {
-        String stageQuoted = quoteSh(appStagedDir);
-        return "set -e\n"
-                + veniceDeviceGuardLines()
-                + "TMP_PROV='/data/local/tmp/venice_efs_provision_arm64'\n"
-                + "TMP_QMI='/data/local/tmp/venice_qmi_ctl_arm64'\n"
-                + "trap 'rm -f /data/local/tmp/venice_efs_provision_arm64 /data/local/tmp/venice_qmi_ctl_arm64' EXIT\n"
-                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
-                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op clear_override --es cmd clear_override --include-stopped-packages || true\n"
-                + "rm -f /data/user_de/0/com.android.phone/files/carrierconfig-org.octolab.qcom32ims-*.xml "
-                + "/data/user_de/0/com.android.phone/files/*override*.xml || true\n"
-                + "sync || true\n"
-                + "pm uninstall org.octolab.qcom32ims || true\n"
-                + "cp " + stageQuoted + "/venice_efs_provision_arm64 \"$TMP_PROV\"\n"
-                + "cp " + stageQuoted + "/venice_qmi_ctl_arm64 \"$TMP_QMI\"\n"
-                + "chmod 0700 \"$TMP_PROV\" \"$TMP_QMI\"\n"
-                + "\"$TMP_PROV\" --rollback-venice-volte\n"
-                + "\"$TMP_QMI\" --delete-profile 3 || true\n"
-                + "echo 'ROLLBACK_VENICE_OK'\n";
     }
 
     public static byte[] utf8Bytes(String s) {

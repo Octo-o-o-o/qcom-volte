@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.octolab.qcom32volte"
-    android:versionCode="200"
-    android:versionName="2.0.0-r1">
+    android:versionCode="130"
+    android:versionName="1.2.10-r1">
 
     <uses-sdk
         android:minSdkVersion="30"
@@ -19,13 +19,13 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
-        android:label="Qcom VoLTE"
+        android:label="Qcom32 VoLTE"
         android:supportsRtl="true">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="Qcom VoLTE">
+            android:label="Qcom32 VoLTE">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

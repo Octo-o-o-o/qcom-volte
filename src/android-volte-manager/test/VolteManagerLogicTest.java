@@ -430,50 +430,13 @@ public final class VolteManagerLogicTest {
 
         VolteManagerLogic.DeviceCatalogMatch arm64Cat = VolteManagerLogic.identifyDeviceCatalog(
                 "oneplus", "ONEPLUS A3000", "oneplus3", "msm8996", "arm64-v8a", 30, "test-keys");
-        check("UNSUPPORTED_64BIT_PLATFORM".equals(arm64Cat.route), "Unverified 64-bit ABI blocker preserved");
-
-        // 9. BlackBerry Priv (venice / MSM8992 / ARM64) verified profile & guarded scripts
-        check(VolteManagerLogic.isPrivVeniceIdentity("Priv", "venice", 30), "Priv venice SDK 30 recognized");
-        check(VolteManagerLogic.isPrivVeniceIdentity("STV100-1", "venice", 30), "Priv STV100-1 SDK 30 recognized");
-        check(!VolteManagerLogic.isPrivVeniceIdentity("Priv", "venice", 31), "Priv venice SDK 31 remains unverified");
-        check(VolteManagerLogic.PROFILE_VENICE_ID.equals(VolteManagerLogic.matchVerifiedDeviceProfile("Priv", "venice", 30)),
-                "Priv venice matches blackberry-priv-venice profile");
-        check(VolteManagerLogic.isRootOperationAllowed("deploy", "Priv", "venice", 30, false),
-                "Priv venice allows deploy");
-        check(VolteManagerLogic.isRootOperationAllowed("upgrade", "Priv", "venice", 30, false),
-                "Priv venice allows upgrade");
-        check(VolteManagerLogic.isRootOperationAllowed("rollback", "Priv", "venice", 30, false),
-                "Priv venice allows rollback");
-        check(!VolteManagerLogic.isRootOperationAllowed("deploy", "ONEPLUS A3000", "oneplus3", 30, false),
-                "Unverified 64-bit device still denied deploy");
-        VolteManagerLogic.DeviceCatalogMatch privCat = VolteManagerLogic.identifyDeviceCatalog(
-                "blackberry", "Priv", "venice", "msm8992", "arm64-v8a", 30, "test-keys");
-        check("VERIFIED_PRIV_READY".equals(privCat.route)
-                && VolteManagerLogic.PROFILE_VENICE_ID.equals(privCat.familyId)
-                && privCat.prebuiltApkCompatible,
-                "Priv venice ARM64 identified as VERIFIED_PRIV_READY");
-        String privDeploySh = VolteManagerLogic.buildVeniceRootDeployScript(
-                "/data/user/0/org.octolab.qcom32volte/files/staged",
-                "/data/user/0/org.octolab.qcom32volte/files/bk");
-        check(privDeploySh.contains("venice_qmi_ctl_arm64")
-                && privDeploySh.contains("--create-ims-profile")
-                && privDeploySh.contains("--dsd-set-ims-apn")
-                && privDeploySh.contains("--provision-venice-volte")
-                && !privDeploySh.contains("--imss-enable-volte")
-                && privDeploySh.contains("AAQ289"),
-                "Priv deploy script uses WDS+DSD+Standalone DCM EFS, checks AAQ289, and never sends QMI_IMSS 0x0053");
-        String privRbSh = VolteManagerLogic.buildVeniceRootRollbackScript(
-                "/data/user/0/org.octolab.qcom32volte/files/staged");
-        check(privRbSh.contains("--rollback-venice-volte")
-                && privRbSh.contains("--delete-profile 3")
-                && privRbSh.contains("pm uninstall org.octolab.qcom32ims"),
-                "Priv rollback script cleans EFS, Profile 3, and APK symmetrically");
+        check("UNSUPPORTED_64BIT_PLATFORM".equals(arm64Cat.route), "64-bit ABI blocker detected");
 
         String zhReport = VolteManagerLogic.buildReadOnlyPortingReport(
                 "samsung", "SM-G900F", "klte", "msm8974", "armeabi-v7a", 30, "test-keys",
                 "Enforcing", true, true, true, true, Boolean.TRUE, false);
         check(zhReport.contains(VolteManagerLogic.GITHUB_REPO_URL), "ZH porting report links GitHub repo");
-        check(zhReport.contains(".agents/skills/qcom-volte/"), "ZH porting report cites built-in AI Skill");
+        check(zhReport.contains(".agents/skills/qcom32-volte/"), "ZH porting report cites built-in AI Skill");
         check(zhReport.contains("samsung-galaxy-s5-klte"), "ZH porting report includes matched family");
 
         String enReport = VolteManagerLogic.buildReadOnlyPortingReport(
