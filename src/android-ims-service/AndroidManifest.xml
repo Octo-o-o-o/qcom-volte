@@ -2,8 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.octolab.qcom32ims"
     android:sharedUserId="android.uid.phone"
-    android:versionCode="10"
-    android:versionName="2.10-qcom32-volte">
+    android:versionCode="12"
+    android:versionName="2.11-qcom32-volte">
 
     <uses-sdk
         android:minSdkVersion="30"
@@ -11,7 +11,7 @@
 
     <!-- Intentionally zero <uses-permission> declarations so com.android.phone retains its exact granted permissions. -->
     <application
-        android:label="Qcom32 VoLTE IMS"
+        android:label="Qcom VoLTE IMS"
         android:process=":qcom32ims"
         android:directBootAware="true"
         android:extractNativeLibs="true"

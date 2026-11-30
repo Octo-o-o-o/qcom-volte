@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """AI-oriented device identifier, compatibility router, read-only porting inspector,
-789-byte PDP profile decoder, and `devices/*/profile.json` validator for `qcom32-volte`.
+789-byte PDP profile decoder, and `devices/*/profile.json` validator for `qcom-volte`
+(Multi-ABI 32-bit & 64-bit legacy Qualcomm Android 11 / 12 VoLTE stack).
 
 Zero third-party Python dependencies (Python 3.9+ stdlib only).
 Strictly read-only when inspecting connected USB devices (ADB / Fastboot):
@@ -9,12 +10,12 @@ Strictly read-only when inspecting connected USB devices (ADB / Fastboot):
   - Automatically redacts long digit sequences (IMEI / IMSI / ICCID / MSISDN).
 
 Subcommands:
-  python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py self-test
-  python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py catalog [--query klte]
-  python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py inspect [--adb PATH] [--serial ID]
-  python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py decode-pdp <789B-bin-or-hex-file>
-  python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py validate-profile [path-or-all]
-  python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py scaffold-profile --profile-id ID --device CODENAME --model-contains STR --display-name NAME [--ims-pdp-path /pdp_profiles/profile4] [--out PATH]
+  python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py self-test
+  python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py catalog [--query venice]
+  python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py inspect [--adb PATH] [--serial ID]
+  python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py decode-pdp <789B-bin-or-hex-file>
+  python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py validate-profile [path-or-all]
+  python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py scaffold-profile --profile-id ID --device CODENAME --model-contains STR --display-name NAME [--ims-pdp-path /pdp_profiles/profile4] [--out PATH]
 """
 from __future__ import annotations
 
@@ -83,6 +84,32 @@ DEVICE_FAMILIES: tuple[dict[str, Any], ...] = (
             "Older BB10 `DI.2.0.1` radios or engineering `AAA*` (`AAA594`/`AAA596`/`AAA620`) `NON-HLOS.bin` basebands: flash BlackBerry Android `AAB982` (`.DI.4.0.1-00158-M8974AAAAANAZM-1`) `NON-HLOS.bin` before activating VoLTE.",
         ],
         "notes": "One wolverine unit verified; other Passport editions unverified and read-only by default. Rollback remains available; inspection logs are not full backups.",
+    },
+    {
+        "family_id": "blackberry-priv",
+        "brand": "BlackBerry",
+        "marketing_names": [
+            "BlackBerry Priv",
+            "PRIV",
+            "STV100-1",
+            "STV100-2",
+            "STV100-3",
+            "STV100-4",
+            "Venice",
+        ],
+        "codenames": ["venice"],
+        "soc": "Snapdragon 808 (MSM8992, 64-bit arm64-v8a)",
+        "support_tier": "verified",
+        "verified_profile_id": "blackberry-priv-venice",
+        "flash_protocol": "eMMC hardware unlock + balika011 LineageOS 18.1 (Android 11) + AAQ289 MPSS.BO.2.6 modem",
+        "recommended_variants": [
+            "STV100-1 / STV100-2 / STV100-3 / STV100-4 running LineageOS 18.1 (Android 11, AAQ289 MPSS.BO.2.6)",
+        ],
+        "blocked_or_risky_variants": [
+            "Stock locked BlackBerry Android 6.0.1 without bootloader/eMMC unlock cannot install LineageOS 18.1 or rooted debugging.",
+            "NEVER send QMI_IMSS 0x0053 on MPSS.BO.2.6: it writes qp_ims_config[3]=0x0d and locks dm_volte_disabled=1.",
+        ],
+        "notes": "One STV100 unit verified: China Unicom 46001 & China Telecom 46003/46011 MO/MT voice calls, unattended cold reboot & 5.1s airplane recovery passed; China Mobile 46000 IMS config ready and pending live SIM check.",
     },
     {
         "family_id": "samsung-galaxy-s5-klte",
@@ -332,10 +359,12 @@ def detect_specific_variant_blocker(device: str, model: str, platform: str, abi:
     plat_l = platform.strip().lower()
     abi_l = abi.strip().lower()
 
+    if dev_l == "venice" or any(tok in mod_u for tok in ("PRIV", "STV100", "VENICE")):
+        return None, None
     if abi_l.startswith("arm64"):
         return (
             "UNSUPPORTED_64BIT_PLATFORM",
-            f"Device ABI is 64-bit ({abi!r}, platform={platform!r}). `qcom32-volte` targets legacy 32-bit Qualcomm ARMv7-A platforms (MSM8974 / APQ8084 / MSM8926) lacking modern vendor ImsService.",
+            f"Device ABI is 64-bit ({abi!r}, platform={platform!r}). Currently only BlackBerry Priv (`venice` / `MSM8992`) is verified for 64-bit writes; other 64-bit platforms stay read-only.",
         )
     if plat_l and any(tag in plat_l for tag in ("exynos", "universal5422", "mt6", "mt8", "hi36", "kirin", "tegra")):
         return (
@@ -482,11 +511,18 @@ def validate_profile_dict(prof: dict[str, Any]) -> list[str]:
     if not isinstance(mp, dict):
         errors.append("`modem_provisioning` must be an object")
     else:
+        mode = str(mp.get("mode", "")).strip()
         pdp_path = str(mp.get("ims_pdp_profile_path", ""))
-        if not re.fullmatch(r"/pdp_profiles/profile([1-9]|1[0-6])", pdp_path):
-            errors.append(f"`modem_provisioning.ims_pdp_profile_path` must match `/pdp_profiles/profile<N>` (got {pdp_path!r})")
-        if int(mp.get("ims_pdp_profile_bytes", 0)) != 789:
-            errors.append("`modem_provisioning.ims_pdp_profile_bytes` must be 789")
+        if mode == "venice_standalone_hexagon_dcm_v1":
+            if not re.fullmatch(r"/Data_Profiles/Profile([1-9]|1[0-6])", pdp_path):
+                errors.append(f"`modem_provisioning.ims_pdp_profile_path` must match `/Data_Profiles/Profile<N>` for venice (got {pdp_path!r})")
+            if not str(mp.get("qmi_ctl_binary", "")).strip():
+                errors.append("`modem_provisioning.qmi_ctl_binary` must be non-empty for venice")
+        else:
+            if not re.fullmatch(r"/pdp_profiles/profile([1-9]|1[0-6])", pdp_path):
+                errors.append(f"`modem_provisioning.ims_pdp_profile_path` must match `/pdp_profiles/profile<N>` (got {pdp_path!r})")
+            if int(mp.get("ims_pdp_profile_bytes", 0)) != 789:
+                errors.append("`modem_provisioning.ims_pdp_profile_bytes` must be 789")
         if int(mp.get("reg_config_bytes", 0)) != 405:
             errors.append("`modem_provisioning.reg_config_bytes` must be 405")
         if int(mp.get("reg_config_mode", -1)) != 0:
@@ -540,6 +576,26 @@ def assess_legacy_ims_daemon_conflict(props: dict[str, str]) -> list[str]:
         if (props.get(sys_k) or "").strip() == "1":
             hits.append(f"{sys_k}=1")
     return hits
+
+
+def assess_priv_baseband(
+    baseband: str,
+    fw_build_id: str = "",
+    *,
+    require_firmware_id: bool = True,
+) -> tuple[bool, str]:
+    bb = (baseband or "").strip()
+    bb_u = bb.upper()
+    fw = (fw_build_id or "").strip()
+    if not bb:
+        return False, "`gsm.version.baseband` is empty on Priv."
+    if "M8994FAAAANAZM" not in bb_u and "BO.2.6" not in bb_u:
+        return False, f"Priv baseband `{bb}` does not match verified `MPSS.BO.2.6 / M8994FAAAANAZM`."
+    if not fw and not require_firmware_id:
+        return True, "BASEBAND_PROP_OK_PENDING_ROOT_AAQ289_CHECK"
+    if fw.upper() != "AAQ289":
+        return False, f"Priv firmware build_id `{fw or 'unknown'}` is unverified; `AAQ289` is required."
+    return True, "OK"
 
 
 def assess_passport_baseband(
@@ -635,7 +691,7 @@ def classify_device_props(
             "rom_signature": rom_sig,
             "warnings": warnings,
             "recommended_commands": [
-                "python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py catalog"
+                "python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py catalog"
             ],
         }
 
@@ -717,23 +773,30 @@ def classify_device_props(
             }
         if rom_bundled_present:
             pkg_desc = ", ".join(rom_bundled_list) if rom_bundled_list else ", ".join(ROM_BUNDLED_IMS_PKGS)
+            rec_cmds = [
+                "python3 cli/volte_ctl.py status",
+                "python3 cli/volte_ctl.py deploy --efs-only",
+            ]
+            if rom_sig["prebuilt_apk_compatible"]:
+                rec_cmds.append("python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims")
+                rec_cmds.append("python3 cli/volte_ctl.py upgrade-apk --replace-rom-bundled-ims --reboot")
+            rec_cmds.append("python3 cli/volte_ctl.py install-manager")
             return {
                 "route": "ROM_BUNDLED_IMS_CONFLICT_GUARD",
                 "reason": (
-                    f"ROM already bundles a fork of Qcom32VolteIms ({pkg_desc}). "
-                    "Standalone `deploy` and `upgrade-apk` are blocked to prevent dual-IMS `rild_ims0` contention; "
-                    "inspect LTE/SIM status or install `Qcom32VolteManager.apk` for read-only diagnostics."
+                    f"ROM already bundles an active fork of Qcom32VolteIms ({pkg_desc}). "
+                    "Default standalone `deploy` / `upgrade-apk` remain blocked to prevent dual-IMS `rild_ims0` contention. "
+                    "Use `deploy --efs-only` to provision modem EFS and reuse the built-in IMS (works on release-keys too), "
+                    "or use `deploy --replace-rom-bundled-ims` / `upgrade-apk --replace-rom-bundled-ims --reboot` to non-destructively "
+                    "disable the ROM-bundled IMS + supervisor and switch to official `org.octolab.qcom32ims` (requires test-keys; reversible via `rollback`)."
                 ),
                 "matched_profile": matched_prof["profile_id"],
                 "catalog_family": fam["family_id"] if fam else None,
                 "rom_signature": rom_sig,
                 "warnings": warnings,
-                "recommended_commands": [
-                    "python3 cli/volte_ctl.py status",
-                    "python3 cli/volte_ctl.py install-manager",
-                ],
+                "recommended_commands": rec_cmds,
             }
-        if legacy_hits:
+        if legacy_hits and matched_prof["profile_id"] != "blackberry-priv-venice":
             return {
                 "route": "NEEDS_ROM_UPGRADE_LEGACY_IMS_DAEMON",
                 "reason": (
@@ -750,6 +813,30 @@ def classify_device_props(
                 ],
             }
         unrooted_without_fw = bool(adb_uid and adb_uid != "0" and "firmware_build_id" not in props)
+        if matched_prof["profile_id"] == "blackberry-priv-venice" and (
+            "gsm.version.baseband" in props or "firmware_build_id" in props
+        ):
+            bb_ok, bb_msg = assess_priv_baseband(
+                props.get("gsm.version.baseband", ""),
+                props.get("firmware_build_id", ""),
+                require_firmware_id=not unrooted_without_fw,
+            )
+            if not bb_ok:
+                return {
+                    "route": "NEEDS_COMPATIBLE_BASEBAND",
+                    "reason": bb_msg,
+                    "matched_profile": matched_prof["profile_id"],
+                    "catalog_family": fam["family_id"] if fam else None,
+                    "rom_signature": rom_sig,
+                    "warnings": warnings,
+                    "recommended_commands": [
+                        "python3 cli/volte_ctl.py status",
+                    ],
+                }
+            if bb_msg == "BASEBAND_PROP_OK_PENDING_ROOT_AAQ289_CHECK":
+                warnings.append(
+                    "ADB shell is currently unrooted (UID != 0); `deploy` will enable ADB Root and verify `build_id:AAQ289` in `/firmware/image/contents.txt` before touching EFS."
+                )
         if matched_prof["profile_id"] == "blackberry-passport-wolverine" and (
             "gsm.version.baseband" in props or "firmware_build_id" in props
         ):
@@ -832,7 +919,7 @@ def classify_device_props(
         "route": "CANDIDATE_MSM8974_PORTING",
         "reason": (
             f"32-bit Qualcomm Android 11 device ({model!r} / `{device}`, platform `{platform or 'unknown'}`) has no verified `devices/*/profile.json` yet. "
-            "NEVER write Passport's `/pdp_profiles/profile4` blindly — follow the 4-Gate Read-Only Porting Workflow in `.agents/skills/qcom32-volte/references/PORTING_AND_EFS_SAFETY.md`."
+            "NEVER write Passport's `/pdp_profiles/profile4` blindly — follow the 4-Gate Read-Only Porting Workflow in `.agents/skills/qcom-volte/references/PORTING_AND_EFS_SAFETY.md`."
         ),
         "matched_profile": matched_prof["profile_id"] if matched_prof else None,
         "catalog_family": fam["family_id"] if fam else None,
@@ -841,7 +928,7 @@ def classify_device_props(
         "warnings": warnings,
         "recommended_commands": [
             "python3 cli/build_all.py --host-tests-only",
-            f"python3 .agents/skills/qcom32-volte/scripts/ai_device_helper.py scaffold-profile --profile-id {(brand or 'qcom').lower()}-{device.lower() or 'device'} --device {device or 'codename'} --model-contains \"{model.split()[0] if model else 'Model'}\" --display-name \"{brand} {model} (LineageOS 18.1)\"",
+            f"python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py scaffold-profile --profile-id {(brand or 'qcom').lower()}-{device.lower() or 'device'} --device {device or 'codename'} --model-contains \"{model.split()[0] if model else 'Model'}\" --display-name \"{brand} {model} (LineageOS 18.1)\"",
         ],
     }
 
@@ -997,10 +1084,18 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
         fw_id = extract_firmware_build_id(fw_txt)
         props["firmware_build_id"] = fw_id
     ims_pm = sh("pm path org.octolab.qcom32ims 2>/dev/null || true")
-    rom_bundled_pkgs: list[str] = []
+    rom_bundled_installed: list[str] = []
     for rpkg in ROM_BUNDLED_IMS_PKGS:
         if sh(f"pm path {rpkg} 2>/dev/null || true").startswith("package:"):
-            rom_bundled_pkgs.append(rpkg)
+            rom_bundled_installed.append(rpkg)
+    disabled_pkgs: set[str] = set()
+    if rom_bundled_installed:
+        for ln in sh("pm list packages -d 2>/dev/null || true").splitlines():
+            s = ln.strip()
+            if s.startswith("package:"):
+                disabled_pkgs.add(s[len("package:"):].strip())
+    rom_bundled_pkgs = [p for p in rom_bundled_installed if p not in disabled_pkgs]
+    rom_bundled_disabled = [p for p in rom_bundled_installed if p in disabled_pkgs]
 
     rild_sock_out = sh("ls -lZ /dev/socket/qmux_radio/rild_ims0 2>/dev/null || true")
     diag_node_out = sh("ls -lZ /dev/diag 2>/dev/null || true")
@@ -1062,6 +1157,8 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
         "adb_root_currently_uid0": props["adb_uid"] == "0",
         "ims_package_installed": bool(ims_pm),
         "rom_bundled_ims_packages": rom_bundled_pkgs,
+        "rom_bundled_ims_installed_packages": rom_bundled_installed,
+        "rom_bundled_ims_disabled_packages": rom_bundled_disabled,
     }
 
     decision = classify_device_props(props, profiles, gates=gates, volte_healthy=volte_healthy)
@@ -1401,13 +1498,50 @@ def cmd_self_test(repo_root: Path) -> int:
     assert "com.passport.volte" in d_a12_healthy["reason"]
     d_a12_bundled_guard = classify_device_props(a12_props, profiles, gates={"rom_bundled_ims_packages": ["com.passport.volte"]}, volte_healthy=False)
     assert d_a12_bundled_guard["route"] == "ROM_BUNDLED_IMS_CONFLICT_GUARD"
+    assert "python3 cli/volte_ctl.py deploy --efs-only" in d_a12_bundled_guard["recommended_commands"]
+    assert "python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims" in d_a12_bundled_guard["recommended_commands"]
+    a12_rel_props = {**a12_props, "ro.build.tags": "release-keys"}
+    d_a12_bundled_rel = classify_device_props(a12_rel_props, profiles, gates={"rom_bundled_ims_packages": ["com.passport.volte"]}, volte_healthy=False)
+    assert "python3 cli/volte_ctl.py deploy --efs-only" in d_a12_bundled_rel["recommended_commands"]
+    assert "python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims" not in d_a12_bundled_rel["recommended_commands"]
     d_a12_clean = classify_device_props(a12_props, profiles, gates={"rom_bundled_ims_packages": []}, volte_healthy=False)
     assert d_a12_clean["route"] == "VERIFIED_PROFILE_READY"
     assert any("Android 12" in w for w in d_a12_clean["warnings"])
     d_a13 = classify_device_props({**a12_props, "ro.build.version.sdk": "33"}, profiles)
     assert d_a13["route"] == "NEEDS_ANDROID11_ROM_FIRST"
 
-    print(json.dumps({"self_test": "PASS", "assertions": 55, "catalog_families": len(DEVICE_FAMILIES)}, indent=2))
+    # 12. BlackBerry Priv (venice / MSM8992 / ARM64) verified routing & baseband checks (including live clipped runtime baseband)
+    priv_props = {
+        "ro.product.brand": "blackberry",
+        "ro.product.device": "venice",
+        "ro.product.model": "Priv",
+        "ro.board.platform": "msm8992",
+        "ro.product.cpu.abi": "arm64-v8a",
+        "ro.build.version.sdk": "30",
+        "ro.build.tags": "test-keys",
+        "selinux": "Permissive",
+        "gsm.sim.state": "LOADED",
+        "gsm.network.type": "LTE",
+        "gsm.version.baseband": "6.2.c2-00007-M8994FAAAANAZM-1.73672.1.97850.1",
+        "firmware_build_id": "AAQ289",
+        "init.svc.imsqmidaemon": "running",
+        "adb_uid": "0",
+    }
+    d_priv_ready = classify_device_props(priv_props, profiles)
+    assert d_priv_ready["route"] == "VERIFIED_PROFILE_READY"
+    assert d_priv_ready["matched_profile"] == "blackberry-priv-venice"
+    priv_unrooted_no_sim = {k: v for k, v in priv_props.items() if k != "firmware_build_id"}
+    priv_unrooted_no_sim.update({"adb_uid": "2000", "gsm.sim.state": "ABSENT", "gsm.network.type": "Unknown"})
+    d_priv_nosim = classify_device_props(priv_unrooted_no_sim, profiles)
+    assert d_priv_nosim["route"] == "NEEDS_SIM_OR_LTE"
+    assert d_priv_nosim["matched_profile"] == "blackberry-priv-venice"
+    d_priv_healthy = classify_device_props(priv_props, profiles, volte_healthy=True)
+    assert d_priv_healthy["route"] == "ALREADY_ACTIVE_HEALTHY"
+    d_priv_bad_fw = classify_device_props({**priv_props, "firmware_build_id": "AAA111"}, profiles)
+    assert d_priv_bad_fw["route"] == "NEEDS_COMPATIBLE_BASEBAND"
+    assert len(search_catalog("venice")) == 1
+
+    print(json.dumps({"self_test": "PASS", "assertions": 67, "catalog_families": len(DEVICE_FAMILIES)}, indent=2))
     return 0
 
 

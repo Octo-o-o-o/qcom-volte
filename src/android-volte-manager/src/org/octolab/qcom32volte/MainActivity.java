@@ -59,7 +59,13 @@ public final class MainActivity extends Activity {
     private static final int COLOR_DANGER = Color.parseColor("#984B3E");
 
     private static final String[] BUNDLED_ASSET_NAMES = new String[]{
-            "pp_regconfig_provision_v6", "libimsa_probe.so", "Qcom32VolteIms.apk"
+            "pp_regconfig_provision_v6",
+            "libimsa_probe.so",
+            "venice_efs_provision_arm64",
+            "venice_diag_inspect_arm64",
+            "venice_qmi_ctl_arm64",
+            "libimsa_probe_arm64.so",
+            "Qcom32VolteIms.apk"
     };
 
     private static final class ProviderStatusResult {
@@ -98,15 +104,19 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         englishMode = !Locale.getDefault().getLanguage().toLowerCase(Locale.ROOT).startsWith("zh");
-        try {
-            getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
-            romBundledImsDetected = true;
-        } catch (PackageManager.NameNotFoundException ignored) {
-            romBundledImsDetected = false;
-        }
+        romBundledImsDetected = isRomBundledImsActive();
         buildResponsiveUi();
         refreshLabels();
         runCheckStatus();
+    }
+
+    private boolean isRomBundledImsActive() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
+            return pi.applicationInfo == null || pi.applicationInfo.enabled;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return false;
+        }
     }
 
     @Override
@@ -272,25 +282,34 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshLabels() {
+        boolean isVenice = VolteManagerLogic.isPrivVeniceIdentity(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
         if (englishMode) {
-            titleView.setText("Qcom32 VoLTE & IMS Stack");
-            subtitleView.setText("OCTOLAB · Android 11 / 12 · IMS v2.10 · one wolverine unit verified");
+            titleView.setText("Qcom VoLTE & IMS Stack");
+            subtitleView.setText("OCTOLAB · Multi-ABI (ARM32 + ARM64) · Android 11 / 12 · IMS v2.11");
             langButton.setText("中文");
             refreshButton.setText("Check Live VoLTE & SIM Status");
-            readinessButton.setText("32-Bit Device Identification & AI Porting Check (Read-Only)");
-            deployButton.setText("Activate VoLTE (wolverine · Root)");
-            upgradeButton.setText("Update Qcom32VolteIms Bridge APK Only (Zero EFS Write)");
+            readinessButton.setText("Multi-Device Identification & AI Porting Check (Read-Only)");
+            deployButton.setText(romBundledImsDetected
+                    ? "Provision / Replace VoLTE (ROM IMS · Root)"
+                    : (isVenice ? "Activate VoLTE (Priv venice ARM64 · Root)" : "Activate VoLTE (Passport wolverine · Root)"));
+            upgradeButton.setText(romBundledImsDetected
+                    ? "Replace ROM IMS with Official APK (Zero EFS)"
+                    : "Update Multi-ABI QcomVoLTE IMS Bridge APK (Zero EFS Write)");
             rollbackButton.setText("Run Fixed EFS Cleanup & Uninstall");
             copyButton.setText("Copy Redacted Diagnostic / Porting Report");
             licenseNoteView.setText("Source-available: PolyForm Noncommercial 1.0.0; commercial license available: octoooo@octoooo.com");
         } else {
-            titleView.setText("Qcom32 VoLTE 通话栈管理端");
-            subtitleView.setText("OCTOLAB · Android 11 / 12 · IMS v2.10 · 仅一台 wolverine 已验证");
+            titleView.setText("Qcom VoLTE 通话栈管理端");
+            subtitleView.setText("OCTOLAB · 32/64 位双架构 · Android 11 / 12 · IMS v2.11");
             langButton.setText("English");
             refreshButton.setText("检查当前 SIM / 4G / VoLTE 状态");
             readinessButton.setText("多机型识别与只读适配体检（AI + GitHub 自助适配）");
-            deployButton.setText("激活 VoLTE（wolverine · 需 Root）");
-            upgradeButton.setText("仅原位更新 Qcom32VolteIms 桥接 APK（零 EFS 写入）");
+            deployButton.setText(romBundledImsDetected
+                    ? "配置 / 替换重刷 VoLTE（ROM 内置 IMS · 需 Root）"
+                    : (isVenice ? "激活 VoLTE（Priv venice 64位 · 需 Root）" : "激活 VoLTE（Passport wolverine · 需 Root）"));
+            upgradeButton.setText(romBundledImsDetected
+                    ? "停用内置并替换官方 APK（零 EFS · 需重启）"
+                    : "仅原位更新多架构 IMS 桥接 APK（零 EFS 写入）");
             rollbackButton.setText("执行固定基带清理并卸载桥接服务");
             copyButton.setText("复制脱敏诊断 / 适配体检摘要");
             licenseNoteView.setText("源码可见：PolyForm Noncommercial 1.0.0 + 商业授权：octoooo@octoooo.com");
@@ -301,10 +320,12 @@ public final class MainActivity extends Activity {
         busy = isBusy;
         refreshButton.setEnabled(!isBusy);
         readinessButton.setEnabled(!isBusy);
+        String deployMode = romBundledImsDetected ? "deploy_efs_only" : "deploy";
+        String upgradeMode = romBundledImsDetected ? "upgrade_replace" : "upgrade";
         deployButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
-                "deploy", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
+                deployMode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
         upgradeButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
-                "upgrade", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
+                upgradeMode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
         rollbackButton.setEnabled(!isBusy);
         copyButton.setEnabled(!isBusy);
     }
@@ -332,17 +353,16 @@ public final class MainActivity extends Activity {
             boolean imsInstalled = false;
             String imsPkgName = "";
             String imsVer = null;
-            boolean hasRomBundledIms = false;
-            try {
-                getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
-                hasRomBundledIms = true;
-            } catch (PackageManager.NameNotFoundException ignored) {}
+            boolean hasRomBundledIms = isRomBundledImsActive();
             for (String pkgName : new String[]{
                     VolteManagerLogic.IMS_PKG,
                     VolteManagerLogic.LEGACY_IMS_PKG,
                     VolteManagerLogic.ROM_BUNDLED_IMS_PKG}) {
                 try {
                     PackageInfo pi = getPackageManager().getPackageInfo(pkgName, 0);
+                    if (pi.applicationInfo != null && !pi.applicationInfo.enabled) {
+                        continue;
+                    }
                     imsInstalled = true;
                     imsPkgName = pkgName;
                     imsVer = pi.versionName;
@@ -497,6 +517,7 @@ public final class MainActivity extends Activity {
                 statusDetailsView.setText(details);
                 logView.setText(cleanLog);
                 lastSanitizedReport = cleanLog;
+                refreshLabels();
                 setBusy(false);
             });
         });
@@ -549,11 +570,7 @@ public final class MainActivity extends Activity {
                 }
             }
 
-            String romBundledPkg = "";
-            try {
-                getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
-                romBundledPkg = VolteManagerLogic.ROM_BUNDLED_IMS_PKG;
-            } catch (PackageManager.NameNotFoundException ignored) {}
+            String romBundledPkg = isRomBundledImsActive() ? VolteManagerLogic.ROM_BUNDLED_IMS_PKG : "";
             romBundledImsDetected = !romBundledPkg.isEmpty();
 
             String report = VolteManagerLogic.buildReadOnlyPortingReport(
@@ -566,7 +583,9 @@ public final class MainActivity extends Activity {
 
             runOnUiThread(() -> {
                 statusBadgeView.setText((englishMode ? match.displayNameEn : match.displayNameZh) + " · " + match.route);
-                statusBadgeView.setTextColor("VERIFIED_PASSPORT_READY".equals(match.route) ? COLOR_ACCENT : COLOR_TEXT);
+                statusBadgeView.setTextColor(
+                        ("VERIFIED_PASSPORT_READY".equals(match.route) || "VERIFIED_PRIV_READY".equals(match.route))
+                                ? COLOR_ACCENT : COLOR_TEXT);
                 logView.setText(cleanReport);
                 lastSanitizedReport = cleanReport;
                 setBusy(false);
@@ -591,6 +610,24 @@ public final class MainActivity extends Activity {
 
     private void confirmAndRunDeploy() {
         if (busy) return;
+        if (romBundledImsDetected) {
+            String title = englishMode ? "ROM-Bundled IMS Detected — Choose Mode" : "检出 ROM 内置 IMS — 请选择安全模式";
+            String msg = englishMode
+                    ? "Active ROM-bundled " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + " is present. Make an off-device EFS backup first, then choose:\n\n"
+                    + "• EFS-Only (Recommended): Provisions Stage 6A modem EFS and reuses the built-in ROM IMS (works on release-keys too).\n\n"
+                    + "• Replace with Official Stack: Non-destructively disables ROM IMS + supervisor (zero /system_ext changes), installs official org.octolab.qcom32ims BEFORE touching EFS (auto-restores on failure), provisions EFS, and reboots (requires test-keys; reversible via rollback)."
+                    : "当前 ROM 已内置启用中的 " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "。请先做好手机外独立 EFS 备份，再选择模式：\n\n"
+                    + "· 仅配置基带 EFS（推荐）：不动内置包，只写入 Stage 6A 基带并重启，复用 ROM 自带 IMS（兼容 release-keys）；\n\n"
+                    + "· 停用内置并替换官方版（高阶）：不改 /system_ext，停用内置包与内置守护脚本，先验证安装官方 org.octolab.qcom32ims（失败零 EFS 写入并自动复原），再写 Stage 6A 基带并重启（需 test-keys，回滚可恢复内置包）。";
+            new AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setMessage(msg)
+                    .setPositiveButton(englishMode ? "EFS-Only (Reuse ROM IMS)" : "仅配置基带 EFS", (d, w) -> executeRootOperation("deploy_efs_only"))
+                    .setNeutralButton(englishMode ? "Disable & Replace Official" : "停用内置并替换官方版", (d, w) -> executeRootOperation("deploy_replace"))
+                    .setNegativeButton(englishMode ? "Cancel" : "取消", null)
+                    .show();
+            return;
+        }
         String title = englishMode ? "Activate VoLTE" : "激活 VoLTE";
         String msg = englishMode
                 ? "Only one wolverine unit has been verified. This checks for legacy IMS daemons and AAB982 compatibility, then writes modem EFS. The saved inspection log is not a restorable backup; first make an independent off-device EFS backup. A reboot is required. Proceed at your own risk?"
@@ -605,11 +642,22 @@ public final class MainActivity extends Activity {
 
     private void confirmAndRunUpgrade() {
         if (busy) return;
+        if (romBundledImsDetected) {
+            new AlertDialog.Builder(this)
+                    .setTitle(englishMode ? "Replace ROM IMS with Official APK" : "停用内置并替换官方 APK（零 EFS）")
+                    .setMessage(englishMode
+                            ? "Non-destructively disables ROM-bundled " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + " + supervisor (zero /system_ext or modem EFS changes), installs official Qcom32VolteIms.apk v2.11, and requires a reboot. Automatically restores ROM IMS if APK install fails (requires test-keys)."
+                            : "以零基带 EFS 写入方式停用 ROM 内置 " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + " 与守护脚本（不改 /system_ext），安装官方 Qcom32VolteIms.apk v2.11 并需重启生效；安装失败将自动复原内置包（需 test-keys，回滚可恢复）。")
+                    .setPositiveButton(englishMode ? "Replace & Reboot" : "确认替换", (d, w) -> executeRootOperation("upgrade_replace"))
+                    .setNegativeButton(englishMode ? "Cancel" : "取消", null)
+                    .show();
+            return;
+        }
         new AlertDialog.Builder(this)
                 .setTitle(englishMode ? "Update Qcom32VolteIms APK" : "更新桥接服务 APK")
                 .setMessage(englishMode
-                        ? "Updates Qcom32VolteIms.apk v2.10 in place without touching modem EFS."
-                        : "仅原位更新 Qcom32VolteIms.apk v2.10，不写入任何基带 EFS 项。")
+                        ? "Updates Qcom32VolteIms.apk v2.11 in place without touching modem EFS."
+                        : "仅原位更新 Qcom32VolteIms.apk v2.11，不写入任何基带 EFS 项。")
                 .setPositiveButton(englishMode ? "Update" : "确认更新", (d, w) -> executeRootOperation("upgrade"))
                 .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                 .show();
@@ -620,8 +668,8 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(englishMode ? "Fixed EFS cleanup" : "固定基带清理并卸载")
                 .setMessage(englishMode
-                        ? "Clears CarrierConfig overrides, uninstalls Qcom32VolteIms, deletes all 52 Stage 6A EFS files, and restores IMS_enable=00 & voice_domain_pref=00."
-                        : "将清除 CarrierConfig 持久覆盖、卸载 Qcom32VolteIms，删除全部 52 项新建 EFS 文件，并将 IMS_enable 与 voice_domain_pref 恢复为 00。")
+                        ? "Clears CarrierConfig overrides, uninstalls Qcom32VolteIms, re-enables any disabled ROM-bundled IMS, deletes all 52 Stage 6A EFS files, and restores IMS_enable=00 & voice_domain_pref=00."
+                        : "将清除 CarrierConfig 持久覆盖、卸载 Qcom32VolteIms、恢复曾停用的 ROM 内置 IMS，删除全部 52 项新建 EFS 文件，并将 IMS_enable 与 voice_domain_pref 恢复为 00。")
                 .setPositiveButton(englishMode ? "Restore" : "确认恢复", (d, w) -> executeRootOperation("rollback"))
                 .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                 .show();
@@ -632,17 +680,13 @@ public final class MainActivity extends Activity {
         statusBadgeView.setText(englishMode ? "Running guarded root operation..." : "正在执行受控 Root 操作，请勿断开电源…");
         worker.execute(() -> {
             try {
-                boolean romBundledNow = false;
-                try {
-                    getPackageManager().getPackageInfo(VolteManagerLogic.ROM_BUNDLED_IMS_PKG, 0);
-                    romBundledNow = true;
-                } catch (PackageManager.NameNotFoundException ignored) {}
+                boolean romBundledNow = isRomBundledImsActive();
                 romBundledImsDetected = romBundledNow;
                 if (!VolteManagerLogic.isRootOperationAllowed(mode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledNow)) {
                     if (romBundledNow && ("deploy".equals(mode) || "upgrade".equals(mode))) {
                         throw new IllegalStateException(englishMode
-                                ? "ROM already bundles " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + ". Installing org.octolab.qcom32ims alongside it would cause dual-IMS rild_ims0 contention; standalone activation/upgrade is locked."
-                                : "当前 ROM 已内置 " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "，叠加安装独立 IMS 服务会导致双 IMS 争抢 rild_ims0；已安全锁定独立激活/升级。");
+                                ? "ROM already bundles active " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + ". Use EFS-Only or Replace-Official mode instead of standalone deploy/upgrade."
+                                : "当前 ROM 已内置启用中的 " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "，请使用「仅配置基带 EFS」或「停用内置并替换官方版」模式。");
                     }
                     throw new IllegalStateException(englishMode
                             ? "EFS write is locked for " + Build.MODEL + " (" + Build.DEVICE + ") to protect your mobile data/MMS PDP slots. Tap '32-Bit Device Identification & AI Porting Check' above and use AI + " + VolteManagerLogic.GITHUB_REPO_URL + " (.agents/skills/qcom32-volte/) to adapt your model safely."
@@ -654,22 +698,39 @@ public final class MainActivity extends Activity {
                             : "当前手机没有本地 su (Magisk) 权限。若是纯净 LineageOS 18.1 / 19.1，请连电脑使用 Qcom32 VoLTE 桌面激活器（走自带 ADB Root）。");
                 }
                 File staged = stageVerifiedAssets();
+                boolean isVenice = VolteManagerLogic.isPrivVeniceIdentity(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
                 String script;
-                if ("deploy".equals(mode)) {
+                if ("deploy".equals(mode) || "deploy_efs_only".equals(mode) || "deploy_replace".equals(mode)) {
                     String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
                     File backupDir = new File(getFilesDir(), "efs-backups/backup-" + stamp);
                     backupDir.mkdirs();
-                    script = VolteManagerLogic.buildRootDeployScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                    if (isVenice) {
+                        script = VolteManagerLogic.buildVeniceRootDeployScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                    } else if ("deploy_efs_only".equals(mode)) {
+                        script = VolteManagerLogic.buildRootDeployEfsOnlyScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                    } else if ("deploy_replace".equals(mode)) {
+                        script = VolteManagerLogic.buildRootDeployReplaceRomImsScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                    } else {
+                        script = VolteManagerLogic.buildRootDeployScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                    }
+                } else if ("upgrade_replace".equals(mode)) {
+                    script = VolteManagerLogic.buildRootUpgradeReplaceRomImsScript(staged.getAbsolutePath());
                 } else if ("upgrade".equals(mode)) {
-                    script = VolteManagerLogic.buildRootUpgradeApkScript(staged.getAbsolutePath());
+                    script = isVenice
+                            ? VolteManagerLogic.buildVeniceRootUpgradeApkScript(staged.getAbsolutePath())
+                            : VolteManagerLogic.buildRootUpgradeApkScript(staged.getAbsolutePath());
                 } else {
-                    script = VolteManagerLogic.buildRootRollbackScript(staged.getAbsolutePath());
+                    script = isVenice
+                            ? VolteManagerLogic.buildVeniceRootRollbackScript(staged.getAbsolutePath())
+                            : VolteManagerLogic.buildRootRollbackScript(staged.getAbsolutePath());
                 }
                 String out = execRoot(script);
                 String redacted = VolteManagerLogic.redactSensitiveDigits(out);
+                romBundledImsDetected = isRomBundledImsActive();
                 runOnUiThread(() -> {
                     logView.setText(redacted);
                     lastSanitizedReport = redacted;
+                    refreshLabels();
                     setBusy(false);
                     if ("rollback".equals(mode)) {
                         postLocalRollbackRebootNotification();

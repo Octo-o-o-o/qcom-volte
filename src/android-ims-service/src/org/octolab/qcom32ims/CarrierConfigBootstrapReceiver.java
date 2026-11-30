@@ -4,14 +4,18 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.os.PersistableBundle;
 import android.provider.Settings;
 import android.telephony.CarrierConfigManager;
+import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.telephony.ims.ImsMmTelManager;
 import android.util.Log;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -147,6 +151,161 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
         } catch (Throwable ignored) { }
     }
 
+    private static final String DEFAULT_PLATFORM_CARRIER_CONFIG_PKG = "com.android.carrierconfig";
+    private static final String CARRIER_CONFIG_PKG_VERSION_KEY = "__carrier_config_package_version__";
+    private static final String PHONE_FILES_DIR = "/data/user_de/0/com.android.phone/files";
+
+    /**
+     * Some community Android 12 (API 31/32) ROMs ship a newer TeleService.apk whose
+     * CarrierConfigLoader.overrideConfig() calls TelephonyPermissions.isShell(int), while
+     * framework.jar omits that method — causing an uncaught NoSuchMethodError crash loop in
+     * com.android.phone. Probe safely before ever invoking overrideConfig().
+     */
+    private static boolean isCarrierConfigOverrideSafe() {
+        if (Build.VERSION.SDK_INT < 31) {
+            return true;
+        }
+        try {
+            Class<?> tp = Class.forName("com.android.internal.telephony.TelephonyPermissions");
+            tp.getMethod("isShell", int.class);
+            return true;
+        } catch (Throwable missing) {
+            return false;
+        }
+    }
+
+    private static String resolvePlatformCarrierConfigPackage(CarrierConfigManager ccm) {
+        try {
+            Method m = ccm.getClass().getMethod("getDefaultCarrierServicePackageName");
+            Object v = m.invoke(ccm);
+            if (v instanceof String && !((String) v).trim().isEmpty()) {
+                return ((String) v).trim();
+            }
+        } catch (Throwable ignored) { }
+        return DEFAULT_PLATFORM_CARRIER_CONFIG_PKG;
+    }
+
+    private static String resolvePackageVersionCode(Context context, String pkgName) {
+        try {
+            PackageInfo pi = context.getPackageManager().getPackageInfo(pkgName, 0);
+            if (pi != null) {
+                return Long.toString(pi.getLongVersionCode());
+            }
+        } catch (Throwable ignored) { }
+        return "1";
+    }
+
+    private static boolean triggerCarrierConfigReload(CarrierConfigManager ccm, int phoneId) {
+        try {
+            Method m = ccm.getClass().getMethod("updateConfigForPhoneId", int.class, String.class);
+            m.invoke(ccm, phoneId, "LOADED");
+            return true;
+        } catch (Throwable ex) {
+            Log.w(TAG, "updateConfigForPhoneId err=" + ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static String applyPersistentOverrideXmlFallback(
+            Context context,
+            CarrierConfigManager ccm,
+            SubscriptionManager sm,
+            int subId,
+            PersistableBundle override) {
+        try {
+            SubscriptionInfo si = sm.getActiveSubscriptionInfo(subId);
+            int phoneId = (si != null && si.getSimSlotIndex() >= 0)
+                    ? si.getSimSlotIndex()
+                    : SubscriptionManager.getSlotIndex(subId);
+            if (phoneId < 0) phoneId = 0;
+
+            TelephonyManager tm = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
+            TelephonyManager tmSub = tm != null ? tm.createForSubscriptionId(subId) : null;
+            String iccid = si != null ? si.getIccId() : null;
+            if ((iccid == null || iccid.trim().isEmpty()) && tmSub != null) {
+                try {
+                    iccid = tmSub.getSimSerialNumber();
+                } catch (Throwable ignored) { }
+            }
+            if (iccid == null || iccid.trim().isEmpty()) {
+                return "XML_NO_ICCID";
+            }
+            iccid = iccid.trim();
+
+            int specificCarrierId = -1;
+            if (tmSub != null) {
+                try {
+                    specificCarrierId = tmSub.getSimSpecificCarrierId();
+                } catch (Throwable ignored) { }
+            }
+
+            String platformPkg = resolvePlatformCarrierConfigPackage(ccm);
+            String pkgVer = resolvePackageVersionCode(context, platformPkg);
+            String fileName = VolteStatusNotificationLogic.buildPersistentCarrierConfigOverrideFilename(
+                    platformPkg, iccid, specificCarrierId);
+
+            File dir = new File(PHONE_FILES_DIR);
+            if (!dir.isDirectory()) {
+                return "XML_NO_PHONE_DIR";
+            }
+            File target = new File(dir, fileName);
+            File tmp = new File(dir, fileName + ".tmp");
+
+            PersistableBundle xmlBundle = new PersistableBundle(override);
+            xmlBundle.putString(CARRIER_CONFIG_PKG_VERSION_KEY, pkgVer);
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                xmlBundle.writeToStream(fos);
+                fos.flush();
+                try {
+                    fos.getFD().sync();
+                } catch (Throwable ignored) { }
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.delete();
+                return "XML_RENAME_FAIL";
+            }
+            boolean reloaded = triggerCarrierConfigReload(ccm, phoneId);
+            return reloaded ? "XML_PERSISTED_OK" : "XML_PERSISTED_NO_RELOAD";
+        } catch (Throwable ex) {
+            Log.w(TAG, "applyPersistentOverrideXmlFallback err=" + ex.getClass().getSimpleName() + ":" + ex.getMessage());
+            return "XML_ERR_" + ex.getClass().getSimpleName();
+        }
+    }
+
+    private static int clearPersistentOverrideXmlFallback(CarrierConfigManager ccm, int[] subs) {
+        int deleted = 0;
+        try {
+            File dir = new File(PHONE_FILES_DIR);
+            File[] files = dir.isDirectory() ? dir.listFiles() : null;
+            if (files != null) {
+                for (File f : files) {
+                    String n = f.getName();
+                    if (n.startsWith("carrierconfig-") && n.contains("-override-") && n.endsWith(".xml")) {
+                        if (f.delete()) {
+                            deleted++;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) { }
+        flushFilesystemQuietly();
+        boolean triggeredAny = false;
+        if (subs != null) {
+            for (int subId : subs) {
+                if (!SubscriptionManager.isValidSubscriptionId(subId)) continue;
+                int phoneId = SubscriptionManager.getSlotIndex(subId);
+                if (phoneId >= 0) {
+                    triggerCarrierConfigReload(ccm, phoneId);
+                    triggeredAny = true;
+                }
+            }
+        }
+        if (!triggeredAny) {
+            triggerCarrierConfigReload(ccm, 0);
+        }
+        return deleted;
+    }
+
     private static boolean isVolteOverridePresent(PersistableBundle bundle) {
         if (bundle == null) return false;
         String mmtelPkg = bundle.getString(
@@ -198,6 +357,7 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
             boolean appliedOrVerifiedAny = false;
             boolean wrotePersistent = false;
 
+            boolean overrideApiSafe = isCarrierConfigOverrideSafe();
             for (int subId : activeSubs) {
                 if (!SubscriptionManager.isValidSubscriptionId(subId)) continue;
                 PersistableBundle cur = ccm.getConfigForSubId(subId);
@@ -205,13 +365,20 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
 
                 if (!alreadyApplied) {
                     PersistableBundle override = buildVolteOverrideBundle();
-                    // Persist -override XML inside com.android.phone so CarrierConfigLoader
-                    // restores it automatically on every boot when SIM reaches SIM_STATE_LOADED.
-                    ccm.overrideConfig(subId, override, true);
+                    String persistTag;
+                    if (overrideApiSafe) {
+                        // Persist -override XML inside com.android.phone so CarrierConfigLoader
+                        // restores it automatically on every boot when SIM reaches SIM_STATE_LOADED.
+                        ccm.overrideConfig(subId, override, true);
+                        persistTag = "PERSISTED_OK";
+                    } else {
+                        persistTag = applyPersistentOverrideXmlFallback(context, ccm, sm, subId, override);
+                    }
                     wrotePersistent = true;
                     boolean readbackOk = isVolteOverridePresent(ccm.getConfigForSubId(subId));
                     if (!readbackOk) {
-                        for (int attempt = 0; attempt < 10 && !readbackOk; attempt++) {
+                        int maxAttempts = overrideApiSafe ? 10 : 25;
+                        for (int attempt = 0; attempt < maxAttempts && !readbackOk; attempt++) {
                             try {
                                 Thread.sleep(100L);
                             } catch (InterruptedException ie) {
@@ -221,7 +388,7 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                             readbackOk = isVolteOverridePresent(ccm.getConfigForSubId(subId));
                         }
                     }
-                    sb.append(",sub").append(subId).append(readbackOk ? "=PERSISTED_OK" : "=PERSIST_READBACK_MISMATCH");
+                    sb.append(",sub").append(subId).append('=').append(readbackOk ? persistTag : (persistTag + ":READBACK_MISMATCH"));
                     if (readbackOk) {
                         appliedOrVerifiedAny = true;
                     }
@@ -271,14 +438,19 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                 int defSub = SubscriptionManager.getDefaultSubscriptionId();
                 subs = SubscriptionManager.isValidSubscriptionId(defSub) ? new int[] { defSub } : new int[0];
             }
-            for (int subId : subs) {
-                if (SubscriptionManager.isValidSubscriptionId(subId)) {
-                    // Deletes persistent -override XML and clears mPersistentOverrideConfigs + mOverrideConfigs.
-                    ccm.overrideConfig(subId, null, true);
+            if (isCarrierConfigOverrideSafe()) {
+                for (int subId : subs) {
+                    if (SubscriptionManager.isValidSubscriptionId(subId)) {
+                        // Deletes persistent -override XML and clears mPersistentOverrideConfigs + mOverrideConfigs.
+                        ccm.overrideConfig(subId, null, true);
+                    }
                 }
+                flushFilesystemQuietly();
+                lastBootstrapSummary = trigger + ":cleared=" + subs.length;
+            } else {
+                int del = clearPersistentOverrideXmlFallback(ccm, subs);
+                lastBootstrapSummary = trigger + ":xml_cleared=" + del;
             }
-            flushFilesystemQuietly();
-            lastBootstrapSummary = trigger + ":cleared=" + subs.length;
             Log.i(TAG, lastBootstrapSummary);
             return lastBootstrapSummary;
         } catch (Exception ex) {

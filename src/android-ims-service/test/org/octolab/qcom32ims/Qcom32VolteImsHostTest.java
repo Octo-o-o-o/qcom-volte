@@ -1337,5 +1337,22 @@ public final class Qcom32VolteImsHostTest {
         check(dRadioRecovered.action == VolteStatusNotificationLogic.Action.POST
                         && dRadioRecovered.kind == VolteStatusNotificationLogic.Kind.ACTIVATED,
                 "if radio subsequently recovers and registers IMS, notification upgrades to ACTIVATED");
+
+        String xmlFn = VolteStatusNotificationLogic.buildPersistentCarrierConfigOverrideFilename(
+                "com.android.carrierconfig", "TESTICCID01", 1436);
+        check("carrierconfig-com.android.carrierconfig-override-TESTICCID01-1436.xml".equals(xmlFn),
+                "persistent override XML filename matches Android 12 CarrierConfigLoader.getFilenameForConfig");
+        String defaultPkgFn = VolteStatusNotificationLogic.buildPersistentCarrierConfigOverrideFilename(
+                "", "TESTICCID01", -1);
+        check("carrierconfig-com.android.carrierconfig-override-TESTICCID01--1.xml".equals(defaultPkgFn),
+                "empty platform package falls back to com.android.carrierconfig");
+        boolean rejectedBadIccid = false;
+        try {
+            VolteStatusNotificationLogic.buildPersistentCarrierConfigOverrideFilename(
+                    "com.android.carrierconfig", "../escape", 1436);
+        } catch (IllegalArgumentException expected) {
+            rejectedBadIccid = true;
+        }
+        check(rejectedBadIccid, "path traversal in ICCID rejected");
     }
 }

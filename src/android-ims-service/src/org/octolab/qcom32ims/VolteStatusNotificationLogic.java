@@ -246,6 +246,25 @@ public final class VolteStatusNotificationLogic {
         return "LTE".equals(n) || "LTE_CA".equals(n) || n.startsWith("LTE");
     }
 
+    /**
+     * Exact persistent CarrierConfig override XML filename loaded by AOSP Android 11/12
+     * {@code CarrierConfigLoader.getFilenameForConfig(platformPkg, "-override", iccid, specificCarrierId)}.
+     */
+    public static String buildPersistentCarrierConfigOverrideFilename(
+            String platformPackage,
+            String iccid,
+            int specificCarrierId) {
+        String pkg = safeStr(platformPackage);
+        if (pkg.isEmpty()) {
+            pkg = "com.android.carrierconfig";
+        }
+        String cleanIccid = safeStr(iccid);
+        if (cleanIccid.isEmpty() || cleanIccid.contains("/") || cleanIccid.contains("\\") || cleanIccid.contains("..")) {
+            throw new IllegalArgumentException("Invalid ICCID for CarrierConfig filename");
+        }
+        return "carrierconfig-" + pkg + "-override-" + cleanIccid + "-" + specificCarrierId + ".xml";
+    }
+
     /** Legacy 3GPP2 CDMA / EVDO / eHRPD bitmask constants matching {@code TelephonyManager}. */
     public static final long BITMASK_CDMA_LEGACY =
             8L | 16L | 32L | 64L | 2048L | 8192L;

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Export the standalone public source-available Git repository bundle AND package v1.2.9-r1 release assets
-for `qcom32-volte`.
+"""Export the standalone public source-available Git repository bundle AND package v2.0.0-r1 release assets
+for `qcom-volte` (formerly `qcom32-volte`, now supporting Multi-ABI 32-bit + 64-bit legacy Qualcomm platforms).
 
 Outputs:
-  1. `dist/qcom32-volte-opensource/` — Clean public Git repository tree (zero research clutter, zero keys, zero PII)
-  2. `dist/release-v1.2.9-r1/` (when built artifacts exist under `build/release/` & `build/windows/`):
-       - `qcom32-volte-1.2.9-r1-windows-x64.exe` (+ `.sha256`)
-       - `Qcom32VolteManager-1.2.9-r1.apk` (+ `.sha256`)
-       - `Qcom32VolteIms-2.10-r1-platform.apk` (+ `.sha256`)
-       - `qcom32-volte-1.2.9-r1-portable.zip` (+ `.sha256`)
-       - `qcom32-volte-1.2.9-r1-source.zip` (+ `.sha256`)
+  1. `dist/qcom-volte-opensource/` — Clean public Git repository tree (zero research clutter, zero keys, zero PII)
+  2. `dist/release-v2.0.0-r1/` (when built artifacts exist under `build/release/` & `build/windows/`):
+       - `qcom-volte-2.0.0-r1-windows-x64.exe` (+ `.sha256`)
+       - `QcomVolteManager-2.0.0-r1.apk` (+ `.sha256`)
+       - `QcomVolteIms-2.10-r1-platform.apk` (+ `.sha256`)
+       - `qcom-volte-2.0.0-r1-portable.zip` (+ `.sha256`)
+       - `qcom-volte-2.0.0-r1-source.zip` (+ `.sha256`)
        - `SHA256SUMS.txt`
 """
 from __future__ import annotations
@@ -34,8 +34,8 @@ EXPORT_TREE_ENTRIES = (
     "Start-GUI.cmd",
     ".gitignore",
     ".github/workflows/ci.yml",
-    ".agents/skills/qcom32-volte",
-    ".claude/skills/qcom32-volte",
+    ".agents/skills/qcom-volte",
+    ".claude/skills/qcom-volte",
     "assets",
     "devices",
     "src",
@@ -91,8 +91,8 @@ def zip_directory_deterministic(src_dir: Path, dst_zip: Path, prefix: str) -> No
             zf.writestr(zi, fpath.read_bytes())
 
 
-def build_portable_zip(opensource_dir: Path, release_dir: Path, dst_zip: Path, ver_label: str) -> None:
-    prefix = f"qcom32-volte-{ver_label}-portable"
+def build_portable_zip(opensource_dir: Path, release_dir: Path, dst_zip: Path, ver_label: str, pkg_slug: str = "qcom-volte") -> None:
+    prefix = f"{pkg_slug}-{ver_label}-portable"
     portable_entries = (
         "README.md",
         "README.en.md",
@@ -101,8 +101,8 @@ def build_portable_zip(opensource_dir: Path, release_dir: Path, dst_zip: Path, v
         "NOTICE.md",
         "project.json",
         "Start-GUI.cmd",
-        ".agents/skills/qcom32-volte",
-        ".claude/skills/qcom32-volte",
+        ".agents/skills/qcom-volte",
+        ".claude/skills/qcom-volte",
         "assets",
         "devices",
         "cli/device_readiness.py",
@@ -114,6 +114,10 @@ def build_portable_zip(opensource_dir: Path, release_dir: Path, dst_zip: Path, v
     payload_names = (
         "pp_regconfig_provision_v6",
         "libimsa_probe.so",
+        "venice_efs_provision_arm64",
+        "venice_diag_inspect_arm64",
+        "venice_qmi_ctl_arm64",
+        "libimsa_probe_arm64.so",
         "Qcom32VolteIms.apk",
         "Qcom32VolteManager.apk",
         "release-manifest.json",
@@ -124,13 +128,13 @@ def build_portable_zip(opensource_dir: Path, release_dir: Path, dst_zip: Path, v
             files = sorted(p for p in src.rglob("*") if p.is_file()) if src.is_dir() else [src]
             for fp in files:
                 arc_rel = fp.relative_to(opensource_dir).as_posix()
-                zi = zipfile.ZipInfo(f"{prefix}/{arc_rel}", date_time=(2026, 11, 14, 14, 0, 0))
+                zi = zipfile.ZipInfo(f"{prefix}/{arc_rel}", date_time=(2026, 11, 30, 14, 0, 0))
                 zi.compress_type = zipfile.ZIP_DEFLATED
                 zi.external_attr = (0o100755 if fp.suffix == ".py" else 0o100644) << 16
                 zf.writestr(zi, fp.read_bytes())
         for pname in payload_names:
             psrc = release_dir / pname
-            zi = zipfile.ZipInfo(f"{prefix}/payloads/{pname}", date_time=(2026, 11, 14, 14, 0, 0))
+            zi = zipfile.ZipInfo(f"{prefix}/payloads/{pname}", date_time=(2026, 11, 30, 14, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o100644 << 16
             zf.writestr(zi, psrc.read_bytes())
@@ -140,7 +144,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument(
         "--out",
-        default=str(REPO_ROOT / "dist/qcom32-volte-opensource"),
+        default=str(REPO_ROOT / "dist/qcom-volte-opensource"),
         help="Destination directory for clean public Git repository bundle",
     )
     ap.add_argument(
@@ -151,19 +155,21 @@ def main() -> int:
     ap.add_argument(
         "--skip-release-package",
         action="store_true",
-        help="Export dist/qcom32-volte-opensource only without repackaging dist/release-*",
+        help="Export dist/qcom-volte-opensource only without repackaging dist/release-*",
     )
     ap.add_argument("--release-build-dir", type=Path, default=REPO_ROOT / "build/release")
     ap.add_argument("--windows-build-dir", type=Path, default=REPO_ROOT / "build/windows")
     args = ap.parse_args()
 
     # Never publish stale agent instructions that label unverified editions as verified.
-    helper = (REPO_ROOT / ".agents/skills/qcom32-volte/scripts/ai_device_helper.py").read_text(encoding="utf-8")
-    skill = (REPO_ROOT / ".agents/skills/qcom32-volte/SKILL.md").read_text(encoding="utf-8")
+    helper = (REPO_ROOT / ".agents/skills/qcom-volte/scripts/ai_device_helper.py").read_text(encoding="utf-8")
+    skill = (REPO_ROOT / ".agents/skills/qcom-volte/SKILL.md").read_text(encoding="utf-8")
     if "EXPERIMENTAL_UNVERIFIED_EDITION" not in helper or "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE" not in skill:
         raise RuntimeError("Export blocked: update the read-only .agents skill and helper for unverified Passport editions first.")
 
     proj = json.loads((REPO_ROOT / "project.json").read_text(encoding="utf-8"))
+    pkg_slug = proj.get("name") or "qcom-volte"
+    apk_prefix = "QcomVolte" if pkg_slug == "qcom-volte" else "Qcom32Volte"
     ver_label = f"{proj['version']}-r{proj['desktop_revision']}"
     tag = f"v{ver_label}"
 
@@ -221,7 +227,7 @@ def main() -> int:
 
     release_summary: dict[str, object] = {"packaged": False}
     build_rel_dir = args.release_build_dir.resolve()
-    win_exe = args.windows_build_dir.resolve() / f"qcom32-volte-{ver_label}-windows-x64.exe"
+    win_exe = args.windows_build_dir.resolve() / f"{pkg_slug}-{ver_label}-windows-x64.exe"
     if (not args.skip_release_package) and (build_rel_dir / "Qcom32VolteIms.apk").is_file() and (build_rel_dir / "Qcom32VolteManager.apk").is_file() and win_exe.is_file():
         rel_out = Path(args.release_out).expanduser().resolve() if args.release_out else (REPO_ROOT / f"dist/release-{tag}")
         if rel_out.exists():
@@ -229,17 +235,17 @@ def main() -> int:
         rel_out.mkdir(parents=True, exist_ok=True)
 
         ims_short = proj["ims_service_version"].split("-", 1)[0]
-        dst_win = rel_out / f"qcom32-volte-{ver_label}-windows-x64.exe"
-        dst_mgr = rel_out / f"Qcom32VolteManager-{ver_label}.apk"
-        dst_ims = rel_out / f"Qcom32VolteIms-{ims_short}-r{proj['desktop_revision']}-platform.apk"
-        dst_port = rel_out / f"qcom32-volte-{ver_label}-portable.zip"
-        dst_src = rel_out / f"qcom32-volte-{ver_label}-source.zip"
+        dst_win = rel_out / f"{pkg_slug}-{ver_label}-windows-x64.exe"
+        dst_mgr = rel_out / f"{apk_prefix}Manager-{ver_label}.apk"
+        dst_ims = rel_out / f"{apk_prefix}Ims-{ims_short}-r{proj['desktop_revision']}-platform.apk"
+        dst_port = rel_out / f"{pkg_slug}-{ver_label}-portable.zip"
+        dst_src = rel_out / f"{pkg_slug}-{ver_label}-source.zip"
 
         shutil.copy2(win_exe, dst_win)
         shutil.copy2(build_rel_dir / "Qcom32VolteManager.apk", dst_mgr)
         shutil.copy2(build_rel_dir / "Qcom32VolteIms.apk", dst_ims)
-        build_portable_zip(dst_root, build_rel_dir, dst_port, ver_label)
-        zip_directory_deterministic(dst_root, dst_src, f"qcom32-volte-{ver_label}")
+        build_portable_zip(dst_root, build_rel_dir, dst_port, ver_label, pkg_slug=pkg_slug)
+        zip_directory_deterministic(dst_root, dst_src, f"{pkg_slug}-{ver_label}")
 
         primary_assets = [dst_win, dst_mgr, dst_ims, dst_port, dst_src]
         sums_lines: list[str] = []

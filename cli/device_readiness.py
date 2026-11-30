@@ -11,13 +11,16 @@ import datetime as dt
 import re
 from typing import Any
 
-GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom32-volte"
-WEBSITE_URL = "https://qcom32-volte.octoooo.com/"
+GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom-volte"
+WEBSITE_URL = "https://qcom-volte.octoooo.com/"
 BB10_SISTER_URL = "https://bb10-volte.octoooo.com/"
-SKILL_PATH_AGENTS = ".agents/skills/qcom32-volte/SKILL.md"
-SKILL_PATH_CLAUDE = ".claude/skills/qcom32-volte/SKILL.md"
+SKILL_PATH_AGENTS = ".agents/skills/qcom-volte/SKILL.md"
+SKILL_PATH_CLAUDE = ".claude/skills/qcom-volte/SKILL.md"
 SUPPORTED_ANDROID_SDKS: tuple[int, ...] = (30, 31, 32)
 ROM_BUNDLED_IMS_PKGS: tuple[str, ...] = ("com.passport.volte",)
+
+PRIV_VENICE_DEVICES: tuple[str, ...] = ("venice",)
+PRIV_MODEL_TOKENS: tuple[str, ...] = ("priv", "stv100", "venice")
 
 PASSPORT_WSERIES_DEVICES: tuple[str, ...] = (
     "wolverine",
@@ -66,6 +69,19 @@ CATALOG_FAMILIES: list[dict[str, Any]] = [
         "rom_en": "LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32, lineage_wseries)",
         "status_zh": "仅一台 wolverine 真机验证（Android 11 完整验收；Android 12 仅验证 ROM 内置 com.passport.volte 通话）；其他代号未验证，默认只读；回滚可用",
         "status_en": "One wolverine unit verified (full Android 11 acceptance; Android 12 ROM-bundled com.passport.volte calls verified); other codenames unverified and read-only by default; rollback available",
+    },
+    {
+        "family_id": "blackberry-priv-venice",
+        "tier": "verified",
+        "soc": "MSM8992 (Snapdragon 808, 64-bit ARM64)",
+        "codenames": ["venice"],
+        "models": ["Priv", "PRIV", "STV100-1", "STV100-2", "STV100-3", "STV100-4"],
+        "name_zh": "黑莓 Priv (venice / STV100 · 64 位 ARM64 · 一台已验证)",
+        "name_en": "BlackBerry Priv (venice / STV100 · 64-bit ARM64 · one unit verified)",
+        "rom_zh": "LineageOS 18.1 (Android 11, API 30, AAQ289 / MPSS.BO.2.6)",
+        "rom_en": "LineageOS 18.1 (Android 11, API 30, AAQ289 / MPSS.BO.2.6)",
+        "status_zh": "一台 STV100 真机验证：联通 46001 与电信 46003/46011 主被叫通话、冷重启与 5.1 秒飞行模式自恢复通过；移动 46000 配置就绪待实卡复核；支持一键激活与对称回滚",
+        "status_en": "One STV100 unit verified: China Unicom 46001 & China Telecom 46003/46011 MO/MT calls, cold reboot & 5.1s airplane recovery verified; China Mobile 46000 pending live SIM check; deploy & rollback supported",
     },
     {
         "family_id": "samsung-galaxy-s5-klte",
@@ -220,6 +236,60 @@ def is_passport_wseries(device: str, model: str) -> bool:
     return dev_hit and mod_hit
 
 
+def is_priv_venice(device: str, model: str) -> bool:
+    dev_l = (device or "").strip().lower()
+    mod_l = (model or "").strip().lower()
+    return dev_l in PRIV_VENICE_DEVICES and any(tok in mod_l for tok in PRIV_MODEL_TOKENS)
+
+
+def assess_priv_baseband(
+    baseband: str,
+    firmware_build_id: str = "",
+    *,
+    require_firmware_id: bool = True,
+) -> dict[str, Any]:
+    bb = (baseband or "").strip()
+    bb_u = bb.upper()
+    fw = (firmware_build_id or "").strip().upper()
+    has_bo26 = ("BO.2.6" in bb_u) or ("M8994FAAAANAZM" in bb_u)
+    if not bb:
+        return {
+            "compatible": False,
+            "reason": "missing_baseband",
+            "detail_zh": "未读取到 gsm.version.baseband，请确认无线电已启动后再检查。",
+            "detail_en": "gsm.version.baseband is empty; wait for radio startup before provisioning.",
+        }
+    if not has_bo26:
+        return {
+            "compatible": False,
+            "reason": "unrecognized_priv_baseband",
+            "detail_zh": f"当前 Priv 基带（{bb}）与已验证的 AAQ289（MPSS.BO.2.6 / M8994FAAAANAZM）不一致，禁止盲写。",
+            "detail_en": f"Priv baseband ({bb}) does not match verified AAQ289 (MPSS.BO.2.6 / M8994FAAAANAZM); write blocked.",
+        }
+    if fw and fw != "AAQ289":
+        return {
+            "compatible": False,
+            "reason": "unverified_priv_firmware_id",
+            "detail_zh": f"检测到基带容器 build_id={fw}，目前仅验证 AAQ289。",
+            "detail_en": f"Detected modem firmware build_id={fw}; only AAQ289 is verified.",
+        }
+    if not fw and require_firmware_id:
+        return {
+            "compatible": False,
+            "firmware_unverified_needs_root": True,
+            "reason": "firmware_id_unreadable",
+            "detail_zh": "运行基带匹配 MPSS.BO.2.6，但需 Root 读取 /firmware/image/contents.txt 核验 build_id:AAQ289。",
+            "detail_en": "Runtime baseband matches MPSS.BO.2.6; Root is needed to confirm build_id:AAQ289 in /firmware/image/contents.txt.",
+        }
+    return {
+        "compatible": True,
+        "firmware_unverified_needs_root": not bool(fw),
+        "reason": "verified_aaq289",
+        "detail_zh": f"通过（已核验 Priv AAQ289 / MPSS.BO.2.6 基带：{bb}）",
+        "detail_en": f"PASS (Verified Priv AAQ289 / MPSS.BO.2.6 baseband: {bb})",
+    }
+
+
 def list_catalog_entries(query: str | None = None) -> list[dict[str, Any]]:
     if not query or not query.strip():
         return list(CATALOG_FAMILIES)
@@ -258,15 +328,38 @@ def identify_device_props(props: dict[str, str]) -> dict[str, Any]:
     abi_l = abi.lower()
     test_keys = "test-keys" in tags.lower()
 
+    if is_priv_venice(device, model):
+        if sdk_int == 30:
+            return {
+                "route": "VERIFIED_PRIV_READY",
+                "family_id": "blackberry-priv-venice",
+                "tier": "verified",
+                "name_zh": "黑莓 Priv (venice / MSM8992 · ARM64 · 一台 STV100 已验证)",
+                "name_en": "BlackBerry Priv (venice / MSM8992 · ARM64 · one STV100 verified)",
+                "summary_zh": "已在 LineageOS 18.1（Android 11 / AAQ289 MPSS.BO.2.6）验证一台联通 46001 与电信 46003/46011 主被叫通话、冷重启与 5.1 秒飞行模式自恢复；移动 46000 配置就绪待实卡复核。",
+                "summary_en": "Verified on one LineageOS 18.1 (Android 11 / AAQ289 MPSS.BO.2.6) unit with Unicom 46001 & Telecom 46003/46011 MO/MT calls, cold reboot & 5.1s airplane recovery; China Mobile 46000 pending live check.",
+                "prebuilt_apk_compatible": test_keys,
+            }
+        return {
+            "route": "NEEDS_ANDROID11_ROM_FIRST",
+            "family_id": "blackberry-priv-venice",
+            "tier": "verified",
+            "name_zh": "黑莓 Priv (venice · 需 Android 11 LineageOS 18.1)",
+            "name_en": "BlackBerry Priv (venice · requires Android 11 LineageOS 18.1)",
+            "summary_zh": f"检测到 BlackBerry Priv (SDK {sdk_int})；当前仅验证了 Android 11 (SDK 30) LineageOS 18.1。",
+            "summary_en": f"Detected BlackBerry Priv (SDK {sdk_int}); only Android 11 (SDK 30) LineageOS 18.1 is verified.",
+            "prebuilt_apk_compatible": False,
+        }
+
     if abi_l.startswith("arm64"):
         return {
             "route": "UNSUPPORTED_64BIT_PLATFORM",
             "family_id": "unsupported-64bit",
             "tier": "unsupported",
-            "name_zh": "64 位平台（非本项目目标架构）",
-            "name_en": "64-Bit Platform (Out of Scope)",
-            "summary_zh": f"检测到 64 位 ABI ({abi})；Qcom32 VoLTE 专为缺少现代 64 位 ImsService 的高通 32 位老旗舰设计。",
-            "summary_en": f"Detected 64-bit ABI ({abi}); Qcom32 VoLTE targets legacy 32-bit Qualcomm platforms.",
+            "name_zh": "未建档 64 位平台（仅只读体检）",
+            "name_en": "Unverified 64-Bit Platform (Read-Only)",
+            "summary_zh": f"检测到 64 位 ABI ({abi})；当前 64 位仅验证了黑莓 Priv (venice / MSM8992)，其他 64 位机型保持只读锁定以防误写。",
+            "summary_en": f"Detected 64-bit ABI ({abi}); only BlackBerry Priv (venice / MSM8992) is verified for 64-bit writes; other 64-bit devices remain read-only.",
             "prebuilt_apk_compatible": test_keys,
         }
 
@@ -375,7 +468,7 @@ def identify_device_props(props: dict[str, str]) -> dict[str, Any]:
             matched_fam = fam
             break
     if matched_fam is None and brand_l == "sony" and ("xperia" in mod_u.lower() or mod_u.startswith(("D65", "D66", "D58"))):
-        matched_fam = CATALOG_FAMILIES[4]
+        matched_fam = next((f for f in CATALOG_FAMILIES if f["family_id"] == "sony-xperia-z1-z2-z3"), None)
 
     fam_id = matched_fam["family_id"] if matched_fam else "generic-qcom32-candidate"
     name_zh = matched_fam["name_zh"] if matched_fam else f"高通 32 位候选机型 ({model or device or 'Unknown'})"
@@ -654,18 +747,32 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
         ).strip()
     )
 
-    rom_bundled_ims_pkgs: list[str] = []
+    rom_bundled_installed: list[str] = []
     for rpkg in ROM_BUNDLED_IMS_PKGS:
         pm_out = sanitize_text(adb.shell(f"pm path {rpkg} 2>/dev/null || true", timeout=10, check=False).strip())
         if pm_out.startswith("package:"):
-            rom_bundled_ims_pkgs.append(rpkg)
+            rom_bundled_installed.append(rpkg)
+    disabled_pkgs: set[str] = set()
+    if rom_bundled_installed:
+        dis_out = adb.shell("pm list packages -d 2>/dev/null || true", timeout=10, check=False)
+        for ln in dis_out.splitlines():
+            s = ln.strip()
+            if s.startswith("package:"):
+                disabled_pkgs.add(s[len("package:"):].strip())
+    rom_bundled_ims_pkgs = [p for p in rom_bundled_installed if p not in disabled_pkgs]
+    rom_bundled_disabled_pkgs = [p for p in rom_bundled_installed if p in disabled_pkgs]
 
     match = dict(identify_device_props(props))
     sdk_str = props.get("ro.build.version.sdk") or "0"
     sdk_int = int(sdk_str) if sdk_str.isdigit() else 0
     test_keys = "test-keys" in (props.get("ro.build.tags") or "").lower()
     is_passport = is_passport_wseries(props.get("ro.product.device") or "", props.get("ro.product.model") or "")
-    legacy_conflict = assess_legacy_ims_daemon_conflict(legacy_svc_states, sys_ims_props)
+    is_priv = is_priv_venice(props.get("ro.product.device") or "", props.get("ro.product.model") or "")
+    legacy_conflict = (
+        {"conflicting": False, "active_services": [], "active_sys_props": [], "detail_zh": "", "detail_en": ""}
+        if is_priv
+        else assess_legacy_ims_daemon_conflict(legacy_svc_states, sys_ims_props)
+    )
     passport_bb = (
         assess_passport_baseband(
             props.get("gsm.version.baseband") or "",
@@ -673,7 +780,15 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
             require_firmware_id=is_root_shell,
         )
         if is_passport
-        else None
+        else (
+            assess_priv_baseband(
+                props.get("gsm.version.baseband") or "",
+                fw_build_id,
+                require_firmware_id=is_root_shell,
+            )
+            if is_priv
+            else None
+        )
     )
     radio_startup_unavailable = False
     if (is_passport and sdk_int in SUPPORTED_ANDROID_SDKS and props.get("gsm.sim.state") == "LOADED"
@@ -694,21 +809,29 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
     selinux_note_zh = "；注意当前内核为 SELinux Permissive，建议确认无旧版 vendor 守护进程冲突" if selinux.lower() == "permissive" else ""
     selinux_note_en = "; note kernel is SELinux Permissive — verify no legacy vendor daemon conflicts" if selinux.lower() == "permissive" else ""
     bundled_note_zh = (
-        f"；检出 ROM 已内置 IMS 服务（{', '.join(rom_bundled_ims_pkgs)}），已自动防冲突锁定独立激活/升级"
+        f"；检出启用中的 ROM 内置 IMS 服务（{', '.join(rom_bundled_ims_pkgs)}），支持「仅写基带 EFS（复用内置）」或「停用内置并替换重刷官方版（需 test-keys，可回滚）」"
         if rom_bundled_ims_pkgs
         else (
-            "；无内置 IMS 的纯净 Android 12 独立部署尚未真机验证"
-            if (sdk_int >= 31 and is_passport)
-            else ""
+            f"；ROM 内置 IMS（{', '.join(rom_bundled_disabled_pkgs)}）已停用并切换至官方栈（回滚可复原）"
+            if rom_bundled_disabled_pkgs
+            else (
+                "；无内置 IMS 的纯净 Android 12 独立部署尚未真机验证"
+                if (sdk_int >= 31 and is_passport)
+                else ""
+            )
         )
     )
     bundled_note_en = (
-        f"; ROM-bundled IMS detected ({', '.join(rom_bundled_ims_pkgs)}) — standalone deploy/upgrade locked to avoid dual-IMS conflict"
+        f"; active ROM-bundled IMS detected ({', '.join(rom_bundled_ims_pkgs)}) — supports EFS-Only (reuse ROM IMS) or Replace with official org.octolab.qcom32ims (test-keys, reversible)"
         if rom_bundled_ims_pkgs
         else (
-            "; standalone Android 12 deploy on clean ROMs without bundled IMS is not yet live-verified"
-            if (sdk_int >= 31 and is_passport)
-            else ""
+            f"; ROM-bundled IMS ({', '.join(rom_bundled_disabled_pkgs)}) disabled in favor of official stack (restorable via rollback)"
+            if rom_bundled_disabled_pkgs
+            else (
+                "; standalone Android 12 deploy on clean ROMs without bundled IMS is not yet live-verified"
+                if (sdk_int >= 31 and is_passport)
+                else ""
+            )
         )
     )
     if sdk_int in SUPPORTED_ANDROID_SDKS and test_keys:
@@ -763,13 +886,17 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
         g3_status = "NEEDS_ROOT_VISIBILITY"
         g3_zh = passport_bb["detail_zh"]
         g3_en = passport_bb["detail_en"]
-    elif modem_hits:
+    elif modem_hits or (is_priv and passport_bb is not None and passport_bb["compatible"]):
         g3_status = "PASS"
-        first_modem = modem_hits.splitlines()[0]
-        bb_note_zh = f"，基带版本 `{fw_build_id}`" if fw_build_id else ""
-        bb_note_en = f", container `{fw_build_id}`" if fw_build_id else ""
-        g3_zh = f"通过（基带镜像检出 `qp_ims_reg_config` IMS 引擎符号：{first_modem}{bb_note_zh}）"
-        g3_en = f"PASS (`qp_ims_reg_config` IMS symbol confirmed in {first_modem}{bb_note_en})"
+        if modem_hits:
+            first_modem = modem_hits.splitlines()[0]
+            bb_note_zh = f"，基带版本 `{fw_build_id}`" if fw_build_id else ""
+            bb_note_en = f", container `{fw_build_id}`" if fw_build_id else ""
+            g3_zh = f"通过（基带镜像检出 `qp_ims_reg_config` IMS 引擎符号：{first_modem}{bb_note_zh}）"
+            g3_en = f"PASS (`qp_ims_reg_config` IMS symbol confirmed in {first_modem}{bb_note_en})"
+        else:
+            g3_zh = passport_bb["detail_zh"]
+            g3_en = passport_bb["detail_en"]
     elif not is_root_shell:
         g3_status = "NEEDS_ROOT_VISIBILITY"
         g3_zh = "待开启 Root 调试后只读扫描 `/firmware/image/modem*` 中的 `qp_ims_reg_config` 符号"
@@ -781,7 +908,7 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
 
     if g3_status == "FAIL_RADIO_STARTUP_UNAVAILABLE":
         match.update(route="PASSPORT_RADIO_STARTUP_UNAVAILABLE", summary_zh=g3_zh, summary_en=g3_en)
-    elif is_passport and sdk_int in SUPPORTED_ANDROID_SDKS and (
+    elif (is_passport or is_priv) and sdk_int in SUPPORTED_ANDROID_SDKS and (
         legacy_conflict["conflicting"] or (passport_bb is not None and not passport_bb["compatible"])
     ):
         reasons_zh: list[str] = []
@@ -844,6 +971,8 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
         "selinux": selinux,
         "firmware_build_id": fw_build_id,
         "rom_bundled_ims_packages": rom_bundled_ims_pkgs,
+        "rom_bundled_ims_installed_packages": rom_bundled_installed,
+        "rom_bundled_ims_disabled_packages": rom_bundled_disabled_pkgs,
         "legacy_ims_conflict": legacy_conflict,
         "passport_baseband_check": passport_bb,
         "props": props,
@@ -875,7 +1004,7 @@ def format_readiness_audit(audit: dict[str, Any], lang: str = "zh") -> str:
 
     if lang == "en":
         return (
-            "=== Qcom32 VoLTE · 32-Bit Device Identification & Read-Only 4-Gate Report ===\n"
+            "=== Qcom VoLTE · Multi-Arch Device Identification & Read-Only 4-Gate Report ===\n"
             f"Device        : {brand} {model} (codename: {device})\n"
             f"Platform / ABI: {plat} / {abi} | Android {rel} (SDK {sdk}, {tags})\n"
             f"Baseband      : {bb} | SELinux: {audit.get('selinux')} | Shell UID: {audit.get('shell_uid')}\n"
@@ -888,8 +1017,8 @@ def format_readiness_audit(audit: dict[str, Any], lang: str = "zh") -> str:
             f"  Gate 3 (Modem Engine) : {gates['gate3_modem_ims']['detail_en']}\n"
             f"  Gate 4 (Audio HAL)    : {gates['gate4_audio_hal']['detail_en']}\n\n"
             "[Self-Adapt Your Phone Safely with AI + GitHub Source-Available Project]\n"
-            "  Why EFS writes are guarded: only one wolverine unit was verified; other Passport editions and\n"
-            "  other phones are unverified. Samsung S5, Xiaomi Mi 4, OnePlus One,\n"
+            "  Why EFS writes are guarded: only one Passport wolverine (32-bit) and one Priv venice (64-bit) unit were verified;\n"
+            "  other Passport editions and candidate phones are unverified. Samsung S5, Xiaomi Mi 4, OnePlus One,\n"
             "  Sony Z2/Z3, and LG G3 may store MMS or mobile-data APNs in `profile4`. Blind writes would break data.\n\n"
             f"  Step 1: Clone the source-available repository (PolyForm Noncommercial 1.0.0; commercial license available) on your computer:\n"
             f"          git clone {GITHUB_REPO_URL}\n"
@@ -902,7 +1031,7 @@ def format_readiness_audit(audit: dict[str, Any], lang: str = "zh") -> str:
         )
 
     return (
-        "=== Qcom32 VoLTE · 多机型识别与 100% 只读四门禁适配体检报告 ===\n"
+        "=== Qcom VoLTE · 多架构多机型识别与 100% 只读四门禁适配体检报告 ===\n"
         f"当前设备   : {brand} {model} (代号: {device})\n"
         f"平台与系统 : {plat} / {abi} | Android {rel} (SDK {sdk}, {tags})\n"
         f"基带与安全 : {bb} | SELinux: {audit.get('selinux')} | Shell UID: {audit.get('shell_uid')}\n"
@@ -915,8 +1044,8 @@ def format_readiness_audit(audit: dict[str, Any], lang: str = "zh") -> str:
         f"  Gate 3 (基带引擎)   : {gates['gate3_modem_ims']['detail_zh']}\n"
         f"  Gate 4 (音频通路)   : {gates['gate4_audio_hal']['detail_zh']}\n\n"
         "【如何使用 AI + GitHub 源码可见项目（PolyForm Noncommercial 1.0.0 + 商业授权）自行对应适配本机型？】\n"
-        "  为什么基带写入默认受限：仅一台 wolverine 已验证；其他 Passport 版本和其他机型均未验证，\n"
-        "  不能假设它们共用同一 EFS 布局；\n"
+        "  为什么基带写入默认受限：仅一台 Passport wolverine（32位）与一台 Priv venice（64位）真机验证；\n"
+        "  其他 Passport 版本和候选机型均未验证，不能假设它们共用同一 EFS 布局；\n"
         "  而三星 S5、小米 4、一加 1、索尼 Z2/Z3、LG G3 等机型的 `profile4` 往往存着上网或彩信 APN，盲写会破坏移动数据。\n\n"
         f"  第 1 步：在电脑上克隆源码可见项目仓库：\n"
         f"          git clone {GITHUB_REPO_URL}\n"
@@ -932,15 +1061,17 @@ def format_readiness_audit(audit: dict[str, Any], lang: str = "zh") -> str:
 def format_catalog_overview(lang: str = "zh") -> str:
     if lang == "en":
         lines = [
-            "=== Qcom32 VoLTE · Supported Editions & 32-Bit Qualcomm Porting Matrix ===",
+            "=== Qcom VoLTE · Verified Devices (32-Bit & 64-Bit) & Qualcomm Porting Matrix ===",
             "",
-            "[1] One wolverine unit verified; other Passport editions experimental:",
+            "[1] Verified Hardware Profiles (One unit each; other Passport editions read-only by default):",
             f"  * {CATALOG_FAMILIES[0]['name_en']}",
             f"    Codenames: {', '.join(CATALOG_FAMILIES[0]['codenames'])} | Models: SQW100-1/2/3/4 (incl. Silver Edition)",
+            f"  * {CATALOG_FAMILIES[1]['name_en']}",
+            f"    Codename: venice | Models: STV100-1/2/3/4 | {CATALOG_FAMILIES[1]['status_en']}",
             "",
             "[2] Built-In Identification + Read-Only 4-Gate Check + AI & GitHub Self-Adaptation:",
         ]
-        for fam in CATALOG_FAMILIES[1:]:
+        for fam in CATALOG_FAMILIES[2:]:
             lines.append(f"  * {fam['name_en']} [{fam['family_id']}]")
             lines.append(f"    Codenames: {', '.join(fam['codenames'][:6])} | {fam['status_en']}")
         lines.extend(
@@ -951,7 +1082,7 @@ def format_catalog_overview(lang: str = "zh") -> str:
                 "  * Samsung SM-G900H (`k3gxx` Exynos) & locked AT&T/Verizon SM-G900A / SM-G900V",
                 "  * Google Nexus 5 (`hammerhead` — stock modem lacks Hexagon `qipcall` IMS engine)",
                 "",
-                "[How to Self-Adapt Any Candidate 32-Bit Qualcomm Phone with AI + GitHub]",
+                "[How to Self-Adapt Any Candidate Legacy Qualcomm Phone with AI + GitHub]",
                 "  1. Connect your phone via USB and click [Run Read-Only 4-Gate Check on Connected Phone].",
                 f"  2. Clone `{GITHUB_REPO_URL}` and open it in Claude Code / Cursor / Codex / Gemini CLI / Antigravity.",
                 f"  3. The repo ships `{SKILL_PATH_AGENTS}` — paste the generated report & prompt to let AI",
@@ -961,15 +1092,17 @@ def format_catalog_overview(lang: str = "zh") -> str:
         return "\n".join(lines) + "\n"
 
     lines = [
-        "=== Qcom32 VoLTE · 已放开版本与高通 32 位机型只读体检 / AI 自助适配矩阵 ===",
+        "=== Qcom VoLTE · 已验证双架构机型（32 位 + 64 位）与高通遗留平台只读体检 / AI 自助适配矩阵 ===",
         "",
-        "【一、仅一台 wolverine 真机已验证；其他 Passport 版本实验性只读】",
+        "【一、已验证机型 Profile（各一台实机验收；Passport 其他代号实验性只读）】",
         f"  * {CATALOG_FAMILIES[0]['name_zh']}",
         f"    覆盖代号：{', '.join(CATALOG_FAMILIES[0]['codenames'])} | 型号：SQW100-1 / 2 / 3 / 4（含银色版 Silver Edition）",
+        f"  * {CATALOG_FAMILIES[1]['name_zh']}",
+        f"    代号：venice | 型号：STV100-1 / 2 / 3 / 4 | {CATALOG_FAMILIES[1]['status_zh']}",
         "",
         "【二、内置识别 + 100% 只读四门禁体检 + AI 配合 GitHub 自行对应适配的机型】",
     ]
-    for fam in CATALOG_FAMILIES[1:]:
+    for fam in CATALOG_FAMILIES[2:]:
         lines.append(f"  * {fam['name_zh']} [{fam['family_id']}]")
         lines.append(f"    代号：{', '.join(fam['codenames'][:6])} | {fam['status_zh']}")
     lines.extend(
@@ -980,7 +1113,7 @@ def format_catalog_overview(lang: str = "zh") -> str:
             "  * 三星 Galaxy S5 双四核猎户座版 `SM-G900H` (`k3gxx`) 与美版锁 BL 定制款 `SM-G900A` / `SM-G900V`",
             "  * Google Nexus 5 (`hammerhead` — 原厂基带裁剪了 Hexagon `qipcall` IMS 语音引擎)",
             "",
-            "【四、其他高通 32 位机型如何用 AI + GitHub 项目自行对应？】",
+            "【四、其他高通遗留平台机型如何用 AI + GitHub 项目自行对应？】",
             "  1. 将手机开启 USB 调试连上电脑，点击下方【对当前连接手机执行 100% 只读四门禁体检】；",
             f"  2. 在电脑克隆源码可见仓库：`git clone {GITHUB_REPO_URL}`；",
             "  3. 用 Claude Code / Cursor / Codex / Gemini CLI / Antigravity 打开该仓库目录",
@@ -1320,7 +1453,99 @@ def run_unit_tests() -> int:
     a12_audit = run_readonly_readiness_audit(_MockPassportA12BundledAdb(uid="2000"))
     check(a12_audit["catalog_match"]["route"] == "VERIFIED_PASSPORT_READY", "Android 12 wolverine audit ready")
     check(a12_audit["gates"]["gate1_rom"]["status"] == "PASS", "Android 12 SDK 32 passes Gate 1")
-    check(a12_audit["rom_bundled_ims_packages"] == ["com.passport.volte"], "ROM-bundled com.passport.volte detected")
+    check(a12_audit["rom_bundled_ims_packages"] == ["com.passport.volte"], "Active ROM-bundled com.passport.volte detected")
     check("com.passport.volte" in a12_audit["gates"]["gate1_rom"]["detail_zh"], "Gate 1 ZH notes ROM-bundled IMS")
+
+    class _MockPassportA12DisabledBundledAdb(_MockPassportA12BundledAdb):
+        def shell(self, cmd: str, timeout: int = 15, check: bool = False) -> str:
+            if "pm list packages -d" in cmd:
+                return "package:com.passport.volte\n"
+            return super().shell(cmd, timeout=timeout, check=check)
+
+    a12_dis_audit = run_readonly_readiness_audit(_MockPassportA12DisabledBundledAdb(uid="2000"))
+    check(a12_dis_audit["rom_bundled_ims_packages"] == [], "Disabled ROM-bundled IMS not reported as active")
+    check(a12_dis_audit["rom_bundled_ims_disabled_packages"] == ["com.passport.volte"], "Disabled ROM-bundled IMS tracked")
+
+    # 7. BlackBerry Priv (venice / MSM8992 / ARM64) verified profile & baseband checks
+    priv30 = identify_device_props({
+        "ro.product.brand": "blackberry",
+        "ro.product.model": "Priv",
+        "ro.product.device": "venice",
+        "ro.board.platform": "msm8992",
+        "ro.product.cpu.abi": "arm64-v8a",
+        "ro.build.version.sdk": "30",
+        "ro.build.tags": "test-keys",
+    })
+    check(priv30["route"] == "VERIFIED_PRIV_READY" and priv30["family_id"] == "blackberry-priv-venice", "Priv venice SDK 30 ready")
+    check(priv30["prebuilt_apk_compatible"] is True, "Priv test-keys compatible")
+    priv31 = identify_device_props({
+        "ro.product.brand": "blackberry",
+        "ro.product.model": "STV100-1",
+        "ro.product.device": "venice",
+        "ro.board.platform": "msm8992",
+        "ro.product.cpu.abi": "arm64-v8a",
+        "ro.build.version.sdk": "31",
+        "ro.build.tags": "test-keys",
+    })
+    check(priv31["route"] == "NEEDS_ANDROID11_ROM_FIRST", "Priv SDK 31 stays unverified / requires Android 11")
+    check(assess_priv_baseband("MPSS.BO.2.6.c1-00018-M8994FAAAANAZM-1", "AAQ289")["compatible"] is True, "Priv AAQ289 BO.2.6 compatible")
+    check(assess_priv_baseband("6.2.c2-00007-M8994FAAAANAZM-1.73672.1.97850.1", "AAQ289")["compatible"] is True, "Priv live clipped runtime baseband AAQ289 compatible")
+    check(assess_priv_baseband("6.2.c2-00007-M8994FAAAANAZM-1.73672.1.97850.1", "", require_firmware_id=False)["compatible"] is True, "Priv unrooted live clipped baseband compatible pending root check")
+    check(assess_priv_baseband("MPSS.BO.2.6.c1-00018-M8994FAAAANAZM-1", "", require_firmware_id=False)["compatible"] is True, "Priv unrooted BO.2.6 compatible pending root check")
+    check(assess_priv_baseband("MPSS.DI.4.0.1-M8974AAAAANAZM-1", "AAQ289")["compatible"] is False, "Priv rejects non-BO.2.6 baseband")
+    check(assess_priv_baseband("MPSS.BO.2.6.c1-00018-M8994FAAAANAZM-1", "AAA111")["compatible"] is False, "Priv rejects non-AAQ289 build_id")
+
+    class _MockPrivAdb:
+        def __init__(self, *, uid: str = "0", fw: str = "build_id:AAQ289", bb: str = "6.2.c2-00007-M8994FAAAANAZM-1.73672.1.97850.1") -> None:
+            self.uid = uid
+            self.fw = fw
+            self.bb = bb
+
+        def shell(self, cmd: str, timeout: int = 15, check: bool = False) -> str:
+            table = {
+                "getprop ro.product.brand": "blackberry",
+                "getprop ro.product.manufacturer": "BlackBerry",
+                "getprop ro.product.model": "Priv",
+                "getprop ro.product.device": "venice",
+                "getprop ro.board.platform": "msm8992",
+                "getprop ro.product.cpu.abi": "arm64-v8a",
+                "getprop ro.build.version.sdk": "30",
+                "getprop ro.build.version.release": "11",
+                "getprop ro.build.display.id": "lineage_venice-userdebug 11 RQ3A test-keys",
+                "getprop ro.build.tags": "test-keys",
+                "getprop gsm.version.baseband": self.bb,
+                "getprop gsm.sim.state": "LOADED",
+                "getprop gsm.sim.operator.numeric": "46001",
+                "getprop gsm.network.type": "LTE",
+                "getprop init.svc.imsqmidaemon": "running",
+                "getprop sys.ims.QMI_DAEMON_STATUS": "1",
+                "id -u": self.uid,
+                "getenforce": "Permissive",
+            }
+            if cmd in table:
+                return table[cmd]
+            if "CONTENTS.TXT" in cmd:
+                return self.fw if self.uid == "0" else ""
+            if "rild_ims0" in cmd:
+                return "srw-rw---- 1 radio radio 0 /dev/socket/qmux_radio/rild_ims0" if self.uid == "0" else ""
+            if "/dev/diag" in cmd:
+                return "crw-rw---- 1 system qcom_diag 249, 0 /dev/diag" if self.uid == "0" else ""
+            if "mixer_paths" in cmd:
+                return "/vendor/etc/mixer_paths.xml"
+            return ""
+
+    priv_root_ok = run_readonly_readiness_audit(_MockPrivAdb(uid="0"))
+    check(priv_root_ok["catalog_match"]["route"] == "VERIFIED_PRIV_READY", "Healthy rooted Priv ready")
+    check(priv_root_ok["legacy_ims_conflict"]["conflicting"] is False, "Stock Priv imsqmidaemon not flagged as legacy conflict")
+    check(priv_root_ok["gates"]["gate1_rom"]["status"] == "PASS", "Priv Gate 1 PASS")
+    check(priv_root_ok["gates"]["gate2_ril_diag"]["status"] == "PASS", "Priv Gate 2 PASS")
+    check(priv_root_ok["gates"]["gate3_modem_ims"]["status"] == "PASS", "Priv Gate 3 PASS")
+    check(priv_root_ok["gates"]["gate4_audio_hal"]["status"] == "PASS", "Priv Gate 4 PASS")
+    priv_unroot_ok = run_readonly_readiness_audit(_MockPrivAdb(uid="2000"))
+    check(priv_unroot_ok["catalog_match"]["route"] == "VERIFIED_PRIV_READY", "Unrooted Priv with live clipped baseband stays ready")
+    check(priv_unroot_ok["passport_baseband_check"]["compatible"] is True, "Unrooted Priv clipped baseband compatible pending root")
+    priv_bad_fw = run_readonly_readiness_audit(_MockPrivAdb(uid="0", fw="build_id:AAA111"))
+    check(priv_bad_fw["catalog_match"]["route"] == "NEEDS_ROM_OR_BASEBAND_UPGRADE", "Priv incompatible firmware blocked")
+    check(len(list_catalog_entries("venice")) == 1, "Search venice finds Priv family")
 
     return assertions

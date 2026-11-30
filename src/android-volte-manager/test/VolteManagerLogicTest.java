@@ -20,6 +20,10 @@ public final class VolteManagerLogicTest {
     }
 
     private static int runShellGuard(String script, String device, String baseband, String firmware, String daemon, String romBundledPkg) throws Exception {
+        return runShellGuard(script, device, baseband, firmware, daemon, romBundledPkg, "", "test-keys");
+    }
+
+    private static int runShellGuard(String script, String device, String baseband, String firmware, String daemon, String romBundledPkg, String disabledPkg, String buildTags) throws Exception {
         Path dir = Files.createTempDirectory("qcom32-guard-test-");
         Path getprop = dir.resolve("getprop");
         Path cat = dir.resolve("cat");
@@ -27,12 +31,18 @@ public final class VolteManagerLogicTest {
         try {
             Files.write(getprop, ("#!/bin/sh\ncase \"$1\" in\n"
                     + "ro.product.device) printf '%s' \"$TEST_DEVICE\" ;;\n"
+                    + "ro.build.tags) printf '%s' \"$TEST_BUILD_TAGS\" ;;\n"
                     + "gsm.sim.state) printf LOADED ;;\n"
                     + "gsm.version.baseband) printf '%s' \"$TEST_BASEBAND\" ;;\n"
                     + "init.svc.imsqmidaemon) printf '%s' \"$TEST_DAEMON\" ;;\n"
                     + "esac\n").getBytes(StandardCharsets.UTF_8));
             Files.write(cat, "#!/bin/sh\nprintf '%s\\n' \"$TEST_FIRMWARE\"\n".getBytes(StandardCharsets.UTF_8));
-            Files.write(pm, ("#!/bin/sh\nif [ \"$1\" = \"path\" ] && [ -n \"$TEST_ROM_BUNDLED_PKG\" ] && [ \"$2\" = \"$TEST_ROM_BUNDLED_PKG\" ]; then\n"
+            Files.write(pm, ("#!/bin/sh\n"
+                    + "if [ \"$1\" = \"list\" ] && [ \"$2\" = \"packages\" ] && [ \"$3\" = \"-d\" ]; then\n"
+                    + "  if [ -n \"$TEST_DISABLED_PKG\" ]; then echo \"package:$TEST_DISABLED_PKG\"; fi\n"
+                    + "  exit 0\n"
+                    + "fi\n"
+                    + "if [ \"$1\" = \"path\" ] && [ -n \"$TEST_ROM_BUNDLED_PKG\" ] && [ \"$2\" = \"$TEST_ROM_BUNDLED_PKG\" ]; then\n"
                     + "  echo \"package:/system_ext/priv-app/Volte/Volte.apk\"\n"
                     + "  exit 0\n"
                     + "fi\nexit 1\n").getBytes(StandardCharsets.UTF_8));
@@ -47,10 +57,12 @@ public final class VolteManagerLogicTest {
             ProcessBuilder builder = new ProcessBuilder("/bin/sh", "-c", preflight).redirectErrorStream(true);
             builder.environment().put("PATH", dir + ":" + System.getenv("PATH"));
             builder.environment().put("TEST_DEVICE", device);
+            builder.environment().put("TEST_BUILD_TAGS", buildTags);
             builder.environment().put("TEST_BASEBAND", baseband);
             builder.environment().put("TEST_FIRMWARE", firmware);
             builder.environment().put("TEST_DAEMON", daemon);
             builder.environment().put("TEST_ROM_BUNDLED_PKG", romBundledPkg);
+            builder.environment().put("TEST_DISABLED_PKG", disabledPkg);
             Process process = builder.start();
             try (java.io.InputStream input = process.getInputStream()) {
                 byte[] buf = new byte[512];
@@ -93,11 +105,23 @@ public final class VolteManagerLogicTest {
             check(VolteManagerLogic.isRootOperationAllowed("upgrade", "Passport", "wolverine", sdk12), "wolverine upgrade allowed SDK " + sdk12);
             check(VolteManagerLogic.isRootOperationAllowed("rollback", "Passport", "wolverine", sdk12), "wolverine rollback allowed SDK " + sdk12);
             check(!VolteManagerLogic.isRootOperationAllowed("deploy", "Passport", "wolverine", sdk12, true),
-                    "ROM-bundled IMS blocks deploy on SDK " + sdk12);
+                    "ROM-bundled IMS blocks standalone deploy on SDK " + sdk12);
             check(!VolteManagerLogic.isRootOperationAllowed("upgrade", "Passport", "wolverine", sdk12, true),
-                    "ROM-bundled IMS blocks upgrade on SDK " + sdk12);
+                    "ROM-bundled IMS blocks standalone upgrade on SDK " + sdk12);
+            check(VolteManagerLogic.isRootOperationAllowed("deploy_efs_only", "Passport", "wolverine", sdk12, true),
+                    "ROM-bundled IMS allows explicit deploy_efs_only on SDK " + sdk12);
+            check(VolteManagerLogic.isRootOperationAllowed("deploy_replace", "Passport", "wolverine", sdk12, true),
+                    "ROM-bundled IMS allows explicit deploy_replace on SDK " + sdk12);
+            check(VolteManagerLogic.isRootOperationAllowed("upgrade_replace", "Passport", "wolverine", sdk12, true),
+                    "ROM-bundled IMS allows explicit upgrade_replace on SDK " + sdk12);
             check(VolteManagerLogic.isRootOperationAllowed("rollback", "Passport", "wolverine", sdk12, true),
                     "ROM-bundled IMS still preserves rollback on SDK " + sdk12);
+            check(!VolteManagerLogic.isRootOperationAllowed("deploy_efs_only", "Passport", "oslo", sdk12, true),
+                    "oslo deploy_efs_only remains blocked on SDK " + sdk12);
+            check(!VolteManagerLogic.isRootOperationAllowed("deploy_replace", "Passport", "oslo", sdk12, true),
+                    "oslo deploy_replace remains blocked on SDK " + sdk12);
+            check(!VolteManagerLogic.isRootOperationAllowed("upgrade_replace", "Passport", "oslo", sdk12, true),
+                    "oslo upgrade_replace remains blocked on SDK " + sdk12);
             check(VolteManagerLogic.isExperimentalPassportEdition("Passport Silver Edition", "oslo", sdk12),
                     "oslo remains experimental on SDK " + sdk12);
             check(!VolteManagerLogic.isRootOperationAllowed("deploy", "Passport", "oslo", sdk12),
@@ -234,6 +258,30 @@ public final class VolteManagerLogicTest {
                 "Deploy blocks ROM-bundled IMS package before touching EFS");
         String upgradeSh = VolteManagerLogic.buildRootUpgradeApkScript("/data/user/0/org.octolab.qcom32volte/files/staged");
         check(upgradeSh.contains("ERR_ROM_BUNDLED_IMS_PRESENT"), "Upgrade blocks ROM-bundled IMS package");
+        String deployEfsOnlySh = VolteManagerLogic.buildRootDeployEfsOnlyScript(
+                "/data/user/0/org.octolab.qcom32volte/files/staged",
+                "/data/user/0/org.octolab.qcom32volte/files/bk");
+        check(deployEfsOnlySh.contains("--provision-stage6a") && !deployEfsOnlySh.contains("pm install")
+                && !deployEfsOnlySh.contains("ERR_ROM_BUNDLED_IMS_PRESENT") && deployEfsOnlySh.contains("DEPLOY_STAGE6A_EFS_ONLY_OK"),
+                "EFS-only deploy script provisions EFS without installing APK or blocking ROM-bundled IMS");
+        String deployReplaceSh = VolteManagerLogic.buildRootDeployReplaceRomImsScript(
+                "/data/user/0/org.octolab.qcom32volte/files/staged",
+                "/data/user/0/org.octolab.qcom32volte/files/bk");
+        check(deployReplaceSh.contains("ERR_RELEASE_KEYS_INCOMPATIBLE")
+                && deployReplaceSh.contains(VolteManagerLogic.ROM_IMS_SUPERVISOR_DISABLE_FLAG)
+                && deployReplaceSh.contains("pm disable-user --user 0")
+                && deployReplaceSh.contains("restore_bundled")
+                && deployReplaceSh.indexOf("pm install -r") < deployReplaceSh.indexOf("--provision-stage6a"),
+                "Replace deploy script enforces test-keys, disables supervisor & bundled IMS, installs official APK before EFS, and restores on failure");
+        String upgradeReplaceSh = VolteManagerLogic.buildRootUpgradeReplaceRomImsScript(
+                "/data/user/0/org.octolab.qcom32volte/files/staged");
+        check(upgradeReplaceSh.contains("ERR_RELEASE_KEYS_INCOMPATIBLE")
+                && upgradeReplaceSh.contains("pm disable-user --user 0")
+                && upgradeReplaceSh.contains("restore_bundled")
+                && !upgradeReplaceSh.contains("--provision-stage6a"),
+                "Zero-EFS upgrade-replace script disables bundled IMS safely without touching EFS");
+        check(rollbackSh.contains("pm enable") && rollbackSh.contains(VolteManagerLogic.ROM_IMS_SUPERVISOR_DISABLE_FLAG),
+                "Rollback script re-enables disabled ROM-bundled IMS and cleans managed supervisor flag");
         if (Files.isExecutable(Paths.get("/bin/sh"))) {
             String liveBaseband = ".DI.4.0.1-00158-M8974AAAAANAZM-1";
             String goodBaseband = "MPSS.DI.4.0.1-00158-M8974AAAAANAZM-1";
@@ -242,9 +290,21 @@ public final class VolteManagerLogicTest {
             check(runShellGuard(deploySh, "wolverine", goodBaseband, "build_id:AAB982", "") == 0,
                     "Deploy shell accepts MPSS.DI.4.0.1 baseband and AAB982");
             check(runShellGuard(deploySh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte") == 26,
-                    "Deploy shell exits 26 when ROM-bundled com.passport.volte is installed");
+                    "Deploy shell exits 26 when active ROM-bundled com.passport.volte is installed");
+            check(runShellGuard(deploySh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte", "com.passport.volte", "test-keys") == 0,
+                    "Deploy shell passes when ROM-bundled com.passport.volte is already disabled");
             check(runShellGuard(upgradeSh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte") == 26,
-                    "Upgrade shell exits 26 when ROM-bundled com.passport.volte is installed");
+                    "Upgrade shell exits 26 when active ROM-bundled com.passport.volte is installed");
+            check(runShellGuard(upgradeSh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte", "com.passport.volte", "test-keys") == 0,
+                    "Upgrade shell passes when ROM-bundled com.passport.volte is already disabled");
+            check(runShellGuard(deployEfsOnlySh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte", "", "release-keys") == 0,
+                    "EFS-only shell accepts active ROM-bundled IMS even on release-keys");
+            check(runShellGuard(deployReplaceSh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte", "", "test-keys") == 0,
+                    "Replace deploy shell passes preflight on test-keys");
+            check(runShellGuard(deployReplaceSh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte", "", "release-keys") == 27,
+                    "Replace deploy shell exits 27 on release-keys");
+            check(runShellGuard(upgradeReplaceSh, "wolverine", liveBaseband, "build_id:AAB982", "", "com.passport.volte", "", "release-keys") == 27,
+                    "Zero-EFS upgrade-replace shell exits 27 on release-keys");
             check(runShellGuard(deploySh, "wolverine", liveBaseband, "", "") == 25,
                     "Deploy shell rejects unknown firmware");
             check(runShellGuard(deploySh, "wolverine", liveBaseband, "build_id:AAB982", "running") == 23,
@@ -370,13 +430,50 @@ public final class VolteManagerLogicTest {
 
         VolteManagerLogic.DeviceCatalogMatch arm64Cat = VolteManagerLogic.identifyDeviceCatalog(
                 "oneplus", "ONEPLUS A3000", "oneplus3", "msm8996", "arm64-v8a", 30, "test-keys");
-        check("UNSUPPORTED_64BIT_PLATFORM".equals(arm64Cat.route), "64-bit ABI blocker detected");
+        check("UNSUPPORTED_64BIT_PLATFORM".equals(arm64Cat.route), "Unverified 64-bit ABI blocker preserved");
+
+        // 9. BlackBerry Priv (venice / MSM8992 / ARM64) verified profile & guarded scripts
+        check(VolteManagerLogic.isPrivVeniceIdentity("Priv", "venice", 30), "Priv venice SDK 30 recognized");
+        check(VolteManagerLogic.isPrivVeniceIdentity("STV100-1", "venice", 30), "Priv STV100-1 SDK 30 recognized");
+        check(!VolteManagerLogic.isPrivVeniceIdentity("Priv", "venice", 31), "Priv venice SDK 31 remains unverified");
+        check(VolteManagerLogic.PROFILE_VENICE_ID.equals(VolteManagerLogic.matchVerifiedDeviceProfile("Priv", "venice", 30)),
+                "Priv venice matches blackberry-priv-venice profile");
+        check(VolteManagerLogic.isRootOperationAllowed("deploy", "Priv", "venice", 30, false),
+                "Priv venice allows deploy");
+        check(VolteManagerLogic.isRootOperationAllowed("upgrade", "Priv", "venice", 30, false),
+                "Priv venice allows upgrade");
+        check(VolteManagerLogic.isRootOperationAllowed("rollback", "Priv", "venice", 30, false),
+                "Priv venice allows rollback");
+        check(!VolteManagerLogic.isRootOperationAllowed("deploy", "ONEPLUS A3000", "oneplus3", 30, false),
+                "Unverified 64-bit device still denied deploy");
+        VolteManagerLogic.DeviceCatalogMatch privCat = VolteManagerLogic.identifyDeviceCatalog(
+                "blackberry", "Priv", "venice", "msm8992", "arm64-v8a", 30, "test-keys");
+        check("VERIFIED_PRIV_READY".equals(privCat.route)
+                && VolteManagerLogic.PROFILE_VENICE_ID.equals(privCat.familyId)
+                && privCat.prebuiltApkCompatible,
+                "Priv venice ARM64 identified as VERIFIED_PRIV_READY");
+        String privDeploySh = VolteManagerLogic.buildVeniceRootDeployScript(
+                "/data/user/0/org.octolab.qcom32volte/files/staged",
+                "/data/user/0/org.octolab.qcom32volte/files/bk");
+        check(privDeploySh.contains("venice_qmi_ctl_arm64")
+                && privDeploySh.contains("--create-ims-profile")
+                && privDeploySh.contains("--dsd-set-ims-apn")
+                && privDeploySh.contains("--provision-venice-volte")
+                && !privDeploySh.contains("--imss-enable-volte")
+                && privDeploySh.contains("AAQ289"),
+                "Priv deploy script uses WDS+DSD+Standalone DCM EFS, checks AAQ289, and never sends QMI_IMSS 0x0053");
+        String privRbSh = VolteManagerLogic.buildVeniceRootRollbackScript(
+                "/data/user/0/org.octolab.qcom32volte/files/staged");
+        check(privRbSh.contains("--rollback-venice-volte")
+                && privRbSh.contains("--delete-profile 3")
+                && privRbSh.contains("pm uninstall org.octolab.qcom32ims"),
+                "Priv rollback script cleans EFS, Profile 3, and APK symmetrically");
 
         String zhReport = VolteManagerLogic.buildReadOnlyPortingReport(
                 "samsung", "SM-G900F", "klte", "msm8974", "armeabi-v7a", 30, "test-keys",
                 "Enforcing", true, true, true, true, Boolean.TRUE, false);
         check(zhReport.contains(VolteManagerLogic.GITHUB_REPO_URL), "ZH porting report links GitHub repo");
-        check(zhReport.contains(".agents/skills/qcom32-volte/"), "ZH porting report cites built-in AI Skill");
+        check(zhReport.contains(".agents/skills/qcom-volte/"), "ZH porting report cites built-in AI Skill");
         check(zhReport.contains("samsung-galaxy-s5-klte"), "ZH porting report includes matched family");
 
         String enReport = VolteManagerLogic.buildReadOnlyPortingReport(

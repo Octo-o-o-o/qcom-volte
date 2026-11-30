@@ -14,24 +14,32 @@ import java.util.regex.Pattern;
  */
 public final class VolteManagerLogic {
     public static final String PROFILE_WOLVERINE_ID = "blackberry-passport-wolverine";
+    public static final String PROFILE_VENICE_ID = "blackberry-priv-venice";
     public static final String EXPECTED_DEVICE = "wolverine";
     public static final String EXPECTED_MODEL = "Passport";
+    public static final String VENICE_DEVICE = "venice";
     public static final int EXPECTED_SDK = 30;
     public static final int MIN_SUPPORTED_SDK = 30;
     public static final int MAX_SUPPORTED_SDK = 32;
     public static final String IMS_PKG = "org.octolab.qcom32ims";
     public static final String LEGACY_IMS_PKG = "org.passport.volteims";
     public static final String ROM_BUNDLED_IMS_PKG = "com.passport.volte";
+    public static final String ROM_IMS_SUPERVISOR_DISABLE_FLAG = "/data/local/tmp/volte-dual-v6.disabled";
+    public static final String ROM_IMS_SUPERVISOR_MARKER = "# Managed by Qcom32 VoLTE replace-rom-bundled-ims";
+    public static final String ROM_IMS_SUPERVISOR_SERVICE = "vendor.passport_ims_v165_supervisor";
     public static final String STATUS_AUTHORITY = "org.octolab.qcom32ims.status";
     public static final String ROM_BUNDLED_STATUS_AUTHORITY = "com.passport.volte.status";
     public static final String STATUS_METHOD = "get_status";
-    public static final String GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom32-volte";
+    public static final String GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom-volte";
 
     private static final String[] PASSPORT_WSERIES_DEVICES = new String[]{
             "wolverine", "oslo", "wichita", "keian", "wseries", "windermere"
     };
     private static final String[] PASSPORT_MODEL_TOKENS = new String[]{
             "passport", "sqw100", "oslo", "wichita", "keian", "windermere"
+    };
+    private static final String[] PRIV_MODEL_TOKENS = new String[]{
+            "priv", "stv100", "venice"
     };
 
     private static final Pattern PII_DIGITS = Pattern.compile("\\b\\d{11,20}\\b");
@@ -142,8 +150,8 @@ public final class VolteManagerLogic {
             this.carrierSummary = carrierSummary != null ? carrierSummary : "UNKNOWN";
 
             if (this.volteHealthy && this.romBundledIms) {
-                this.headlineZh = "VoLTE 通话栈已激活并注册就绪（ROM 已内置 " + this.imsPackageName + "；无需重复激活，已锁定防冲突）";
-                this.headlineEn = "VoLTE stack active & IMS registered (ROM-bundled " + this.imsPackageName + "; standalone activation locked)";
+                this.headlineZh = "VoLTE 通话栈已激活并注册就绪（ROM 已内置 " + this.imsPackageName + "；可直接使用，或按需替换重刷官方版）";
+                this.headlineEn = "VoLTE stack active & IMS registered (ROM-bundled " + this.imsPackageName + "; ready to use or replace with official stack)";
             } else if (this.volteHealthy) {
                 this.headlineZh = "VoLTE 通话栈已激活并注册就绪（请用系统拨号器实测通话与 4G 保持）";
                 this.headlineEn = "VoLTE stack active & IMS registered (verify with native Dialer call + LTE)";
@@ -151,8 +159,8 @@ public final class VolteManagerLogic {
                 this.headlineZh = "检测到基带/SIM 未就绪（无信号）— 可执行固定基带清理，再核查 ROM 与 AAB982 基带；不保证原值或信号恢复";
                 this.headlineEn = "Modem/SIM unavailable — Run fixed EFS cleanup and check ROM and AAB982 modem; original values and signal recovery are not guaranteed";
             } else if (this.romBundledIms) {
-                this.headlineZh = "检测到 ROM 已内置 IMS 服务（" + this.imsPackageName + "），等待 4G/IMS 注册（已锁定重复激活以防双 IMS 冲突）";
-                this.headlineEn = "ROM-bundled IMS (" + this.imsPackageName + ") detected, awaiting 4G LTE + IMS registration (standalone deploy locked)";
+                this.headlineZh = "检测到 ROM 已内置 IMS 服务（" + this.imsPackageName + "），尚未注册：可选择「仅写基带 EFS（复用内置）」或「替换重刷官方版」";
+                this.headlineEn = "ROM-bundled IMS (" + this.imsPackageName + ") detected, not yet registered: choose EFS-Only or Official Replace below";
             } else if (!isVerifiedEfsProfile) {
                 this.headlineZh = "未建档机型（EFS 写入已保护锁定；请点下方「多机型只读适配体检」并用 AI + GitHub 自助适配）";
                 this.headlineEn = "Unverified EFS profile (EFS write locked; tap '32-Bit Readiness Check' & self-adapt via AI + GitHub)";
@@ -223,9 +231,28 @@ public final class VolteManagerLogic {
         return sdkInt >= MIN_SUPPORTED_SDK && sdkInt <= MAX_SUPPORTED_SDK;
     }
 
+    private static boolean matchesPrivModelToken(String model) {
+        String mod = model == null ? "" : model.trim().toLowerCase(Locale.ROOT);
+        for (String tok : PRIV_MODEL_TOKENS) {
+            if (mod.contains(tok)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isPrivVeniceIdentity(String model, String device, int sdkInt) {
+        return sdkInt == EXPECTED_SDK
+                && VENICE_DEVICE.equalsIgnoreCase(device == null ? "" : device.trim())
+                && matchesPrivModelToken(model);
+    }
+
     public static String matchVerifiedDeviceProfile(String model, String device, int sdkInt) {
         if (isSupportedAndroidSdk(sdkInt) && EXPECTED_DEVICE.equalsIgnoreCase(device == null ? "" : device.trim()) && matchesPassportModelToken(model)) {
             return PROFILE_WOLVERINE_ID;
+        }
+        if (isPrivVeniceIdentity(model, device, sdkInt)) {
+            return PROFILE_VENICE_ID;
         }
         return null;
     }
@@ -253,13 +280,18 @@ public final class VolteManagerLogic {
             int sdkInt,
             boolean romBundledImsPresent) {
         if ("rollback".equals(mode)) {
-            return isPassportFamilyIdentity(model, device, sdkInt);
+            return isPassportFamilyIdentity(model, device, sdkInt) || isPrivVeniceIdentity(model, device, sdkInt);
+        }
+        if ("deploy_efs_only".equals(mode)
+                || "deploy_replace".equals(mode)
+                || "upgrade_replace".equals(mode)) {
+            return verifyPassportIdentity(model, device, sdkInt);
         }
         if (romBundledImsPresent) {
             return false;
         }
         if ("deploy".equals(mode) || "upgrade".equals(mode)) {
-            return verifyPassportIdentity(model, device, sdkInt);
+            return verifyPassportIdentity(model, device, sdkInt) || isPrivVeniceIdentity(model, device, sdkInt);
         }
         return false;
     }
@@ -280,14 +312,24 @@ public final class VolteManagerLogic {
         String tagsL = buildTags == null ? "" : buildTags.trim().toLowerCase(Locale.ROOT);
         boolean testKeys = tagsL.contains("test-keys");
 
+        if (isPrivVeniceIdentity(model, device, sdkInt)) {
+            return new DeviceCatalogMatch(
+                    "VERIFIED_PRIV_READY",
+                    PROFILE_VENICE_ID,
+                    "黑莓 Priv venice（ARM64 · 一台 STV100 联通/电信通话已验证）",
+                    "BlackBerry Priv venice (ARM64 · one STV100 verified on Unicom & Telecom)",
+                    "已在 LineageOS 18.1（Android 11 / AAQ289 MPSS.BO.2.6）验证一台联通 46001 与电信 46003/46011 主被叫通话、冷重启与 5.1 秒飞行模式自恢复；移动 46000 待实卡复核。",
+                    "Verified on one LineageOS 18.1 (Android 11 / AAQ289 MPSS.BO.2.6) unit with Unicom 46001 & Telecom 46003/46011 MO/MT calls, cold reboot, and 5.1s airplane recovery; China Mobile 46000 pending live check.",
+                    testKeys);
+        }
         if (abiL.startsWith("arm64")) {
             return new DeviceCatalogMatch(
                     "UNSUPPORTED_64BIT_PLATFORM",
                     "unsupported-64bit",
-                    "64 位平台（非本项目目标架构）",
-                    "64-Bit Platform (Out of Scope)",
-                    "检测到 64 位 ABI (" + cpuAbi + ")；Qcom32 VoLTE 专为缺少现代 ImsService 的高通 32 位老旗舰（MSM8974/APQ8084/MSM8926）设计。",
-                    "Detected 64-bit ABI (" + cpuAbi + "); Qcom32 VoLTE targets legacy 32-bit Qualcomm platforms (MSM8974/APQ8084/MSM8926).",
+                    "未建档 64 位平台（仅只读体检）",
+                    "Unverified 64-Bit Platform (Read-Only)",
+                    "检测到 64 位 ABI (" + cpuAbi + ")；当前仅验证了 BlackBerry Priv (venice / MSM8992)，其他 64 位机型保持只读锁定以防破坏基带。",
+                    "Detected 64-bit ABI (" + cpuAbi + "); only BlackBerry Priv (venice / MSM8992) is verified for 64-bit writes; other 64-bit devices remain read-only.",
                     testKeys);
         }
         if (devL.equals("k3gxx") || devL.equals("k3g") || modU.contains("G900H")
@@ -605,8 +647,8 @@ public final class VolteManagerLogic {
             }
             if (!romBundledClean.isEmpty()) {
                 romGate += english
-                        ? (" | ROM-bundled IMS detected (" + safeText(romBundledClean) + "); standalone deploy/upgrade locked to prevent dual-IMS conflict")
-                        : (" | 检出 ROM 已内置 IMS（" + safeText(romBundledClean) + "），已自动锁定独立激活/升级以防双 IMS 冲突");
+                        ? (" | Active ROM-bundled IMS detected (" + safeText(romBundledClean) + "); supports EFS-Only (reuse built-in) or Replace with official org.octolab.qcom32ims (test-keys, reversible)")
+                        : (" | 检出启用中的 ROM 内置 IMS（" + safeText(romBundledClean) + "），支持「仅配置基带 EFS（复用内置）」或「停用内置并替换重刷官方版（需 test-keys，可回滚）」");
             } else if (sdkInt >= 31 && isPassport) {
                 romGate += english
                         ? " | Standalone Android 12 deploy on clean ROMs is not yet live-verified"
@@ -640,7 +682,7 @@ public final class VolteManagerLogic {
                 : (english ? "WARN (Check /vendor/etc/mixer_paths.xml for Voice-MMode1)" : "待核查（建议检查 /vendor/etc/mixer_paths.xml 是否含 Voice-MMode1）");
 
         if (english) {
-            return "=== Qcom32 VoLTE Read-Only Readiness & AI Porting Report ===\n"
+            return "=== Qcom VoLTE Read-Only Readiness & AI Porting Report ===\n"
                     + "Device       : " + safeText(brand) + " " + safeText(model) + " (" + safeText(device) + ")\n"
                     + "SoC / ABI    : " + safeText(boardPlatform) + " / " + safeText(cpuAbi) + " | SDK " + sdkInt + " | SELinux=" + safeText(selinuxMode) + "\n"
                     + "Catalog Match: " + m.displayNameEn + " [" + m.familyId + "]\n"
@@ -652,16 +694,16 @@ public final class VolteManagerLogic {
                     + "  Gate 3 (Modem IMS)   : " + modemGate + "\n"
                     + "  Gate 4 (Audio HAL)   : " + audioGate + "\n\n"
                     + "[How to Adapt Your Phone Yourself with AI + GitHub]\n"
-                    + "  Why EFS write is locked: Passport's IMS APN is /pdp_profiles/profile4, whereas Samsung/Xiaomi/\n"
-                    + "  OnePlus/Sony may use profile4 for MMS or mobile data. Blindly writing it would break data/MMS.\n"
+                    + "  Why EFS write is locked: Passport's IMS APN is /pdp_profiles/profile4, Priv uses WDS profile3 +\n"
+                    + "  QMI_DSD + Standalone DCM, whereas Samsung/Xiaomi/OnePlus/Sony may use those slots for data/MMS.\n"
                     + "  1. Clone the source-available repo (PolyForm Noncommercial 1.0.0; commercial license available): " + GITHUB_REPO_URL + "\n"
                     + "  2. Open the repo folder in Claude Code, Cursor, Codex, Gemini CLI, or Antigravity\n"
-                    + "     (it includes the built-in `.agents/skills/qcom32-volte/` & `.claude/skills/qcom32-volte/` AI Skill!).\n"
+                    + "     (it includes the built-in `.agents/skills/qcom-volte/` & `.claude/skills/qcom-volte/` AI Skill!).\n"
                     + "  3. Connect USB, paste this report, and tell your AI assistant:\n"
-                    + "     \"Run the qcom32-volte 4-Gate read-only inspection on my connected " + safeText(model) + " (" + safeText(device) + "),\n"
+                    + "     \"Run the qcom-volte 4-Gate read-only inspection on my connected " + safeText(model) + " (" + safeText(device) + "),\n"
                     + "      decode /pdp_profiles/ safely without overwriting data/MMS slots, and help me build its profile.json.\"\n";
         }
-        return "=== Qcom32 VoLTE 多机型只读适配体检与 AI 自助适配报告 ===\n"
+        return "=== Qcom VoLTE 多机型只读适配体检与 AI 自助适配报告 ===\n"
                 + "当前设备   : " + safeText(brand) + " " + safeText(model) + " (" + safeText(device) + ")\n"
                 + "平台与系统 : " + safeText(boardPlatform) + " / " + safeText(cpuAbi) + " | SDK " + sdkInt + " | SELinux=" + safeText(selinuxMode) + "\n"
                 + "识别机系   : " + m.displayNameZh + " [" + m.familyId + "]\n"
@@ -673,14 +715,14 @@ public final class VolteManagerLogic {
                 + "  Gate 3 (基带引擎)   : " + modemGate + "\n"
                 + "  Gate 4 (音频通路)   : " + audioGate + "\n\n"
                 + "【如何使用 AI + GitHub 项目自行适配本机型？】\n"
-                + "  为什么默认锁定写基带：Passport 的 IMS 槽位是 /pdp_profiles/profile4，但三星 S5、小米 4、一加 1、\n"
-                + "  索尼 Z2/Z3、LG G3 等机型的 profile4 可能是彩信或上网槽位，盲写会破坏移动数据。\n"
+                + "  为什么默认锁定写基带：Passport 的 IMS 槽位是 /pdp_profiles/profile4，Priv 为 WDS profile3 + QMI_DSD + Standalone DCM；\n"
+                + "  而三星 S5、小米 4、一加 1、索尼 Z2/Z3、LG G3 等机型的槽位可能是彩信或上网配置，盲写会破坏移动数据。\n"
                 + "  项目已在 GitHub 内置多智能体 AI Skill，您可以用 AI 助手安全自助对应：\n"
                 + "  1. 在电脑克隆源码可见仓库（PolyForm Noncommercial 1.0.0 + 商业授权）：" + GITHUB_REPO_URL + "\n"
                 + "  2. 用 Claude Code、Cursor、Codex、Gemini CLI 或 Antigravity 打开仓库目录\n"
-                + "     （会自动加载仓库内置的 `.agents/skills/qcom32-volte/` 与 `.claude/skills/qcom32-volte/` 适配技能）；\n"
+                + "     （会自动加载仓库内置的 `.agents/skills/qcom-volte/` 与 `.claude/skills/qcom-volte/` 适配技能）；\n"
                 + "  3. 手机连上电脑 USB，复制本报告发给 AI 并输入：\n"
-                + "     「请按仓库内置 qcom32-volte 技能对这台 " + safeText(model) + " (" + safeText(device) + ") 执行只读 4-Gate 体检，\n"
+                + "     「请按仓库内置 qcom-volte 技能对这台 " + safeText(model) + " (" + safeText(device) + ") 执行只读 4-Gate 体检，\n"
                 + "      只读解码 /pdp_profiles/ 找出安全的 IMS 槽位并生成专属 profile.json 完成适配。」\n";
     }
 
@@ -930,12 +972,71 @@ public final class VolteManagerLogic {
     }
 
     private static String romBundledImsConflictGuardLines() {
-        return "for RPKG in " + ROM_BUNDLED_IMS_PKG + "; do\n"
-                + "  if pm path \"$RPKG\" >/dev/null 2>&1; then\n"
-                + "    echo \"ERR_ROM_BUNDLED_IMS_PRESENT:$RPKG (ROM already bundles a fork of Qcom32VolteIms; installing org.octolab.qcom32ims alongside it would create dual-IMS rild_ims0 contention)\"\n"
+        return "DIS_PKGS=$(pm list packages -d 2>/dev/null || true)\n"
+                + "for RPKG in " + ROM_BUNDLED_IMS_PKG + "; do\n"
+                + "  if pm path \"$RPKG\" >/dev/null 2>&1 && ! printf '%s\\n' \"$DIS_PKGS\" | grep -qx \"package:$RPKG\"; then\n"
+                + "    echo \"ERR_ROM_BUNDLED_IMS_PRESENT:$RPKG (Active ROM-bundled IMS detected; use EFS-only or Replace-ROM-IMS mode instead)\"\n"
                 + "    exit 26\n"
                 + "  fi\n"
                 + "done\n";
+    }
+
+    private static String testKeysGuardLines() {
+        return "BUILD_TAGS=$(getprop ro.build.tags)\n"
+                + "case \"$BUILD_TAGS\" in\n"
+                + "  *test-keys*) ;;\n"
+                + "  *) echo \"ERR_RELEASE_KEYS_INCOMPATIBLE:ro.build.tags=$BUILD_TAGS (Use EFS-only mode on non-test-keys ROMs)\"; exit 27 ;;\n"
+                + "esac\n";
+    }
+
+    private static String replaceRomBundledPreambleLines() {
+        return "CREATED_SUP_FLAG=0\n"
+                + "DISABLED_BUNDLED=''\n"
+                + "wait_pkg_restrictions_flush() {\n"
+                + "  OLD_MT=\"$1\"\n"
+                + "  if [ -z \"$OLD_MT\" ]; then sync || true; return 0; fi\n"
+                + "  I=0\n"
+                + "  while [ \"$I\" -lt 24 ]; do\n"
+                + "    CUR_MT=$(stat -c %Y /data/system/users/0/package-restrictions.xml 2>/dev/null || true)\n"
+                + "    if [ -n \"$CUR_MT\" ] && [ \"$CUR_MT\" != \"$OLD_MT\" ]; then break; fi\n"
+                + "    sleep 0.5\n"
+                + "    I=$((I + 1))\n"
+                + "  done\n"
+                + "  sync || true\n"
+                + "}\n"
+                + "restore_bundled() {\n"
+                + "  OLD_PR=$(stat -c %Y /data/system/users/0/package-restrictions.xml 2>/dev/null || true)\n"
+                + "  for RPKG in $DISABLED_BUNDLED; do\n"
+                + "    pm enable --user 0 \"$RPKG\" >/dev/null 2>&1 || pm enable \"$RPKG\" >/dev/null 2>&1 || true\n"
+                + "  done\n"
+                + "  if [ -n \"$DISABLED_BUNDLED\" ]; then wait_pkg_restrictions_flush \"$OLD_PR\"; fi\n"
+                + "  if [ \"$CREATED_SUP_FLAG\" = \"1\" ] && [ -f " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " ] && grep -q 'Qcom32 VoLTE' " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " 2>/dev/null; then\n"
+                + "    rm -f " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " && sync || true\n"
+                + "  fi\n"
+                + "}\n"
+                + "DIS_PKGS=$(pm list packages -d 2>/dev/null || true)\n"
+                + "ACTIVE_BUNDLED=''\n"
+                + "for RPKG in " + ROM_BUNDLED_IMS_PKG + "; do\n"
+                + "  if pm path \"$RPKG\" >/dev/null 2>&1 && ! printf '%s\\n' \"$DIS_PKGS\" | grep -qx \"package:$RPKG\"; then\n"
+                + "    ACTIVE_BUNDLED=\"$ACTIVE_BUNDLED $RPKG\"\n"
+                + "  fi\n"
+                + "done\n"
+                + "if [ -n \"$ACTIVE_BUNDLED\" ]; then\n"
+                + "  if [ ! -e " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " ]; then\n"
+                + "    printf '%s\\n' '" + ROM_IMS_SUPERVISOR_MARKER + "' > " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + "\n"
+                + "    chmod 0644 " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " && sync\n"
+                + "    CREATED_SUP_FLAG=1\n"
+                + "  fi\n"
+                + "  stop " + ROM_IMS_SUPERVISOR_SERVICE + " 2>/dev/null || true\n"
+                + "  OLD_PR=$(stat -c %Y /data/system/users/0/package-restrictions.xml 2>/dev/null || true)\n"
+                + "  for RPKG in $ACTIVE_BUNDLED; do\n"
+                + "    am broadcast -n \"$RPKG/.VolteAdminReceiver\" -a \"$RPKG.ACTION_ADMIN\" --es op clear_override --es cmd clear_override --include-stopped-packages >/dev/null 2>&1 || true\n"
+                + "    rm -f \"/data/user_de/0/com.android.phone/files/carrierconfig-$RPKG-\"*.xml /data/user_de/0/com.android.phone/files/*override*.xml || true\n"
+                + "    if ! pm disable-user --user 0 \"$RPKG\"; then restore_bundled; exit 28; fi\n"
+                + "    DISABLED_BUNDLED=\"$DISABLED_BUNDLED $RPKG\"\n"
+                + "  done\n"
+                + "  wait_pkg_restrictions_flush \"$OLD_PR\"\n"
+                + "fi\n";
     }
 
     public static String buildRootDeployScript(String appStagedDir, String backupDir) {
@@ -963,6 +1064,49 @@ public final class VolteManagerLogic {
                 + "echo 'DEPLOY_STAGE6A_AND_APK_OK'\n";
     }
 
+    public static String buildRootDeployEfsOnlyScript(String appStagedDir, String backupDir) {
+        String stageQuoted = quoteSh(appStagedDir);
+        String backupQuoted = quoteSh(backupDir);
+        return "set -e\n"
+                + verifiedDeployGuardLines()
+                + passportDeploySafetyGuardLines()
+                + "TMP_PROV='/data/local/tmp/pp_regconfig_provision_v6'\n"
+                + "trap 'rm -f /data/local/tmp/pp_regconfig_provision_v6' EXIT\n"
+                + "mkdir -p " + backupQuoted + "\n"
+                + "cp " + stageQuoted + "/pp_regconfig_provision_v6 \"$TMP_PROV\"\n"
+                + "chmod 0700 \"$TMP_PROV\"\n"
+                + "\"$TMP_PROV\" --inspect-state > " + backupQuoted + "/efs-inspect-before.txt\n"
+                + "\"$TMP_PROV\" --provision-stage6a > " + backupQuoted + "/efs-provision-stage6a.txt\n"
+                + "cat " + backupQuoted + "/efs-provision-stage6a.txt\n"
+                + "echo 'DEPLOY_STAGE6A_EFS_ONLY_OK'\n";
+    }
+
+    public static String buildRootDeployReplaceRomImsScript(String appStagedDir, String backupDir) {
+        String stageQuoted = quoteSh(appStagedDir);
+        String backupQuoted = quoteSh(backupDir);
+        return "set -e\n"
+                + verifiedDeployGuardLines()
+                + testKeysGuardLines()
+                + passportDeploySafetyGuardLines()
+                + "TMP_PROV='/data/local/tmp/pp_regconfig_provision_v6'\n"
+                + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
+                + "trap 'rm -f /data/local/tmp/pp_regconfig_provision_v6 /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
+                + legacyCleanupLines()
+                + "mkdir -p " + backupQuoted + "\n"
+                + "cp " + stageQuoted + "/pp_regconfig_provision_v6 \"$TMP_PROV\"\n"
+                + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"
+                + "chmod 0700 \"$TMP_PROV\"\n"
+                + "chmod 0644 \"$TMP_APK\"\n"
+                + replaceRomBundledPreambleLines()
+                + "if ! pm install -r \"$TMP_APK\"; then restore_bundled; echo 'ERR_OFFICIAL_APK_INSTALL_FAILED_ZERO_EFS'; exit 29; fi\n"
+                + "\"$TMP_PROV\" --inspect-state > " + backupQuoted + "/efs-inspect-before.txt\n"
+                + "\"$TMP_PROV\" --provision-stage6a > " + backupQuoted + "/efs-provision-stage6a.txt\n"
+                + "cat " + backupQuoted + "/efs-provision-stage6a.txt\n"
+                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
+                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op apply_override --es cmd apply_override --ez reboot_required true --include-stopped-packages\n"
+                + "echo 'DEPLOY_STAGE6A_AND_REPLACE_ROM_IMS_OK'\n";
+    }
+
     public static String buildRootUpgradeApkScript(String appStagedDir) {
         String stageQuoted = quoteSh(appStagedDir);
         return "set -e\n"
@@ -979,6 +1123,23 @@ public final class VolteManagerLogic {
                 + "echo 'UPGRADE_APK_OK'\n";
     }
 
+    public static String buildRootUpgradeReplaceRomImsScript(String appStagedDir) {
+        String stageQuoted = quoteSh(appStagedDir);
+        return "set -e\n"
+                + verifiedDeployGuardLines()
+                + testKeysGuardLines()
+                + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
+                + "trap 'rm -f /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
+                + legacyCleanupLines()
+                + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"
+                + "chmod 0644 \"$TMP_APK\"\n"
+                + replaceRomBundledPreambleLines()
+                + "if ! pm install -r \"$TMP_APK\"; then restore_bundled; echo 'ERR_OFFICIAL_APK_INSTALL_FAILED_ZERO_EFS'; exit 29; fi\n"
+                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
+                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op apply_override --es cmd apply_override --ez reboot_required true --include-stopped-packages\n"
+                + "echo 'UPGRADE_REPLACE_ROM_IMS_OK'\n";
+    }
+
     public static String buildRootRollbackScript(String appStagedDir) {
         String stageQuoted = quoteSh(appStagedDir);
         return "set -e\n"
@@ -990,15 +1151,127 @@ public final class VolteManagerLogic {
                 + "(timeout 8 content call --uri content://org.octolab.qcom32ims.status --method clear_override || true) >/dev/null 2>&1 || true\n"
                 + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
                 + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op clear_override --es cmd clear_override --include-stopped-packages || true\n"
-                + "rm -f /data/user_de/0/com.android.phone/files/carrierconfig-org.octolab.qcom32ims-*.xml /data/user_de/0/com.android.phone/files/*override*.xml || true\n"
+                + "rm -f /data/user_de/0/com.android.phone/files/carrierconfig-org.octolab.qcom32ims-*.xml "
+                + "/data/user_de/0/com.android.phone/files/carrierconfig-com.passport.volte-*.xml "
+                + "/data/user_de/0/com.android.phone/files/*override*.xml || true\n"
                 + "sync || true\n"
                 + "sleep 1\n"
                 + "pm uninstall org.octolab.qcom32ims || true\n"
+                + "OLD_PR=$(stat -c %Y /data/system/users/0/package-restrictions.xml 2>/dev/null || true)\n"
+                + "RESTORED_ANY=0\n"
+                + "for RPKG in " + ROM_BUNDLED_IMS_PKG + "; do\n"
+                + "  if pm path \"$RPKG\" >/dev/null 2>&1; then\n"
+                + "    pm enable --user 0 \"$RPKG\" >/dev/null 2>&1 || pm enable \"$RPKG\" >/dev/null 2>&1 || true\n"
+                + "    RESTORED_ANY=1\n"
+                + "  fi\n"
+                + "done\n"
+                + "if [ \"$RESTORED_ANY\" = \"1\" ] && [ -n \"$OLD_PR\" ]; then\n"
+                + "  I=0\n"
+                + "  while [ \"$I\" -lt 24 ]; do\n"
+                + "    CUR_PR=$(stat -c %Y /data/system/users/0/package-restrictions.xml 2>/dev/null || true)\n"
+                + "    if [ -n \"$CUR_PR\" ] && [ \"$CUR_PR\" != \"$OLD_PR\" ]; then break; fi\n"
+                + "    sleep 0.5\n"
+                + "    I=$((I + 1))\n"
+                + "  done\n"
+                + "  sync || true\n"
+                + "fi\n"
+                + "if [ -f " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " ] && grep -q 'Qcom32 VoLTE' " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " 2>/dev/null; then\n"
+                + "  rm -f " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " && sync || true\n"
+                + "fi\n"
                 + "setprop persist.radio.fallbackmode '' || true\n"
                 + "cp " + stageQuoted + "/pp_regconfig_provision_v6 \"$TMP_PROV\"\n"
                 + "chmod 0700 \"$TMP_PROV\"\n"
                 + "\"$TMP_PROV\" --rollback-all\n"
                 + "echo 'ROLLBACK_OK'\n";
+    }
+
+    private static String veniceDeviceGuardLines() {
+        return "DEV=$(getprop ro.product.device)\n"
+                + "case \"$DEV\" in\n"
+                + "  venice) ;;\n"
+                + "  *) echo \"ERR_UNVERIFIED_VENICE_DEVICE:$DEV\"; exit 21 ;;\n"
+                + "esac\n";
+    }
+
+    private static String veniceDeploySafetyGuardLines() {
+        return "SIM_ST=$(getprop gsm.sim.state)\n"
+                + "case \"$SIM_ST\" in\n"
+                + "  *LOADED*) ;;\n"
+                + "  *) echo \"ERR_SIM_NOT_LOADED:gsm.sim.state=$SIM_ST\"; exit 22 ;;\n"
+                + "esac\n"
+                + "BB_VER=$(getprop gsm.version.baseband)\n"
+                + "case \"$BB_VER\" in\n"
+                + "  *M8994FAAAANAZM*|*BO.2.6*) ;;\n"
+                + "  *) echo \"ERR_INCOMPATIBLE_PRIV_BASEBAND:baseband=$BB_VER (Expected AAQ289 MPSS.BO.2.6 / M8994FAAAANAZM)\"; exit 24 ;;\n"
+                + "esac\n"
+                + "FW_TXT=$(cat /firmware/image/contents.txt /firmware/IMAGE/CONTENTS.TXT /vendor/firmware_mnt/image/contents.txt 2>/dev/null || true)\n"
+                + "if ! printf '%s\\n' \"$FW_TXT\" | grep -iqE '^[[:space:]]*build_id[[:space:]]*:[[:space:]]*AAQ289([[:space:]]|$)'; then\n"
+                + "  echo \"ERR_UNVERIFIED_PRIV_FIRMWARE_BUILD_ID:AAQ289 is required\"; exit 25\n"
+                + "fi\n";
+    }
+
+    public static String buildVeniceRootDeployScript(String appStagedDir, String backupDir) {
+        String stageQuoted = quoteSh(appStagedDir);
+        String backupQuoted = quoteSh(backupDir);
+        return "set -e\n"
+                + veniceDeviceGuardLines()
+                + testKeysGuardLines()
+                + veniceDeploySafetyGuardLines()
+                + "TMP_PROV='/data/local/tmp/venice_efs_provision_arm64'\n"
+                + "TMP_QMI='/data/local/tmp/venice_qmi_ctl_arm64'\n"
+                + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
+                + "trap 'rm -f /data/local/tmp/venice_efs_provision_arm64 /data/local/tmp/venice_qmi_ctl_arm64 /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
+                + "mkdir -p " + backupQuoted + "\n"
+                + "cp " + stageQuoted + "/venice_efs_provision_arm64 \"$TMP_PROV\"\n"
+                + "cp " + stageQuoted + "/venice_qmi_ctl_arm64 \"$TMP_QMI\"\n"
+                + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"
+                + "chmod 0700 \"$TMP_PROV\" \"$TMP_QMI\"\n"
+                + "chmod 0644 \"$TMP_APK\"\n"
+                + "\"$TMP_PROV\" --inspect-state > " + backupQuoted + "/venice-efs-inspect-before.txt\n"
+                + "\"$TMP_QMI\" --create-ims-profile > " + backupQuoted + "/venice-wds-profile.txt\n"
+                + "\"$TMP_QMI\" --dsd-set-ims-apn > " + backupQuoted + "/venice-dsd-apn.txt\n"
+                + "\"$TMP_PROV\" --provision-venice-volte > " + backupQuoted + "/venice-efs-provision.txt\n"
+                + "cat " + backupQuoted + "/venice-efs-provision.txt\n"
+                + "pm install -r \"$TMP_APK\"\n"
+                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
+                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op apply_override --es cmd apply_override --ez reboot_required true --include-stopped-packages\n"
+                + "echo 'DEPLOY_VENICE_VOLTE_AND_APK_OK'\n";
+    }
+
+    public static String buildVeniceRootUpgradeApkScript(String appStagedDir) {
+        String stageQuoted = quoteSh(appStagedDir);
+        return "set -e\n"
+                + veniceDeviceGuardLines()
+                + testKeysGuardLines()
+                + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
+                + "trap 'rm -f /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
+                + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"
+                + "chmod 0644 \"$TMP_APK\"\n"
+                + "pm install -r \"$TMP_APK\"\n"
+                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
+                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op apply_override --es cmd apply_override --include-stopped-packages\n"
+                + "echo 'UPGRADE_VENICE_APK_OK'\n";
+    }
+
+    public static String buildVeniceRootRollbackScript(String appStagedDir) {
+        String stageQuoted = quoteSh(appStagedDir);
+        return "set -e\n"
+                + veniceDeviceGuardLines()
+                + "TMP_PROV='/data/local/tmp/venice_efs_provision_arm64'\n"
+                + "TMP_QMI='/data/local/tmp/venice_qmi_ctl_arm64'\n"
+                + "trap 'rm -f /data/local/tmp/venice_efs_provision_arm64 /data/local/tmp/venice_qmi_ctl_arm64' EXIT\n"
+                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
+                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op clear_override --es cmd clear_override --include-stopped-packages || true\n"
+                + "rm -f /data/user_de/0/com.android.phone/files/carrierconfig-org.octolab.qcom32ims-*.xml "
+                + "/data/user_de/0/com.android.phone/files/*override*.xml || true\n"
+                + "sync || true\n"
+                + "pm uninstall org.octolab.qcom32ims || true\n"
+                + "cp " + stageQuoted + "/venice_efs_provision_arm64 \"$TMP_PROV\"\n"
+                + "cp " + stageQuoted + "/venice_qmi_ctl_arm64 \"$TMP_QMI\"\n"
+                + "chmod 0700 \"$TMP_PROV\" \"$TMP_QMI\"\n"
+                + "\"$TMP_PROV\" --rollback-venice-volte\n"
+                + "\"$TMP_QMI\" --delete-profile 3 || true\n"
+                + "echo 'ROLLBACK_VENICE_OK'\n";
     }
 
     public static byte[] utf8Bytes(String s) {
