@@ -59,7 +59,13 @@ public final class MainActivity extends Activity {
     private static final int COLOR_DANGER = Color.parseColor("#984B3E");
 
     private static final String[] BUNDLED_ASSET_NAMES = new String[]{
-            "pp_regconfig_provision_v6", "libimsa_probe.so", "Qcom32VolteIms.apk"
+            "pp_regconfig_provision_v6",
+            "libimsa_probe.so",
+            "venice_efs_provision_arm64",
+            "venice_diag_inspect_arm64",
+            "venice_qmi_ctl_arm64",
+            "libimsa_probe_arm64.so",
+            "Qcom32VolteIms.apk"
     };
 
     private static final class ProviderStatusResult {
@@ -276,33 +282,34 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshLabels() {
+        boolean isVenice = VolteManagerLogic.isPrivVeniceIdentity(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
         if (englishMode) {
-            titleView.setText("Qcom32 VoLTE & IMS Stack");
-            subtitleView.setText("OCTOLAB · Android 11 / 12 · IMS v2.11 · one wolverine unit verified");
+            titleView.setText("Qcom VoLTE & IMS Stack");
+            subtitleView.setText("OCTOLAB · Multi-ABI (ARM32 + ARM64) · Android 11 / 12 · IMS v2.11");
             langButton.setText("中文");
             refreshButton.setText("Check Live VoLTE & SIM Status");
-            readinessButton.setText("32-Bit Device Identification & AI Porting Check (Read-Only)");
+            readinessButton.setText("Multi-Device Identification & AI Porting Check (Read-Only)");
             deployButton.setText(romBundledImsDetected
                     ? "Provision / Replace VoLTE (ROM IMS · Root)"
-                    : "Activate VoLTE (wolverine · Root)");
+                    : (isVenice ? "Activate VoLTE (Priv venice ARM64 · Root)" : "Activate VoLTE (Passport wolverine · Root)"));
             upgradeButton.setText(romBundledImsDetected
                     ? "Replace ROM IMS with Official APK (Zero EFS)"
-                    : "Update Qcom32VolteIms Bridge APK Only (Zero EFS Write)");
+                    : "Update Multi-ABI QcomVoLTE IMS Bridge APK (Zero EFS Write)");
             rollbackButton.setText("Run Fixed EFS Cleanup & Uninstall");
             copyButton.setText("Copy Redacted Diagnostic / Porting Report");
             licenseNoteView.setText("Source-available: PolyForm Noncommercial 1.0.0; commercial license available: octoooo@octoooo.com");
         } else {
-            titleView.setText("Qcom32 VoLTE 通话栈管理端");
-            subtitleView.setText("OCTOLAB · Android 11 / 12 · IMS v2.11 · 仅一台 wolverine 已验证");
+            titleView.setText("Qcom VoLTE 通话栈管理端");
+            subtitleView.setText("OCTOLAB · 32/64 位双架构 · Android 11 / 12 · IMS v2.11");
             langButton.setText("English");
             refreshButton.setText("检查当前 SIM / 4G / VoLTE 状态");
             readinessButton.setText("多机型识别与只读适配体检（AI + GitHub 自助适配）");
             deployButton.setText(romBundledImsDetected
                     ? "配置 / 替换重刷 VoLTE（ROM 内置 IMS · 需 Root）"
-                    : "激活 VoLTE（wolverine · 需 Root）");
+                    : (isVenice ? "激活 VoLTE（Priv venice 64位 · 需 Root）" : "激活 VoLTE（Passport wolverine · 需 Root）"));
             upgradeButton.setText(romBundledImsDetected
                     ? "停用内置并替换官方 APK（零 EFS · 需重启）"
-                    : "仅原位更新 Qcom32VolteIms 桥接 APK（零 EFS 写入）");
+                    : "仅原位更新多架构 IMS 桥接 APK（零 EFS 写入）");
             rollbackButton.setText("执行固定基带清理并卸载桥接服务");
             copyButton.setText("复制脱敏诊断 / 适配体检摘要");
             licenseNoteView.setText("源码可见：PolyForm Noncommercial 1.0.0 + 商业授权：octoooo@octoooo.com");
@@ -576,7 +583,9 @@ public final class MainActivity extends Activity {
 
             runOnUiThread(() -> {
                 statusBadgeView.setText((englishMode ? match.displayNameEn : match.displayNameZh) + " · " + match.route);
-                statusBadgeView.setTextColor("VERIFIED_PASSPORT_READY".equals(match.route) ? COLOR_ACCENT : COLOR_TEXT);
+                statusBadgeView.setTextColor(
+                        ("VERIFIED_PASSPORT_READY".equals(match.route) || "VERIFIED_PRIV_READY".equals(match.route))
+                                ? COLOR_ACCENT : COLOR_TEXT);
                 logView.setText(cleanReport);
                 lastSanitizedReport = cleanReport;
                 setBusy(false);
@@ -689,12 +698,15 @@ public final class MainActivity extends Activity {
                             : "当前手机没有本地 su (Magisk) 权限。若是纯净 LineageOS 18.1 / 19.1，请连电脑使用 Qcom32 VoLTE 桌面激活器（走自带 ADB Root）。");
                 }
                 File staged = stageVerifiedAssets();
+                boolean isVenice = VolteManagerLogic.isPrivVeniceIdentity(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
                 String script;
                 if ("deploy".equals(mode) || "deploy_efs_only".equals(mode) || "deploy_replace".equals(mode)) {
                     String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
                     File backupDir = new File(getFilesDir(), "efs-backups/backup-" + stamp);
                     backupDir.mkdirs();
-                    if ("deploy_efs_only".equals(mode)) {
+                    if (isVenice) {
+                        script = VolteManagerLogic.buildVeniceRootDeployScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                    } else if ("deploy_efs_only".equals(mode)) {
                         script = VolteManagerLogic.buildRootDeployEfsOnlyScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
                     } else if ("deploy_replace".equals(mode)) {
                         script = VolteManagerLogic.buildRootDeployReplaceRomImsScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
@@ -704,9 +716,13 @@ public final class MainActivity extends Activity {
                 } else if ("upgrade_replace".equals(mode)) {
                     script = VolteManagerLogic.buildRootUpgradeReplaceRomImsScript(staged.getAbsolutePath());
                 } else if ("upgrade".equals(mode)) {
-                    script = VolteManagerLogic.buildRootUpgradeApkScript(staged.getAbsolutePath());
+                    script = isVenice
+                            ? VolteManagerLogic.buildVeniceRootUpgradeApkScript(staged.getAbsolutePath())
+                            : VolteManagerLogic.buildRootUpgradeApkScript(staged.getAbsolutePath());
                 } else {
-                    script = VolteManagerLogic.buildRootRollbackScript(staged.getAbsolutePath());
+                    script = isVenice
+                            ? VolteManagerLogic.buildVeniceRootRollbackScript(staged.getAbsolutePath())
+                            : VolteManagerLogic.buildRootRollbackScript(staged.getAbsolutePath());
                 }
                 String out = execRoot(script);
                 String redacted = VolteManagerLogic.redactSensitiveDigits(out);

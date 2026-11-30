@@ -1,8 +1,9 @@
 const LEGACY_HOSTS = new Set([
+  'qcom32-volte.octoooo.com',
   'passport-volte.octoooo.com',
   'passport-android11-volte.octoooo.com',
 ]);
-const CANONICAL_HOST = 'qcom32-volte.octoooo.com';
+const CANONICAL_HOST = 'qcom-volte.octoooo.com';
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',

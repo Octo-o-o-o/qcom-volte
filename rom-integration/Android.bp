@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Free for personal & 100% noncommercial community ROMs; commercial use (paid ROMs or pre-flashed phone sales) requires a paid license from OctoLab (octoooo@octoooo.com).
-// Drop into packages/services/Qcom32VolteIms/Android.bp inside a LineageOS 18.1 / 19.1 (Android 11 / 12) 32-bit Qualcomm tree.
+// Drop into packages/services/Qcom32VolteIms/Android.bp inside a LineageOS 18.1 / 19.1 (Android 11 / 12) 32-bit or 64-bit Qualcomm tree (MSM8974 / MSM8992).
 
 cc_binary {
     name: "libimsa_probe.so",
     srcs: [
         "jni/imsa_probe_v3.c",
-        "jni/imsa_probe_v3_main.c",
     ],
+    arch: {
+        arm: {
+            srcs: ["jni/imsa_probe_v3_main.c"],
+        },
+        arm64: {
+            srcs: ["jni/imsa_probe_arm64_main.c"],
+        },
+    },
     cflags: [
         "-Wall",
         "-Wextra",
@@ -18,7 +25,7 @@ cc_binary {
         "libc",
         "libdl",
     ],
-    compile_multilib: "32",
+    compile_multilib: "first",
     stem: "libimsa_probe.so",
     system_ext_specific: true,
     proprietary: false,

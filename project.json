@@ -1,28 +1,37 @@
 {
-  "name": "qcom32-volte",
-  "version": "1.2.10",
+  "name": "qcom-volte",
+  "version": "2.0.0",
   "desktop_revision": 1,
   "ims_service_package": "org.octolab.qcom32ims",
   "ims_service_version": "2.11-qcom32-volte",
   "manager_app_package": "org.octolab.qcom32volte",
-  "manager_app_version": "1.2.10-r1",
-  "manager_app_version_code": 130,
+  "manager_app_version": "2.0.0-r1",
+  "manager_app_version_code": 200,
   "state": "public_release",
-  "repository": "https://github.com/Octo-o-o-o/qcom32-volte",
+  "repository": "https://github.com/Octo-o-o-o/qcom-volte",
+  "legacy_repositories": [
+    "https://github.com/Octo-o-o-o/qcom32-volte"
+  ],
   "sister_repository": "https://github.com/Octo-o-o-o/bb10-volte",
-  "website": "https://qcom32-volte.octoooo.com/",
+  "website": "https://qcom-volte.octoooo.com/",
   "legacy_website_redirects": [
+    "https://qcom32-volte.octoooo.com/",
     "https://passport-volte.octoooo.com/"
   ],
   "sister_website": "https://bb10-volte.octoooo.com/",
-  "downloads_mirror": "https://qcom32-downloads.octoooo.com",
+  "downloads_mirror": "https://qcom-downloads.octoooo.com",
+  "legacy_downloads_mirrors": [
+    "https://qcom32-downloads.octoooo.com",
+    "https://passport-downloads.octoooo.com"
+  ],
   "license": "PolyForm-Noncommercial-1.0.0 OR Commercial",
   "commercial_license_contact": "octoooo@octoooo.com",
   "target_architecture": {
-    "soc_family": "32-bit Qualcomm Snapdragon Legacy Platforms (MSM8974 / APQ8084 / MSM8926)",
-    "os": "Android 11 / 12 (LineageOS 18.1 / 19.1, API 30-32, ARM32)",
+    "soc_family": "Legacy Qualcomm Snapdragon Platforms (32-bit MSM8974 / APQ8084 / MSM8926 & 64-bit MSM8992)",
+    "os": "Android 11 / 12 (LineageOS 18.1 / 19.1, API 30-32, Multi-ABI armeabi-v7a + arm64-v8a)",
     "verified_device_profiles": [
-      "blackberry-passport-wolverine"
+      "blackberry-passport-wolverine",
+      "blackberry-priv-venice"
     ]
   }
 }

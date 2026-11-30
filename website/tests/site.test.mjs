@@ -11,6 +11,9 @@ const dist = path.join(root, 'dist');
 
 test('verification scope distinguishes calls, registration and unimplemented features', () => {
   assert.match(VERIFICATION_SCOPE.verifiedCalls, /46001/);
+  assert.match(VERIFICATION_SCOPE.priv, /venice/);
+  assert.match(VERIFICATION_SCOPE.priv, /46003\/46011/);
+  assert.match(VERIFICATION_SCOPE.priv, /pending live SIM check/i);
   assert.match(VERIFICATION_SCOPE.android12, /com\.passport\.volte/);
   assert.match(VERIFICATION_SCOPE.android12, /not yet live-verified/);
   assert.match(VERIFICATION_SCOPE.telecom, /one 46011 unit.*speakerphone.*silent earpiece/);
@@ -20,17 +23,17 @@ test('verification scope distinguishes calls, registration and unimplemented fea
   assert.equal(VERIFICATION_SCOPE.oldReleaseHasEditionGate, false);
 });
 
-test('bilingual pages warn about unverified editions, EFS backup and old release gate', async () => {
+test('bilingual pages warn about unverified editions, EFS backup, Priv scope and old release gate', async () => {
   for (const rel of ['index.html', 'guide.html', 'en/index.html', 'en/guide.html']) {
     const html = await readFile(path.join(dist, rel), 'utf8');
     assert.match(html, /oslo/);
+    assert.match(html, /venice/);
     assert.match(html, /46001/);
     assert.match(html, /46003/);
     assert.match(html, /149/);
     assert.match(html, /v1\.2\.4-r1/);
     assert.match(html, /v1\.2\.5-r1/);
     assert.ok(html.includes(RELEASE_TAG));
-    assert.match(html, /oslo/);
     assert.match(html, /wichita/);
     assert.match(html, /keian/);
     assert.match(html, /wseries/);
@@ -39,7 +42,7 @@ test('bilingual pages warn about unverified editions, EFS backup and old release
     assert.match(html, /modemst2/);
     assert.match(html, /fsg/);
     assert.doesNotMatch(html, /全系|all editions supported/i);
-    for (const match of html.matchAll(/https:\/\/(?:qcom32-downloads\.octoooo\.com|github\.com\/Octo-o-o-o\/qcom32-volte\/releases\/download)\/([^"\s]+)/g)) {
+    for (const match of html.matchAll(/https:\/\/(?:qcom-downloads\.octoooo\.com|github\.com\/Octo-o-o-o\/qcom-volte\/releases\/download)\/([^"\s]+)/g)) {
       assert.ok(match[1].startsWith(`${RELEASE_TAG}/`), `stale download path in ${rel}`);
     }
     if (rel.startsWith('en/')) {
@@ -62,13 +65,16 @@ test('bilingual pages warn about unverified editions, EFS backup and old release
   }
 });
 
-test('guides explain combined preflight and fixed rollback limitations', async () => {
+test('guides explain combined preflight, Priv venice AAQ289 and fixed rollback limitations', async () => {
   for (const rel of ['guide.html', 'en/guide.html']) {
     const html = await readFile(path.join(dist, rel), 'utf8');
     assert.match(html, /\.DI\.4\.0\.1-00158-M8974AAAAANAZM-1/);
     assert.match(html, /AAAAANAZM/);
     assert.match(html, /AAB982/);
+    assert.match(html, /AAQ289/);
+    assert.match(html, /MPSS\.BO\.2\.6/);
     assert.match(html, /(?:离线\/模拟验证|offline or with mocks only)/);
+    assert.match(html, /id="priv"/);
     assert.match(html, /id="radio-diagnostics"/);
     assert.match(html, /id="android12"/);
     assert.match(html, /com\.passport\.volte/);
@@ -112,26 +118,30 @@ test('Chinese and English pages maintain symmetric section anchor IDs for langua
   assert.deepEqual(collectIds(zhGuide), collectIds(enGuide));
 });
 
-test('pages use canonical qcom32-volte.octoooo.com domain and cross-link bb10-volte', async () => {
+test('pages use canonical qcom-volte.octoooo.com domain and cross-link bb10-volte', async () => {
   for (const rel of ['index.html', 'guide.html', '404.html', 'en/index.html', 'en/guide.html', 'en/404.html', 'robots.txt', 'sitemap.xml']) {
     const content = await readFile(path.join(dist, rel), 'utf8');
     assert.equal(content.includes('passport-volte.octoooo.com'), false, `stale legacy domain in ${rel}`);
+    assert.equal(content.includes('qcom32-volte.octoooo.com'), false, `stale legacy domain in ${rel}`);
     assert.equal(content.includes('passport-android11-volte.octoooo.com'), false, `stale intermediate domain in ${rel}`);
     assert.equal(content.includes('passport-downloads.octoooo.com'), false, `stale legacy mirror in ${rel}`);
+    assert.equal(content.includes('qcom32-downloads.octoooo.com'), false, `stale legacy mirror in ${rel}`);
     assert.equal(content.includes('Octo-o-o-o/passport-android11-volte'), false, `stale legacy repo in ${rel}`);
+    assert.equal(content.includes('Octo-o-o-o/qcom32-volte'), false, `stale legacy repo in ${rel}`);
   }
   for (const rel of ['index.html', 'en/index.html']) {
     const html = await readFile(path.join(dist, rel), 'utf8');
-    assert.match(html, /https:\/\/qcom32-volte\.octoooo\.com\//);
+    assert.match(html, /https:\/\/qcom-volte\.octoooo\.com\//);
     assert.match(html, /https:\/\/bb10-volte\.octoooo\.com\//);
     assert.match(html, /https:\/\/github\.com\/Octo-o-o-o\/bb10-volte/);
-    assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/qcom32-volte-1.2.10-r1-windows-x64.exe`));
-    assert.ok(html.includes(`${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom32-volte-1.2.10-r1-windows-x64.exe`));
-    assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/Qcom32VolteIms-2.11-r1-platform.apk`));
+    assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/qcom-volte-2.0.0-r1-windows-x64.exe`));
+    assert.ok(html.includes(`${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom-volte-2.0.0-r1-windows-x64.exe`));
+    assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/QcomVolteIms-2.11-r1-platform.apk`));
     assert.ok(html.includes('oslo'));
+    assert.ok(html.includes('venice'));
     assert.ok(html.includes('imsqmidaemon'));
     assert.ok(html.includes('com.passport.volte'));
-    assert.ok(html.includes('.agents/skills/qcom32-volte'));
+    assert.ok(html.includes('.agents/skills/qcom-volte'));
   }
 });
 
@@ -146,34 +156,36 @@ test('all bilingual pages enforce PolyForm-Noncommercial-1.0.0 + Commercial dual
   }
 });
 
-test('worker 301-redirects legacy passport-volte.octoooo.com to qcom32-volte.octoooo.com', async () => {
-  const redirectRes = await worker.fetch(new Request('https://passport-volte.octoooo.com/en/guide?from=old'), {
-    ASSETS: { fetch: async () => new Response('unexpected') },
-  });
-  assert.equal(redirectRes.status, 301);
-  assert.equal(redirectRes.headers.get('location'), 'https://qcom32-volte.octoooo.com/en/guide?from=old');
+test('worker 301-redirects legacy qcom32-volte and passport-volte domains to qcom-volte.octoooo.com', async () => {
+  for (const legacyHost of ['qcom32-volte.octoooo.com', 'passport-volte.octoooo.com']) {
+    const redirectRes = await worker.fetch(new Request(`https://${legacyHost}/en/guide?from=old`), {
+      ASSETS: { fetch: async () => new Response('unexpected') },
+    });
+    assert.equal(redirectRes.status, 301);
+    assert.equal(redirectRes.headers.get('location'), 'https://qcom-volte.octoooo.com/en/guide?from=old');
+  }
 
-  const canonicalRes = await worker.fetch(new Request('https://qcom32-volte.octoooo.com/guide'), {
+  const canonicalRes = await worker.fetch(new Request('https://qcom-volte.octoooo.com/guide'), {
     ASSETS: { fetch: async (req) => new Response(`ok:${new URL(req.url).pathname}`, { status: 200 }) },
   });
   assert.equal(canonicalRes.status, 200);
   assert.equal(await canonicalRes.text(), 'ok:/guide');
 });
 
-test('selectRelease validates full v1.2.10-r1 asset set with IMS 2.11', () => {
+test('selectRelease validates full v2.0.0-r1 asset set with Multi-ABI IMS 2.10', () => {
   const names = buildReleaseAssetNames(RELEASE_TAG);
   assert.deepEqual(Object.values(names).sort(), [
-    'qcom32-volte-1.2.10-r1-windows-x64.exe', 'qcom32-volte-1.2.10-r1-windows-x64.exe.sha256',
-    'Qcom32VolteManager-1.2.10-r1.apk', 'Qcom32VolteManager-1.2.10-r1.apk.sha256',
-    'Qcom32VolteIms-2.11-r1-platform.apk', 'Qcom32VolteIms-2.11-r1-platform.apk.sha256',
-    'qcom32-volte-1.2.10-r1-portable.zip', 'qcom32-volte-1.2.10-r1-portable.zip.sha256',
-    'qcom32-volte-1.2.10-r1-source.zip', 'qcom32-volte-1.2.10-r1-source.zip.sha256', 'SHA256SUMS.txt',
+    'qcom-volte-2.0.0-r1-windows-x64.exe', 'qcom-volte-2.0.0-r1-windows-x64.exe.sha256',
+    'QcomVolteManager-2.0.0-r1.apk', 'QcomVolteManager-2.0.0-r1.apk.sha256',
+    'QcomVolteIms-2.11-r1-platform.apk', 'QcomVolteIms-2.11-r1-platform.apk.sha256',
+    'qcom-volte-2.0.0-r1-portable.zip', 'qcom-volte-2.0.0-r1-portable.zip.sha256',
+    'qcom-volte-2.0.0-r1-source.zip', 'qcom-volte-2.0.0-r1-source.zip.sha256', 'SHA256SUMS.txt',
   ].sort());
   const mockReleases = [
     {
       tag_name: RELEASE_TAG,
       draft: false,
-      published_at: '2026-12-01T00:00:00Z',
+      published_at: '2026-11-30T16:00:00Z',
       assets: Object.values(names).map((name) => ({ name })),
     },
   ];
@@ -182,11 +194,11 @@ test('selectRelease validates full v1.2.10-r1 asset set with IMS 2.11', () => {
   assert.equal(selected.tag, RELEASE_TAG);
   assert.equal(
     selected.urls.windows,
-    `${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom32-volte-1.2.10-r1-windows-x64.exe`
+    `${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom-volte-2.0.0-r1-windows-x64.exe`
   );
   assert.equal(
     selected.urls['rom-apk'],
-    `${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/Qcom32VolteIms-2.11-r1-platform.apk`
+    `${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/QcomVolteIms-2.11-r1-platform.apk`
   );
 });
 

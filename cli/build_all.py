@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Standalone source-available builder & host unit-test runner for the Qcom32 VoLTE & IMS Stack.
+"""Standalone source-available builder & host unit-test runner for the Qcom VoLTE & IMS Stack (32-bit + 64-bit).
 
-Builds and verifies all four production components directly from `src/`:
-  1. `src/modem-efs-provisioner/` -> `build/release/pp_regconfig_provision_v6` (ARM32 PIE + 559 host C assertions)
-  2. `src/qmi-imsa-probe/`        -> `build/release/libimsa_probe.so`          (ARM32 PIE + 17 host C assertions)
-  3. `src/android-ims-service/`   -> `build/release/Qcom32VolteIms.apk`        (Android 11 API 30 + host Java assertions + bytecode checks)
-  4. `src/android-volte-manager/` -> `build/release/Qcom32VolteManager.apk`    (Android 11 API 30 companion UI + host Java assertions)
+Builds and verifies all production components directly from `src/`:
+  1. `src/modem-efs-provisioner/`         -> `build/release/pp_regconfig_provision_v6`     (ARM32 PIE + 559 host C assertions)
+  2. `src/modem-efs-provisioner-msm8992/` -> `build/release/venice_efs_provision_arm64`    (ARM64 static + 43 host C assertions)
+                                          -> `build/release/venice_diag_inspect_arm64`     (ARM64 static, read-only)
+                                          -> `build/release/venice_qmi_ctl_arm64`          (ARM64 PIE)
+  3. `src/qmi-imsa-probe/`                -> `build/release/libimsa_probe.so`              (ARM32 PIE + 17 host C assertions)
+                                          -> `build/release/libimsa_probe_arm64.so`        (ARM64 PIE)
+  4. `src/android-ims-service/`           -> `build/release/Qcom32VolteIms.apk`            (Multi-ABI Fat APK: armeabi-v7a + arm64-v8a)
+  5. `src/android-volte-manager/`         -> `build/release/Qcom32VolteManager.apk`        (Multi-ABI companion UI + host Java assertions)
 
 Usage:
-  python3 cli/build_all.py                  # Run host unit tests + build ARM32 binaries & signed APK
+  python3 cli/build_all.py                  # Run host unit tests + build ARM32/ARM64 binaries & signed Multi-ABI APKs
   python3 cli/build_all.py --host-tests-only # Run all C & Java host unit tests only (no Android SDK/Bionic stubs needed)
 """
 from __future__ import annotations
@@ -93,6 +97,7 @@ def main() -> int:
     ap.add_argument("--android-build-tools", default=None, help="Path to Android SDK build-tools directory containing aapt2/zipalign/lib/d8.jar/lib/apksigner.jar")
     ap.add_argument("--android-sdk-jar", default=None, help="Path to Android API 30 system/android.jar (with ImsService @SystemApi)")
     ap.add_argument("--sysroot-lib", default=None, help="Path to ARM32 Android system/lib directory containing libc.so and libdl.so")
+    ap.add_argument("--sysroot-lib64", default=None, help="Path to ARM64 Android system/lib64 directory containing libc.so and libdl.so")
     ap.add_argument("--sign-key", default=None, help="Path to ROM platform.pk8 signing key")
     ap.add_argument("--sign-cert", default=None, help="Path to ROM platform.x509.pem certificate")
     args = ap.parse_args()
@@ -148,19 +153,20 @@ def main() -> int:
     keytool = jdk_tool("keytool")
 
     prov_src = REPO_ROOT / "src/modem-efs-provisioner"
+    prov64_src = REPO_ROOT / "src/modem-efs-provisioner-msm8992"
     probe_src = REPO_ROOT / "src/qmi-imsa-probe"
     ims_src = REPO_ROOT / "src/android-ims-service"
     mgr_src = REPO_ROOT / "src/android-volte-manager"
 
     summary: dict[str, object] = {
-        "schema": "bb-passport-volte-release-build-v1",
+        "schema": "qcom-volte-multiabi-release-build-v2",
         "built_at": dt.datetime.now(dt.timezone.utc).astimezone().isoformat(),
         "host_tests_only": bool(args.host_tests_only),
         "host_tests": {},
         "artifacts": {},
     }
 
-    # 1. Host Unit Tests: modem-efs-provisioner
+    # 1. Host Unit Tests: modem-efs-provisioner (MSM8974 ARM32)
     prov_test_bin = work_dir / f"regconfig-provision-v6-test{EXE_SUFFIX}"
     run_checked(
         [
@@ -177,6 +183,29 @@ def main() -> int:
     prov_test_json = json.loads(prov_test_out.strip())
     if prov_test_json.get("failed", 1) != 0 or prov_test_json.get("checks", 0) < 559:
         raise RuntimeError(f"modem-efs-provisioner host tests failed: {prov_test_json}")
+
+    # 1b. Host Unit Tests: modem-efs-provisioner-msm8992 (BlackBerry Priv ARM64)
+    prov64_test_bin = work_dir / f"msm8992-phase0-test{EXE_SUFFIX}"
+    run_checked(
+        [
+            str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+            "-I", str(prov_src),
+            "-I", str(prov64_src),
+            "-I", str(probe_src),
+            str(prov_src / "wide_diag_codec.c"),
+            str(prov_src / "regfile_diag_codec.c"),
+            str(probe_src / "imsa_probe_v3.c"),
+            str(prov64_src / "diag_transport_msm8992.c"),
+            str(prov64_src / "priv_phase0_c_test.c"),
+            "-o", str(prov64_test_bin),
+        ],
+        "provisioner-msm8992-host-compile",
+    )
+    prov64_test_out, _ = run_checked([str(prov64_test_bin)], "provisioner-msm8992-host-test")
+    prov64_json_lines = [ln.strip() for ln in prov64_test_out.splitlines() if ln.strip().startswith("{")]
+    prov64_test_json = json.loads(prov64_json_lines[-1])
+    if prov64_test_json.get("failed", prov64_test_json.get("failures", 1)) != 0 or prov64_test_json.get("checks", 0) < 43:
+        raise RuntimeError(f"modem-efs-provisioner-msm8992 host tests failed: {prov64_test_json}")
 
     # 2. Host Unit Tests: qmi-imsa-probe
     probe_test_bin = work_dir / f"imsa-probe-v3-test{EXE_SUFFIX}"
@@ -271,6 +300,7 @@ def main() -> int:
 
     summary["host_tests"] = {
         "modem_efs_provisioner": prov_test_json,
+        "modem_efs_provisioner_msm8992": prov64_test_json,
         "qmi_imsa_probe": probe_test_json,
         "android_ims_service": ims_test_line,
         "android_volte_manager": mgr_test_line,
@@ -381,6 +411,96 @@ def main() -> int:
         "qmi-probe-arm32-build",
     )
 
+    # 5b. Cross-compile ARM64 (aarch64) BlackBerry Priv (venice / MSM8992) native binaries
+    sysroot_lib64 = Path(
+        args.sysroot_lib64
+        or os.environ.get("SYSROOT_LIB64_DIR")
+        or (REPO_ROOT / "private/priv-day0-20261130-122900-ef989ca5/sysroot-lib64")
+    ).expanduser().resolve()
+    libc64_so = sysroot_lib64 / "libc.so"
+    libdl64_so = sysroot_lib64 / "libdl.so"
+    if not libc64_so.is_file() or not libdl64_so.is_file():
+        raise FileNotFoundError(
+            f"Missing ARM64 Bionic link stubs (`libc.so`, `libdl.so`) under {sysroot_lib64}. "
+            "Pull `/system/lib64/libc.so` and `/system/lib64/libdl.so` from an ARM64 Android 11 device or pass --sysroot-lib64."
+        )
+
+    prov_arm64 = out_dir / "venice_efs_provision_arm64"
+    run_checked(
+        [
+            str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-const-variable", "-O2", "-s",
+            "-target", "aarch64-linux-musl", "-static",
+            "-I", str(prov_src), "-I", str(prov64_src),
+            str(prov_src / "wide_diag_codec.c"),
+            str(prov_src / "regfile_diag_codec.c"),
+            str(prov64_src / "diag_transport_msm8992.c"),
+            str(prov64_src / "venice_efs_provision_arm64.c"),
+            "-o", str(prov_arm64),
+        ],
+        "provisioner-arm64-build",
+    )
+
+    inspect_arm64 = out_dir / "venice_diag_inspect_arm64"
+    run_checked(
+        [
+            str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-s",
+            "-target", "aarch64-linux-musl", "-static",
+            "-I", str(prov_src), "-I", str(prov64_src),
+            str(prov_src / "wide_diag_codec.c"),
+            str(prov_src / "regfile_diag_codec.c"),
+            str(prov64_src / "diag_transport_msm8992.c"),
+            str(prov64_src / "venice_diag_inspect_arm64.c"),
+            "-o", str(inspect_arm64),
+        ],
+        "inspect-arm64-build",
+    )
+
+    probe_arm64 = out_dir / "libimsa_probe_arm64.so"
+    run_checked(
+        [
+            str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-s",
+            "-DQCOM32_FREESTANDING=1", "-DQCOM64_FREESTANDING=1",
+            "-target", "aarch64-linux-android",
+            "-fPIE", "-fno-stack-protector", "-nostdlib", "-pie",
+            "-I", str(probe_src),
+            "-Wl,-e,_start",
+            "-Wl,--dynamic-linker=/system/bin/linker64",
+            "-Wl,-u,qcom64_interpreter",
+            "-Wl,--hash-style=both",
+            "-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now",
+            str(probe_src / "crt_entry_arm64.c"),
+            str(probe_src / "imsa_probe_v3.c"),
+            str(probe_src / "imsa_probe_arm64_main.c"),
+            str(libc64_so),
+            str(libdl64_so),
+            "-o", str(probe_arm64),
+        ],
+        "qmi-probe-arm64-build",
+    )
+
+    qmi_ctl_arm64 = out_dir / "venice_qmi_ctl_arm64"
+    run_checked(
+        [
+            str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-s",
+            "-DQCOM32_FREESTANDING=1", "-DQCOM64_FREESTANDING=1",
+            "-target", "aarch64-linux-android",
+            "-fPIE", "-fno-stack-protector", "-nostdlib", "-pie",
+            "-I", str(probe_src), "-I", str(prov64_src),
+            "-Wl,-e,_start",
+            "-Wl,--dynamic-linker=/system/bin/linker64",
+            "-Wl,-u,qcom64_interpreter",
+            "-Wl,--hash-style=both",
+            "-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now",
+            str(prov64_src / "crt_entry_arm64.c"),
+            str(probe_src / "imsa_probe_v3.c"),
+            str(prov64_src / "venice_qmi_ctl_arm64.c"),
+            str(libc64_so),
+            str(libdl64_so),
+            "-o", str(qmi_ctl_arm64),
+        ],
+        "qmi-ctl-arm64-build",
+    )
+
     # 6. Build & Sign `Qcom32VolteIms.apk`
     stub_cls_dir = work_dir / "stub-classes"
     stub_cls_dir.mkdir(parents=True, exist_ok=True)
@@ -470,9 +590,12 @@ def main() -> int:
 
     with zipfile.ZipFile(unsigned_apk, "a") as zf:
         zf.write(dex_dir / "classes.dex", "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
-        zi = zipfile.ZipInfo("lib/armeabi-v7a/libimsa_probe.so")
-        zi.compress_type = zipfile.ZIP_STORED
-        zf.writestr(zi, probe_arm.read_bytes())
+        zi32 = zipfile.ZipInfo("lib/armeabi-v7a/libimsa_probe.so")
+        zi32.compress_type = zipfile.ZIP_STORED
+        zf.writestr(zi32, probe_arm.read_bytes())
+        zi64 = zipfile.ZipInfo("lib/arm64-v8a/libimsa_probe.so")
+        zi64.compress_type = zipfile.ZIP_STORED
+        zf.writestr(zi64, probe_arm64.read_bytes())
 
     aligned_apk = work_dir / "aligned.apk"
     run_checked([str(zipalign), "-f", "-p", "4", str(unsigned_apk), str(aligned_apk)], "ims-zipalign")
@@ -549,6 +672,10 @@ def main() -> int:
             {
                 "pp_regconfig_provision_v6": sha256_file(prov_arm),
                 "libimsa_probe.so": sha256_file(probe_arm),
+                "venice_efs_provision_arm64": sha256_file(prov_arm64),
+                "venice_diag_inspect_arm64": sha256_file(inspect_arm64),
+                "venice_qmi_ctl_arm64": sha256_file(qmi_ctl_arm64),
+                "libimsa_probe_arm64.so": sha256_file(probe_arm64),
                 "Qcom32VolteIms.apk": sha256_file(final_apk),
             },
             indent=2,
@@ -561,6 +688,10 @@ def main() -> int:
         zf.writestr("assets/payload-manifest.json", payload_manifest_bytes, compress_type=zipfile.ZIP_DEFLATED)
         zf.write(prov_arm, "assets/pp_regconfig_provision_v6", compress_type=zipfile.ZIP_DEFLATED)
         zf.write(probe_arm, "assets/libimsa_probe.so", compress_type=zipfile.ZIP_DEFLATED)
+        zf.write(prov_arm64, "assets/venice_efs_provision_arm64", compress_type=zipfile.ZIP_DEFLATED)
+        zf.write(inspect_arm64, "assets/venice_diag_inspect_arm64", compress_type=zipfile.ZIP_DEFLATED)
+        zf.write(qmi_ctl_arm64, "assets/venice_qmi_ctl_arm64", compress_type=zipfile.ZIP_DEFLATED)
+        zf.write(probe_arm64, "assets/libimsa_probe_arm64.so", compress_type=zipfile.ZIP_DEFLATED)
         zf.write(final_apk, "assets/Qcom32VolteIms.apk", compress_type=zipfile.ZIP_STORED)
 
     mgr_aligned = mgr_work / "mgr-aligned.apk"
@@ -610,6 +741,26 @@ def main() -> int:
             "path": probe_arm.relative_to(REPO_ROOT).as_posix() if probe_arm.is_relative_to(REPO_ROOT) else str(probe_arm),
             "sha256": sha256_file(probe_arm),
             "bytes": probe_arm.stat().st_size,
+        },
+        "venice_efs_provision_arm64": {
+            "path": prov_arm64.relative_to(REPO_ROOT).as_posix() if prov_arm64.is_relative_to(REPO_ROOT) else str(prov_arm64),
+            "sha256": sha256_file(prov_arm64),
+            "bytes": prov_arm64.stat().st_size,
+        },
+        "venice_diag_inspect_arm64": {
+            "path": inspect_arm64.relative_to(REPO_ROOT).as_posix() if inspect_arm64.is_relative_to(REPO_ROOT) else str(inspect_arm64),
+            "sha256": sha256_file(inspect_arm64),
+            "bytes": inspect_arm64.stat().st_size,
+        },
+        "venice_qmi_ctl_arm64": {
+            "path": qmi_ctl_arm64.relative_to(REPO_ROOT).as_posix() if qmi_ctl_arm64.is_relative_to(REPO_ROOT) else str(qmi_ctl_arm64),
+            "sha256": sha256_file(qmi_ctl_arm64),
+            "bytes": qmi_ctl_arm64.stat().st_size,
+        },
+        "libimsa_probe_arm64.so": {
+            "path": probe_arm64.relative_to(REPO_ROOT).as_posix() if probe_arm64.is_relative_to(REPO_ROOT) else str(probe_arm64),
+            "sha256": sha256_file(probe_arm64),
+            "bytes": probe_arm64.stat().st_size,
         },
         "Qcom32VolteIms.apk": {
             "path": final_apk.relative_to(REPO_ROOT).as_posix() if final_apk.is_relative_to(REPO_ROOT) else str(final_apk),

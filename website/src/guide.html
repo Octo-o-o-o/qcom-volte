@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>完整使用与集成指南 | Qcom32 VoLTE</title>
-  <meta name="description" content="Qcom32 VoLTE（高通 32 位 Android 11 / 12 原生 VoLTE 通话栈，首发黑莓 Passport LineageOS 18.1 / 19.1）分步教程：Root 调试、Windows 一键版、免 Root 状态面板 App、跨平台 CLI、ROM 源码集成、Android 12 与 ROM 内置 IMS 说明、运营商验证范围与固定回滚。">
+  <title>完整使用与集成指南 | Qcom VoLTE</title>
+  <meta name="description" content="Qcom VoLTE（高通双架构 Android 11 / 12 原生 VoLTE 通话栈，支持黑莓 Passport ARM32 与黑莓 Priv ARM64）分步教程：Root 调试、Windows 一键版、免 Root 状态面板 App、跨平台 CLI、ROM 源码集成、Priv 64 位、Android 12 双模式、运营商验证范围与回滚。">
   <meta name="theme-color" content="#f4f5f0">
   <link rel="icon" type="image/png" href="assets/icon.png">
-  <link rel="canonical" href="https://qcom32-volte.octoooo.com/guide">
-  <link rel="alternate" hreflang="zh-CN" href="https://qcom32-volte.octoooo.com/guide">
-  <link rel="alternate" hreflang="en" href="https://qcom32-volte.octoooo.com/en/guide">
-  <link rel="alternate" hreflang="x-default" href="https://qcom32-volte.octoooo.com/guide">
-  <meta property="og:title" content="完整使用与集成指南 | Qcom32 VoLTE">
-  <meta property="og:description" content="一台 wolverine 的安装与安全范围。">
+  <link rel="canonical" href="https://qcom-volte.octoooo.com/guide">
+  <link rel="alternate" hreflang="zh-CN" href="https://qcom-volte.octoooo.com/guide">
+  <link rel="alternate" hreflang="en" href="https://qcom-volte.octoooo.com/en/guide">
+  <link rel="alternate" hreflang="x-default" href="https://qcom-volte.octoooo.com/guide">
+  <meta property="og:title" content="完整使用与集成指南 | Qcom VoLTE">
+  <meta property="og:description" content="黑莓 Passport wolverine 与黑莓 Priv venice 的安装、验证范围与安全回滚指南。">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://qcom32-volte.octoooo.com/guide">
+  <meta property="og:url" content="https://qcom-volte.octoooo.com/guide">
   <script src="appearance.js"></script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="guide.css">
@@ -24,17 +24,17 @@
 
   <div class="sister-bar">
     <div class="shell">
-      <span><strong>系统确认：</strong>本指南适用于高通 32 位 <strong>Android 11 / 12（首发黑莓 Passport LineageOS 18.1 / 19.1）</strong>。</span>
+      <span><strong>系统确认：</strong>本指南适用于高通 32 / 64 位 <strong>Android 11 / 12（黑莓 Passport &amp; Priv LineageOS 18.1 / 19.1）</strong>。</span>
       <span>原厂 BB10 OS 10.3.3 用户请前往 <a href="https://bb10-volte.octoooo.com/guide" target="_blank" rel="noopener noreferrer">BB10 VoLTE 使用指南 →</a></span>
     </div>
   </div>
 
   <header class="site-header">
     <div class="shell">
-      <a class="brand" href="index.html" aria-label="Qcom32 VoLTE 首页">
+      <a class="brand" href="index.html" aria-label="Qcom VoLTE 首页">
         <img class="brand-mark" src="assets/icon.png" alt="" width="38" height="38">
-        <span class="brand-name">Qcom32 VoLTE</span>
-        <span class="brand-edition">ANDROID 11 / 12 · MSM8974 · OCTOLAB</span>
+        <span class="brand-name">Qcom VoLTE</span>
+        <span class="brand-edition">MULTI-ABI · ANDROID 11 / 12 · OCTOLAB</span>
       </a>
       <nav class="site-nav" id="site-nav" aria-label="主导航">
         <a href="index.html#how">分层架构</a>
@@ -46,7 +46,7 @@
       </nav>
       <div class="header-actions">
         <a class="language-switch" data-language-switch="en" href="en/guide.html" lang="en" hreflang="en" aria-label="Switch to English">English</a>
-        <a class="github-link" href="https://github.com/Octo-o-o-o/qcom32-volte" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="github-link" href="https://github.com/Octo-o-o-o/qcom-volte" target="_blank" rel="noopener noreferrer">GitHub</a>
         <select class="theme-select" id="appearance" aria-label="外观">
           <option value="system">跟随系统</option>
           <option value="light">浅色</option>
@@ -60,13 +60,13 @@
   <main id="main">
     <section class="guide-hero" aria-labelledby="guide-title">
       <div class="shell">
-        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v1.2.10-r1</span></p>
-        <h1 id="guide-title">从检查设备到安装与回滚</h1>
-        <p class="guide-intro">仅一台联通 wolverine 完成 Android 11 完整实测；同一设备亦在社区 Android 12 内置 IMS 下实测通话。</p>
-        <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，且 v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带；请升级至 v1.2.10-r1。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
+        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v2.0.0-r1</span></p>
+        <h1 id="guide-title">从检查设备到双架构安装与回滚</h1>
+        <p class="guide-intro">已验证黑莓 Passport wolverine（32位，联通 Android 11/12）与黑莓 Priv venice（64位，联通+电信通话已测，移动待测）。</p>
+        <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，且 v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带；请升级至 v2.0.0-r1。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
         <div class="guide-actions">
-          <a class="button button-primary" data-download="windows" href="https://qcom32-downloads.octoooo.com/v1.2.10-r1/qcom32-volte-1.2.10-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载 Windows 一键版 EXE</span><small>推荐 · 无需 Magisk</small></span></a>
-          <a class="button button-secondary" data-download="manager" href="https://qcom32-downloads.octoooo.com/v1.2.10-r1/Qcom32VolteManager-1.2.10-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载手机端管理 APK</span><small>免 su 实时状态面板 + 多机型体检</small></span></a>
+          <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载 Windows 一键版 EXE</span><small>推荐 · Passport 32 位 + Priv 64 位 · 无需 Magisk</small></span></a>
+          <a class="button button-secondary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/QcomVolteManager-2.0.0-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载手机端管理 APK</span><small>免 su 实时状态面板 + 多机型体检</small></span></a>
         </div>
       </div>
     </section>
@@ -81,11 +81,12 @@
             <li><a href="#method-windows">方式一：Windows 一键版</a></li>
             <li><a href="#method-manager">方式二：手机端状态/管理 App</a></li>
             <li><a href="#method-cli">方式三：跨平台 CLI / GUI</a></li>
+            <li><a href="#priv">黑莓 Priv（venice 64 位）专章</a></li>
             <li><a href="#method-rom">方式四：ROM 集成与新机型适配</a></li>
-            <li><a href="#android12">Android 12 与 ROM 内置 IMS</a></li>
+            <li><a href="#android12">Android 12 与 ROM 内置 IMS 双模式</a></li>
             <li><a href="#sim-swap">换卡与验证范围</a></li>
             <li><a href="#acceptance">真实通话验收清单</a></li>
-            <li><a href="#rollback">固定基带清理</a></li>
+            <li><a href="#rollback">基带清理与卸载</a></li>
             <li><a href="#verify">校验安装包 SHA-256</a></li>
           </ol>
         </nav>
@@ -95,12 +96,12 @@
         <section class="guide-section" id="prepare">
           <h2>01. 前提条件与已验证设备 Profile</h2>
           <ol class="step-list">
-            <li>一台 SQW100-1 wolverine 验证；oslo、wichita、keian、wseries、windermere 默认只读，回滚保留。</li>
-            <li>源码部署还须检查旧 IMS 守护进程，运行时基带包含 DI.4.0.1（如 .DI.4.0.1-00158-M8974AAAAANAZM-1）和 AAAAANAZM，Root 下固件 build_id 为 AAB982（免 Root 只读体检遇 SELinux 限制将标记待 Root 复核，不误判基带不兼容）；回滚不受部署门禁阻断。重启后符合无信号条件时会尝试固定回滚，不能保证恢复原值或信号；此防护仅经离线/模拟验证。</li>
+            <li><strong>Passport（32 位）：</strong>一台 SQW100-1 <code>wolverine</code> 验证；<code>oslo</code>、<code>wichita</code>、<code>keian</code>、<code>wseries</code>、<code>windermere</code> 默认只读，回滚保留。源码部署检查旧 IMS 守护进程，运行时基带须含 <code>DI.4.0.1</code>（如 <code>.DI.4.0.1-00158-M8974AAAAANAZM-1</code>）和 <code>AAAAANAZM</code>，Root 下固件 <code>build_id</code> 为 <code>AAB982</code>（离线/模拟验证防护）。</li>
+            <li><strong>Priv（64 位）：</strong>一台 <code>venice</code>（STV100，骁龙 808 <code>MSM8992</code>，LineageOS 18.1 Android 11）验证；部署预检要求基带为 <code>MPSS.BO.2.6</code> / <code>M8994FAAAANAZM</code> 且固件 <code>build_id:AAQ289</code>。</li>
             <li><strong>SIM 卡要求：</strong>已插入开通了 VoLTE 高清语音业务的 4G/5G USIM 卡，且处于机身射频支持的 LTE 频段内并正常驻留 <code>LTE</code>。</li>
             <li><strong>保持空闲状态：</strong>执行写入与重启前，请确认当前没有正在进行的通话，电量建议高于 30%，并使用可靠的数据线连接电脑。</li>
           </ol>
-          <div class="callout">独立备份 EFS 并移出手机；检查日志不是可恢复的完整备份。</div>
+          <div class="callout">独立备份 EFS（modemst1 / modemst2 / fsg）并移出手机；检查日志不是可恢复的完整备份。</div>
         </section>
 
         <section class="guide-section" id="root-debug">
@@ -110,54 +111,68 @@
             <li>进入 <strong>设置 → 关于手机</strong>，连续点击 7 次最下方的 <strong>版本号（Build number）</strong> 启用开发者选项。</li>
             <li>返回进入 <strong>设置 → 系统 → 高级 → 开发者选项</strong>。</li>
             <li>开启 <strong>Android 调试（USB 调试）</strong>，并在同页面开启 <strong>Root 调试（Rooted debugging）</strong>。</li>
-            <li>连接电脑，在手机弹出的「允许 USB 调试吗？」对话框中勾选一律允许并点击确定。（注：激活完成后可随时关闭「Root 调试」，通话栈在标准 <code>SELinux Enforcing</code> 下 独立运行（仅在所测设备验证）。）</li>
+            <li>连接电脑，在手机弹出的「允许 USB 调试吗？」对话框中勾选一律允许并点击确定。（注：激活完成后可随时关闭「Root 调试」。）</li>
           </ol>
         </section>
 
         <section class="guide-section" id="method-windows">
           <h2>03. 方式一：Windows 桌面一键激活工具（最推荐）</h2>
           <ol class="step-list">
-            <li>下载 <code>qcom32-volte-1.2.10-r1-windows-x64.exe</code> 并双击运行（无需安装 Python 或 ADB）。</li>
-            <li>确认顶部「ADB 设备」下拉框已识别到手机序列号，点击 <strong>「1. 只读检查状态」</strong>（非 Passport 的高通 32 位手机可点击 <strong>「多机型识别与只读适配体检（AI + GitHub）」</strong> 查看 4 道门禁体检并一键复制 AI 提示词）。</li>
-            <li>v1.2.10-r1 匹配 wolverine 后显示按钮 <strong>「2. 激活 VoLTE（wolverine）」</strong>（若 ROM 已内置 <code>com.passport.volte</code>，将自动锁定激活与升级按钮以防双 IMS 冲突）；检查日志并非可恢复的 EFS 原值备份。</li>
-            <li>程序保存 EFS 检查日志和哈希，执行配置写入、安装与重启；日志不能恢复全部原值。</li>
-            <li>（推荐顺手点一下）点击 <strong>「安装手机端管理 App」</strong>，将伴侣应用推送到手机桌面，可在手机屏幕查看状态。</li>
+            <li>下载 <code>qcom-volte-2.0.0-r1-windows-x64.exe</code> 并双击运行（无需安装 Python 或 ADB）。</li>
+            <li>确认顶部「ADB 设备」下拉框已识别到手机序列号，点击 <strong>「1. 只读检查状态」</strong>（其他高通老旗舰可点击 <strong>「多机型识别与只读体检」</strong> 查看 4 道门禁体检并复制 AI 提示词）。</li>
+            <li>匹配 Passport <code>wolverine</code> 或 Priv <code>venice</code> 后点击 <strong>「2. 激活 VoLTE（Passport / Priv）」</strong>（若 Android 12 ROM 已内置 <code>com.passport.volte</code>，将弹出「仅写 EFS」与「无损替换官方版」二选一对话框）。</li>
+            <li>程序自动按机型路由 32 位或 64 位基带供给并安装双架构 Fat APK，随后正常重启核验；检查日志不能替代完整原值备份。</li>
+            <li>（推荐）点击 <strong>「安装手机端管理 App」</strong>，随时在手机屏幕离线查看实时状态。</li>
           </ol>
         </section>
 
         <section class="guide-section" id="method-manager">
           <h2>04. 方式二：手机端独立状态与管理 App</h2>
-          <p>安装 <code>Qcom32VolteManager-1.2.10-r1.apk</code>（桌面图标名称 <strong>Qcom32 VoLTE</strong>）：</p>
+          <p>安装 <code>QcomVolteManager-2.0.0-r1.apk</code>（桌面图标名称 <strong>Qcom VoLTE</strong>）：</p>
           <ol class="step-list">
-            <li><strong>无 Magisk 场景（免 su 实时状态面板 + 多机型只读体检）：</strong>打开应用点击「刷新实时状态」，通过只读 <code>content://org.octolab.qcom32ims.status</code>（或 ROM 内置 <code>content://com.passport.volte.status</code>）接口读取当前 SIM 运营商、<code>rild_ims0</code>、<code>QMI_IMSA</code> 与系统注册状态；若安装在其他高通 32 位机型上，可点击「多机型识别与只读适配体检」生成零写入诊断报告并复制 AI 提示词。</li>
-            <li>手机端源码仅允许 wolverine 激活（ROM 已内置 IMS 时自动锁定）；其他 Passport 版本可只读或回滚。</li>
+            <li><strong>无 Magisk 场景（免 su 实时状态面板 + 多机型只读体检）：</strong>打开应用点击「刷新实时状态」，通过只读 <code>content://org.octolab.qcom32ims.status</code>（或 ROM 内置 <code>content://com.passport.volte.status</code>）接口读取当前 SIM 运营商、<code>rild_ims0</code>、<code>QMI_IMSA</code> 与系统注册状态。</li>
+            <li>机内一键激活支持 Passport <code>wolverine</code> 与 Priv <code>venice</code>；其他 Passport 版本保持只读并保留回滚。</li>
           </ol>
         </section>
 
         <section class="guide-section" id="method-cli">
           <h2>05. 方式三：macOS / Linux / 跨平台便携包（CLI &amp; GUI）</h2>
-          <p>下载并解压 <code>qcom32-volte-1.2.10-r1-portable.zip</code>（内置已编译签名的 ARM32 工具、双 APK 与 <code>devices/</code> Profile 库，仅需 Python 3.9+ 与 <code>adb</code>）：</p>
-          <pre class="code-block"><code># 1. 离线单元测试自检 / 查看内置 32 位机型目录
+          <p>下载并解压 <code>qcom-volte-2.0.0-r1-portable.zip</code>（内置 ARM32 + ARM64 载荷、双架构 APK 与 <code>devices/</code> Profile 库，仅需 Python 3.9+ 与 <code>adb</code>）：</p>
+          <pre class="code-block"><code># 1. 离线自检 / 查看机型目录
 python3 cli/volte_ctl.py self-test
 python3 cli/volte_ctl.py list-models
 
-# 2. 只读检查当前手机状态，或对任意 32 位机型执行 100% 只读适配体检
+# 2. 只读检查状态或执行 100% 只读四门禁体检
 python3 cli/volte_ctl.py status
 python3 cli/volte_ctl.py inspect-device
 
-# 3. 独立备份后写入 Stage 6A 并检查注册（wolverine）
+# 3. 独立备份后自动按机型（Passport 32位 / Priv 64位）激活 VoLTE
 python3 cli/volte_ctl.py deploy
 
-# 4. 顺手安装手机端实时状态/管理伴侣 App
-python3 cli/volte_ctl.py install-manager
+# 4. Android 12 内置 com.passport.volte 安全二选一：
+python3 cli/volte_ctl.py deploy --efs-only
+python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims
 
-# 5. 或启动跨平台桌面图形界面
+# 5. 安装手机管理 App 或启动跨平台桌面图形界面
+python3 cli/volte_ctl.py install-manager
 python3 cli/gui.py</code></pre>
+        </section>
+
+        <section class="guide-section" id="priv">
+          <h2>06. 黑莓 Priv（venice / MSM8992 · 64 位 ARM64）专章</h2>
+          <p>黑莓 Priv 搭载 64 位骁龙 808（<code>MSM8992</code>）与 <code>AAQ289</code>（<code>MPSS.BO.2.6</code>）基带，与 Passport 共有同一套 <code>rild_ims0</code> Protobuf 接口，因此直接复用同一枚 Multi-ABI Fat APK（内置 <code>arm64-v8a/libimsa_probe.so</code>），但基带侧需绕开四个关键差异：</p>
+          <ol class="step-list">
+            <li><strong>64 位 Linux 3.10 <code>/dev/diag</code> 协议：</strong><code>venice_efs_provision_arm64</code> 采用 64 位指针式 <code>ioctl</code> 并在回包中保留 <code>CALLBACK_MODE (6)</code> + <code>DATA_TYPE_RAW</code>。</li>
+            <li><strong><code>QMI_WDS Profile 3</code> + <code>QMI_DSD</code> APN 注册：</strong>LineageOS 18.1 缺少原厂 QtiTelephonyService，需由 <code>venice_qmi_ctl_arm64</code> 创建 IPV4V6 <code>ims</code> Profile 3 并向 <code>QMI_DSD (0x0032)</code> 注册 <code>ims</code> APN，否则 <code>SetHoSysPref</code> 会拿 <code>3gwap</code> 拦截 IMS PDN。</li>
+            <li><strong>Standalone Hexagon DCM（<code>ims_hybrid_enable=00</code>）：</strong>写入 53 项 EFS/DS（含 <code>/data/ps_sys_data_configurations.txt</code>），避开 LineageOS 缺失 <code>cnd</code> 导致的 <code>netmgrd</code> 崩溃。</li>
+            <li><strong>严禁发送 <code>QMI_IMSS 0x0053</code>：</strong>在 <code>MPSS.BO.2.6</code> 上 <code>qp_ims_config[3]</code> 为 OMA-DM 禁用掩码（必须保持 <code>0x00</code>），调用 <code>0x0053</code> 会误写 <code>0x0d</code> 导致 <code>dm_volte_disabled=1</code>。本工具全链路保证不发 <code>0x0053</code>。</li>
+          </ol>
+          <div class="callout">实测范围：一台 STV100 <code>venice</code> 已实测通过<strong>中国联通 46001</strong>（真实 <code>SIP/2.0 200 OK</code>、冷重启、5.1 秒飞行模式自恢复、主被叫通话）与<strong>中国电信 46003/46011</strong>（主被叫通话）；中国移动 46000 配置已就绪，待实卡复核。</div>
         </section>
 
         <section class="guide-section" id="after-activation">
           <h2>激活成功后</h2>
-          <p>可在 Android 应用设置卸载 Qcom32 VoLTE 手机伴侣。请保留并启用 Qcom32 VoLTE IMS 服务以继续使用原生通话。</p>
+          <p>可在 Android 应用设置卸载 Qcom VoLTE 手机伴侣，并关闭 Root 调试。请保留并启用 Qcom VoLTE IMS 服务（<code>org.octolab.qcom32ims</code>）以继续使用原生通话。</p>
         </section>
 
         <section class="guide-section" id="radio-diagnostics">
@@ -172,37 +187,42 @@ python3 cli/gui.py</code></pre>
         </section>
 
         <section class="guide-section" id="method-rom">
-          <h2>06. 方式四：LineageOS 18.1 ROM 源码集成与 32 位新机型适配</h2>
-          <p>面向 100% 免费纯公益社区 ROM 维护者，<code>rom-integration/</code> 目录提供了通用 Soong <code>Android.bp</code> 与 <code>device-qcom32-volte.mk</code>（编译进 <code>/system_ext/priv-app/</code>，保留 <code>LICENSE</code>、<code>COMMERCIAL-LICENSE.md</code> 与 <code>Required Notice:</code> 即可免费集成）：</p>
-          <pre class="code-block"><code># 在 LineageOS 18.1 源码树中引入通用通话栈服务：
-mkdir -p packages/services/Qcom32VolteIms
+          <h2>07. 方式四：LineageOS 18.1 / 19.1 ROM 源码集成与多机型适配</h2>
+          <p>面向 100% 免费纯公益社区 ROM 维护者，<code>rom-integration/Android.bp</code> 现已支持 <code>arm</code> + <code>arm64</code> 双架构编译进 <code>/system_ext/priv-app/</code>（保留 <code>LICENSE</code>、<code>COMMERCIAL-LICENSE.md</code> 与 <code>Required Notice:</code> 即可免费集成）：</p>
+          <pre class="code-block"><code>mkdir -p packages/services/Qcom32VolteIms
 cp -r src/android-ims-service/src src/android-ims-service/res src/android-ims-service/AndroidManifest.xml \
       src/qmi-imsa-probe rom-integration/Android.bp rom-integration/device-qcom32-volte.mk \
       packages/services/Qcom32VolteIms/
 
-# 在目标 32 位高通设备的 device.mk 末尾加入：
+# 在目标设备的 device.mk（如 wseries 或 venice）末尾加入：
 $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)</code></pre>
-          <p>注意：ROM 刷机包不会改写高通独立基带分区（Modem EFS），每台实体机首次仍需执行一次基带 EFS 供给。付费/商业刷机包、有偿远程代刷及预刷 VoLTE 二手机销售需事先取得 <a href="https://github.com/Octo-o-o-o/qcom32-volte/blob/main/COMMERCIAL-LICENSE.md" target="_blank" rel="noopener noreferrer">商业授权（octoooo@octoooo.com）</a>。为一加 1、小米 4、索尼 Z2/Z3、三星 S5 等同代 <code>MSM8974</code> 机型新增 <code>devices/&lt;id&gt;/profile.json</code> 的完整规范，请查阅 <a href="https://github.com/Octo-o-o-o/qcom32-volte/blob/main/docs/guide/MSM8974_PORTING_GUIDE.md" target="_blank" rel="noopener noreferrer">MSM8974_PORTING_GUIDE.md</a> 与 <a href="https://github.com/Octo-o-o-o/qcom32-volte/blob/main/devices/README.md" target="_blank" rel="noopener noreferrer">devices/README.md</a>。</p>
+          <p>付费/商业刷机包、有偿远程代刷及预刷 VoLTE 二手机销售需事先取得 <a href="https://github.com/Octo-o-o-o/qcom-volte/blob/main/COMMERCIAL-LICENSE.md" target="_blank" rel="noopener noreferrer">商业授权（octoooo@octoooo.com）</a>。新增 <code>devices/&lt;id&gt;/profile.json</code> 请查阅 <a href="https://github.com/Octo-o-o-o/qcom-volte/blob/main/docs/guide/MSM8974_PORTING_GUIDE.md" target="_blank" rel="noopener noreferrer">MSM8974_PORTING_GUIDE.md</a> 与 <a href="https://github.com/Octo-o-o-o/qcom-volte/blob/main/devices/README.md" target="_blank" rel="noopener noreferrer">devices/README.md</a>。</p>
         </section>
 
         <section class="guide-section" id="android12">
-          <h2>Android 12（LineageOS 19.1）与 ROM 内置 IMS 双模式说明</h2>
-          <p><code>v1.2.10-r1</code> 在全栈（CLI、桌面 GUI/EXE、手机管理端与 AI 技能）支持 Android 11 / 12（API 30–32），并随附 <code>Qcom32VolteIms</code> v2.11（针对部分社区 LineageOS 19.1 <code>TeleService.apk</code> 缺失 <code>TelephonyPermissions.isShell(int)</code> 引发 <code>com.android.phone</code> 崩溃循环的问题，内置反射探针与 <code>UID 1001</code> 持久化 XML <code>CarrierConfig</code> 回退）。一台 <code>wolverine</code> 联通 46001 已在社区 LineageOS 19.1（<code>Permissive</code>，内置 <code>com.passport.volte</code>）上完成 5 阶段真机闭环验证：<code>--efs-only</code>、<code>--replace-rom-bundled-ims</code> + 65 秒防反弹浸泡、原位升级与对称回滚（替换后官方 IMS 2.11 真机语音通话待人工复测）。</p>
-          <p><strong>双 IMS 冲突保护与双模式选择：</strong>部分社区 Android 12 ROM 已在 <code>/system_ext/priv-app/</code> 内置改名衍生包 <code>com.passport.volte</code>。默认不带参数的 <code>deploy</code> / <code>upgrade-apk</code> 仍拒绝盲目叠加安装以免双服务争抢 <code>rild_ims0</code>；桌面 GUI、手机管理端与 CLI 现提供两种显式可逆模式：<strong>模式 A（<code>deploy --efs-only</code>）</strong>仅写入 Stage 6A 基带 EFS 并继续沿用 ROM 内置 IMS（兼容 <code>release-keys</code>）；<strong>模式 B（<code>deploy --replace-rom-bundled-ims</code> 或零 EFS <code>upgrade-apk --replace-rom-bundled-ims</code>）</strong>不改 <code>/system_ext</code>，停用内置包与社区守护脚本并切换至官方 <code>org.octolab.qcom32ims</code> v2.11（需 <code>test-keys</code>，固定回滚时自动重新启用 <code>com.passport.volte</code> 并清理受管标记）。无内置 IMS 的纯净 Android 12 独立部署与 <code>SELinux=Enforcing</code> Android 12 尚未真机验证。</p>
+          <h2>Android 12（LineageOS 19.1）与 ROM 内置 IMS 双模式</h2>
+          <p>一台 Passport <code>wolverine</code> 在社区 LineageOS 19.1（<code>Permissive</code>，内置基于 IMS 2.10 的 <code>com.passport.volte</code>）和联通 46001 上完成了 LTE 驻留、IMS 注册、双向 VoLTE 通话及状态验证。为避免双 IMS 争抢 <code>rild_ims0</code>，<code>v2.0.0-r1</code> 在检出内置包时默认保持阻断，并提供两种显式安全模式：</p>
+          <ol class="step-list">
+            <li><strong>模式 A（<code>deploy --efs-only</code>）：</strong>仅写入 Stage 6A 基带 EFS 并重启，复用 ROM 内置 <code>com.passport.volte</code>，不改系统包且不受 <code>release-keys</code> 限制。</li>
+            <li><strong>模式 B（<code>deploy --replace-rom-bundled-ims</code> / 零 EFS <code>upgrade-apk --replace-rom-bundled-ims --reboot</code>）：</strong>不改动 <code>/system_ext</code> 分区，写入托管标记停用内置包与内置守护脚本，先验证安装官方 <code>org.octolab.qcom32ims</code>（失败零 EFS 写入并自动复原）再完成部署；需 <code>test-keys</code>，回滚可恢复内置包。</li>
+          </ol>
+          <p>无内置 IMS 的纯净 Android 12 独立部署与 <code>SELinux=Enforcing</code> Android 12 尚未真机验证。</p>
         </section>
 
         <section class="guide-section" id="sim-swap">
-          <h2>07. 换卡与验证范围</h2>
+          <h2>08. 换卡与验证范围</h2>
           <ol class="step-list">
             <li>换卡效果取决于具体 SIM、运营商及网络，不能保证自动注册或通话。</li>
-            <li>联通 46001 在一台 wolverine 和一台实验 oslo 完成通话验证；电信 46003/46011 已验证 LTE 和 IMS，一台 46011 免提双向有声、听筒无声，EPS-only 防掉线 149 秒无掉线。移动未测；FDD B3/B8 仅理论，机身无 TDD B38–41。IMS 短信未实现；紧急呼叫、VoWiFi、视频、补充业务和非中国运营商不支持或未测试。</li>
+            <li><strong>Passport：</strong>联通 46001 在一台 wolverine 和一台实验 oslo 完成通话验证；电信 46003/46011 已验证 LTE 和 IMS，一台 46011 免提双向有声、听筒无声，EPS-only 防掉线 149 秒无掉线；移动未测（FDD B3/B8 仅理论，机身无 TDD B38–41）。</li>
+            <li><strong>Priv：</strong>联通 46001 与电信 46003/46011 主被叫通话均已实测通过；移动 46000 配置已就绪、待实卡复核。</li>
+            <li>IMS 短信未实现；紧急呼叫、VoWiFi、视频、补充业务和非中国运营商不支持或未测试。</li>
           </ol>
         </section>
 
         <section class="guide-section" id="acceptance">
-          <h2>08. 真实通话验收清单（必做）</h2>
+          <h2>09. 真实通话验收清单（必做）</h2>
           <ol class="step-list">
-            <li><strong>拔掉 USB 数据线</strong>，打开手机桌面的 <strong>Qcom32 VoLTE</strong> 确认显示绿字「VoLTE 通话栈已激活并注册就绪」；</li>
+            <li><strong>拔掉 USB 数据线</strong>，打开手机桌面的 <strong>Qcom VoLTE</strong> 确认显示绿字「VoLTE 通话栈已激活并注册就绪」；</li>
             <li>用系统自带拨号器拨打外部电话，确认<strong>双方声音清晰</strong>，且顶部信号栏全程保持 <strong>LTE / 4G</strong>；</li>
             <li>用外部手机回拨，确认<strong>响铃正常、来电号码完整显示（非“未知”）</strong>、挂断干脆；</li>
             <li><strong>正常重启一次手机</strong>，等待约 20–30 秒后再次拨打电话确认开机自愈生效。</li>
@@ -210,19 +230,19 @@ $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
         </section>
 
         <section class="guide-section" id="rollback">
-          <h2>09. 固定基带清理与卸载</h2>
-          <p>连接电脑点击桌面工具的 <strong>「执行固定基带清理并卸载」</strong>，或执行：</p>
+          <h2>10. 基带清理与卸载</h2>
+          <p>连接电脑点击桌面工具的 <strong>「执行对称 / 固定基带清理并卸载」</strong>，或执行：</p>
           <pre class="code-block"><code>python3 cli/volte_ctl.py rollback</code></pre>
-          <p>固定回滚写入 00 并删除指定项目，不从检查日志恢复本机原值，不能保证出厂状态。若 <code>/dev/diag</code> 因非兼容基带无法启动而回滚失败，请先恢复您独立保存的 <code>modemst1</code> / <code>modemst2</code> / <code>fsg</code> 备份，或先刷入原版 BlackBerry Android <code>AAB982</code> <code>NON-HLOS.bin</code> 后再回滚。</p>
+          <p>工具会自动按机型执行：Passport 写入 00 并删除 Stage 6A 条目；Priv 恢复 <code>IMS_enable=00</code> / <code>voice_domain_pref=00</code> / <code>ps_sys_data_configurations.txt</code> 并删除全部 52 项新增 EFS 文件与 WDS Profile 3。固定回滚不从检查日志恢复每机原值；若 <code>/dev/diag</code> 不可达，请先恢复您独立保存的 <code>modemst1</code> / <code>modemst2</code> / <code>fsg</code> 备份或原版基带镜像后再试。</p>
         </section>
 
         <section class="guide-section" id="verify">
-          <h2>10. 校验下载文件 SHA-256</h2>
+          <h2>11. 校验下载文件 SHA-256</h2>
           <pre class="code-block"><code># Windows PowerShell:
-Get-FileHash "$HOME\Downloads\qcom32-volte-1.2.10-r1-windows-x64.exe" -Algorithm SHA256
+Get-FileHash "$HOME\Downloads\qcom-volte-2.0.0-r1-windows-x64.exe" -Algorithm SHA256
 
 # macOS / Linux:
-shasum -a 256 ~/Downloads/qcom32-volte-1.2.10-r1-portable.zip</code></pre>
+shasum -a 256 ~/Downloads/qcom-volte-2.0.0-r1-portable.zip</code></pre>
         </section>
       </div>
     </div>
@@ -231,14 +251,14 @@ shasum -a 256 ~/Downloads/qcom32-volte-1.2.10-r1-portable.zip</code></pre>
   <footer class="footer">
     <div class="shell">
       <div class="footer-brand">
-        <a class="brand" href="index.html"><img class="brand-mark" src="assets/icon.png" alt="" width="38" height="38"><span class="brand-name">Qcom32 VoLTE</span></a>
-        <p>高通 32 位平台 Android 11 / 12 原生 4G VoLTE 与 ImsService 通话栈（源码可见 · PolyForm 非商用许可）。</p>
+        <a class="brand" href="index.html"><img class="brand-mark" src="assets/icon.png" alt="" width="38" height="38"><span class="brand-name">Qcom VoLTE</span></a>
+        <p>高通双架构（32 位 + 64 位）Android 11 / 12 原生 4G VoLTE 与 ImsService 通话栈（源码可见 · PolyForm 非商用许可）。</p>
       </div>
       <div class="footer-links">
         <a href="index.html">返回首页</a>
         <a href="https://bb10-volte.octoooo.com/" target="_blank" rel="noopener noreferrer">姊妹项目：BB10 VoLTE</a>
-        <a href="https://github.com/Octo-o-o-o/qcom32-volte" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/Octo-o-o-o/qcom32-volte/blob/main/COMMERCIAL-LICENSE.md" target="_blank" rel="noopener noreferrer">商业授权说明</a>
+        <a href="https://github.com/Octo-o-o-o/qcom-volte" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/Octo-o-o-o/qcom-volte/blob/main/COMMERCIAL-LICENSE.md" target="_blank" rel="noopener noreferrer">商业授权说明</a>
         <a href="https://octoooo.com" target="_blank" rel="noopener noreferrer">OctoLab</a>
       </div>
       <div class="footer-bottom">
