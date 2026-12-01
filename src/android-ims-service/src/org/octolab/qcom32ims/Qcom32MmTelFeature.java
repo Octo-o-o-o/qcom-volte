@@ -69,7 +69,12 @@ public final class Qcom32MmTelFeature extends MmTelFeature {
             Bundle extras = new Bundle();
             extras.putBoolean(MmTelFeature.EXTRA_IS_USSD, false);
             extras.putBoolean(MmTelFeature.EXTRA_IS_UNKNOWN_CALL, false);
-            notifyIncomingCall(session, extras);
+            try {
+                notifyIncomingCall(session, extras);
+            } catch (Exception ex) {
+                handle.rejectIncoming(RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN);
+                session.close();
+            }
         });
     }
 

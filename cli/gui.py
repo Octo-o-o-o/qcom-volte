@@ -4,7 +4,7 @@
 Runs identically:
   - From source (`python cli/gui.py` or `Start-GUI.cmd`)
   - From portable ZIP (`python3 cli/gui.py`)
-  - From standalone Windows x64 EXE (`qcom-volte-2.0.2-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
+  - From standalone Windows x64 EXE (`qcom-volte-2.0.3-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
 
 Supports:
   - `--self-test <report.json>` for automated offline build & packaging verification without touching any connected phone
@@ -35,8 +35,8 @@ if str(SCRIPT_DIR) not in sys.path:
 import device_readiness  # noqa: E402
 import volte_ctl  # noqa: E402
 
-APP_VERSION = "2.0.2-r1"
-TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.12"
+APP_VERSION = "2.0.3-r1"
+TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.13"
 WEBSITE_URL = "https://qcom-volte.octoooo.com/"
 SISTER_URL = "https://bb10-volte.octoooo.com/"
 GITHUB_URL = "https://github.com/Octo-o-o-o/qcom-volte"

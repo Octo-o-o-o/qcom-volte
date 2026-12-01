@@ -11,6 +11,7 @@ import android.telephony.ims.ImsStreamMediaProfile;
 import android.telephony.ims.ImsSuppServiceNotification;
 import android.telephony.ims.stub.ImsCallSessionImplBase;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Android 11 ImsCallSessionImplBase adapter wrapping a CallStateEngine.SessionHandle.
@@ -20,6 +21,10 @@ import java.util.Objects;
  * (ImsCallProfile.OIRToPresentation) resolves incoming Caller ID as PRESENTATION_ALLOWED (1).
  */
 public final class Qcom32CallSession extends ImsCallSessionImplBase {
+    // Grace delay for early MT remote disconnect racing with ImsManager.takeCall() ->
+    // ImsCall.setListener(mImsCallListener) -> ImsPhoneCallTracker.addConnection().
+    private static final long EARLY_MT_TERMINATE_GRACE_MS = 250L;
+
     private final CallStateEngine.SessionHandle handle;
     private final Handler mainHandler;
     private final ImsCallProfile callProfile;
@@ -27,11 +32,17 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
     private final ImsCallProfile remoteCallProfile;
     private final Object listenerLock = new Object();
     private volatile ImsCallSessionListener sessionListener;
+    private long listenerAttachedMonoMs = -1L;
     private boolean terminalPending;
     private boolean terminalPendingWasStartFailed;
     private ImsReasonInfo terminalPendingReason;
+    private boolean terminalGraceScheduled;
     private boolean terminalDelivered;
     private boolean closed;
+
+    private static long monotonicTimeMs() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+    }
 
     Qcom32CallSession(
             CallStateEngine.SessionHandle handle,
@@ -114,6 +125,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
 
     private void dispatchTerminalToListener(boolean startFailed, ImsReasonInfo reason) {
         final ImsCallSessionListener target;
+        final long deferMs;
         synchronized (listenerLock) {
             if (closed || terminalDelivered) {
                 return;
@@ -125,10 +137,69 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 terminalPendingReason = reason;
                 return;
             }
+            if (handle.isIncoming() && !handle.isLocallyEnded() && listenerAttachedMonoMs >= 0L) {
+                long elapsed = monotonicTimeMs() - listenerAttachedMonoMs;
+                if (elapsed < EARLY_MT_TERMINATE_GRACE_MS) {
+                    terminalPending = true;
+                    terminalPendingWasStartFailed = startFailed;
+                    terminalPendingReason = reason;
+                    if (!terminalGraceScheduled) {
+                        terminalGraceScheduled = true;
+                        deferMs = Math.max(1L, EARLY_MT_TERMINATE_GRACE_MS - elapsed);
+                    } else {
+                        deferMs = 0L;
+                    }
+                    target = null;
+                } else {
+                    deferMs = 0L;
+                    terminalDelivered = true;
+                    terminalPending = false;
+                    terminalGraceScheduled = false;
+                    target = l;
+                }
+            } else {
+                deferMs = 0L;
+                terminalDelivered = true;
+                terminalPending = false;
+                terminalGraceScheduled = false;
+                target = l;
+            }
+        }
+        if (target == null) {
+            if (deferMs > 0L) {
+                mainHandler.postDelayed(() -> dispatchPendingTerminalAfterGrace(), deferMs);
+            }
+            return;
+        }
+        deliverTerminalSafely(target, startFailed, reason);
+    }
+
+    private void dispatchPendingTerminalAfterGrace() {
+        final ImsCallSessionListener target;
+        final boolean startFailed;
+        final ImsReasonInfo reason;
+        synchronized (listenerLock) {
+            terminalGraceScheduled = false;
+            if (closed || terminalDelivered || !terminalPending) {
+                return;
+            }
+            ImsCallSessionListener l = sessionListener;
+            if (l == null) {
+                return;
+            }
             terminalDelivered = true;
             terminalPending = false;
             target = l;
+            startFailed = terminalPendingWasStartFailed;
+            reason = terminalPendingReason;
         }
+        if (reason != null) {
+            deliverTerminalSafely(target, startFailed, reason);
+        }
+    }
+
+    private static void deliverTerminalSafely(
+            ImsCallSessionListener target, boolean startFailed, ImsReasonInfo reason) {
         try {
             if (startFailed) {
                 target.callSessionInitiatedFailed(reason);
@@ -140,33 +211,30 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
 
     @Override
     public void setListener(ImsCallSessionListener listener) {
-        final boolean replay;
-        final boolean replayStartFailed;
-        final ImsReasonInfo replayReason;
+        final boolean scheduleReplay;
+        final long replayDelayMs;
         synchronized (listenerLock) {
             this.sessionListener = listener;
-            if (!closed && listener != null && terminalPending && !terminalDelivered) {
-                replay = true;
-                replayStartFailed = terminalPendingWasStartFailed;
-                replayReason = terminalPendingReason;
-                terminalPending = false;
-                terminalDelivered = true;
+            if (listener != null && listenerAttachedMonoMs < 0L) {
+                listenerAttachedMonoMs = monotonicTimeMs();
+            }
+            if (!closed && listener != null && terminalPending && !terminalDelivered && !terminalGraceScheduled) {
+                terminalGraceScheduled = true;
+                scheduleReplay = true;
+                replayDelayMs = (handle.isIncoming() && !handle.isLocallyEnded())
+                        ? EARLY_MT_TERMINATE_GRACE_MS
+                        : 0L;
             } else {
-                replay = false;
-                replayStartFailed = false;
-                replayReason = null;
+                scheduleReplay = false;
+                replayDelayMs = 0L;
             }
         }
-        if (replay && replayReason != null) {
-            mainHandler.post(() -> {
-                try {
-                    if (replayStartFailed) {
-                        listener.callSessionInitiatedFailed(replayReason);
-                    } else {
-                        listener.callSessionTerminated(replayReason);
-                    }
-                } catch (Exception ignored) { }
-            });
+        if (scheduleReplay) {
+            if (replayDelayMs > 0L) {
+                mainHandler.postDelayed(this::dispatchPendingTerminalAfterGrace, replayDelayMs);
+            } else {
+                mainHandler.post(this::dispatchPendingTerminalAfterGrace);
+            }
         }
     }
 
@@ -177,6 +245,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
             sessionListener = null;
             terminalPending = false;
             terminalPendingReason = null;
+            terminalGraceScheduled = false;
         }
         handle.close();
     }
@@ -303,6 +372,13 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         } catch (Exception ignored) { }
     }
 
+    private ImsCallSessionListener activeListenerOrNull() {
+        synchronized (listenerLock) {
+            if (closed || terminalDelivered || terminalPending) return null;
+            return sessionListener;
+        }
+    }
+
     private final class CallbackBridge implements CallStateEngine.SessionCallbacks {
         @Override
         public void onCallProfileUpdated(
@@ -314,6 +390,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 int audioDirection,
                 boolean isMultiparty) {
             mainHandler.post(() -> {
+                if (closed) return;
                 String prevOi = callProfile.getCallExtra(ImsCallProfile.EXTRA_OI);
                 int prevOir = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_OIR, -1);
                 String prevCna = callProfile.getCallExtra(ImsCallProfile.EXTRA_CNA);
@@ -342,9 +419,11 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                         || st == CallStateEngine.SESSION_STATE_ESTABLISHED);
 
                 if (liveState && (callerIdChanged || (st == CallStateEngine.SESSION_STATE_ESTABLISHED && qualityChanged))) {
-                    ImsCallSessionListener l = sessionListener;
+                    ImsCallSessionListener l = activeListenerOrNull();
                     if (l != null) {
-                        l.callSessionUpdated(callProfile);
+                        try {
+                            l.callSessionUpdated(callProfile);
+                        } catch (Exception ignored) { }
                     }
                 }
             });
@@ -353,10 +432,13 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onProgressing(int audioQuality, int audioDirection) {
             mainHandler.post(() -> {
+                if (closed) return;
                 syncProfileMetadataFromHandle(audioQuality, audioDirection);
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionProgressing(buildAudioMediaProfile(audioQuality, audioDirection));
+                    try {
+                        l.callSessionProgressing(buildAudioMediaProfile(audioQuality, audioDirection));
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -364,10 +446,13 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onInitiated(int audioQuality) {
             mainHandler.post(() -> {
+                if (closed) return;
                 syncProfileMetadataFromHandle(audioQuality, ImsStreamMediaProfile.DIRECTION_SEND_RECEIVE);
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionInitiated(callProfile);
+                    try {
+                        l.callSessionInitiated(callProfile);
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -387,9 +472,11 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onHeld() {
             mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionHeld(callProfile);
+                    try {
+                        l.callSessionHeld(callProfile);
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -397,9 +484,11 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onHoldFailed(int imsReasonCode, int vendorExtraCode, String message) {
             mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionHoldFailed(new ImsReasonInfo(imsReasonCode, vendorExtraCode, message));
+                    try {
+                        l.callSessionHoldFailed(new ImsReasonInfo(imsReasonCode, vendorExtraCode, message));
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -407,9 +496,11 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onHoldReceived() {
             mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionHoldReceived(callProfile);
+                    try {
+                        l.callSessionHoldReceived(callProfile);
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -417,9 +508,11 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onResumed() {
             mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionResumed(callProfile);
+                    try {
+                        l.callSessionResumed(callProfile);
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -427,9 +520,11 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onResumeFailed(int imsReasonCode, int vendorExtraCode, String message) {
             mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionResumeFailed(new ImsReasonInfo(imsReasonCode, vendorExtraCode, message));
+                    try {
+                        l.callSessionResumeFailed(new ImsReasonInfo(imsReasonCode, vendorExtraCode, message));
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -437,9 +532,11 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onResumeReceived() {
             mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionResumeReceived(callProfile);
+                    try {
+                        l.callSessionResumeReceived(callProfile);
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -447,9 +544,11 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onMultipartyStateChanged(boolean isMultiparty) {
             mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
-                    l.callSessionMultipartyStateChanged(isMultiparty);
+                    try {
+                        l.callSessionMultipartyStateChanged(isMultiparty);
+                    } catch (Exception ignored) { }
                 }
             });
         }
@@ -457,18 +556,20 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         @Override
         public void onSuppServiceReceived(RilImsWire.SuppSvcInfo info) {
             mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
+                ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null && info != null) {
                     String[] hist = (info.historyInfo == null || info.historyInfo.isEmpty())
                             ? new String[0]
                             : new String[] { info.historyInfo };
-                    l.callSessionSuppServiceReceived(new ImsSuppServiceNotification(
-                            info.notificationType,
-                            info.code,
-                            info.index,
-                            info.type,
-                            info.number,
-                            hist));
+                    try {
+                        l.callSessionSuppServiceReceived(new ImsSuppServiceNotification(
+                                info.notificationType,
+                                info.code,
+                                info.index,
+                                info.type,
+                                info.number,
+                                hist));
+                    } catch (Exception ignored) { }
                 }
             });
         }

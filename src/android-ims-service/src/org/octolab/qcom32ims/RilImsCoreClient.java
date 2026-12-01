@@ -58,6 +58,21 @@ public final class RilImsCoreClient {
         void onSuppSvcNotification(RilImsWire.SuppSvcInfo info);
         boolean hasLiveCalls();
         void onDiagnosticLog(String redactedEvent);
+        default void onRadioUnavailable(int radioState) { }
+        default void onCallSyncError(int rilError) { }
+        default void onSafetyTick() { }
+    }
+
+    private static final class PendingRequest {
+        final int reqId;
+        final ResponseCallback callback;
+        final long deadlineMonoMs;
+
+        PendingRequest(int reqId, ResponseCallback callback, long deadlineMonoMs) {
+            this.reqId = reqId;
+            this.callback = callback;
+            this.deadlineMonoMs = deadlineMonoMs;
+        }
     }
 
     private final TransportFactory transportFactory;
@@ -66,11 +81,12 @@ public final class RilImsCoreClient {
     private final long registeredKeepaliveIntervalMs;
     private final long liveCallSafetyPollIntervalMs;
     private final long reconnectInitialBackoffMs;
+    private volatile long requestTimeoutMs = 10000L;
 
     private final Object writeLock = new Object();
     private final Object syncLock = new Object();
     private final AtomicInteger nextToken = new AtomicInteger(1);
-    private final Map<Integer, ResponseCallback> pendingCallbacks = new ConcurrentHashMap<>();
+    private final Map<Integer, PendingRequest> pendingCallbacks = new ConcurrentHashMap<>();
     private final ArrayDeque<String> eventRing = new ArrayDeque<>(300);
 
     private volatile boolean running;
@@ -112,6 +128,10 @@ public final class RilImsCoreClient {
         this.registeredKeepaliveIntervalMs = Math.max(1000L, registeredKeepaliveIntervalMs);
         this.liveCallSafetyPollIntervalMs = Math.max(250L, liveCallSafetyPollIntervalMs);
         this.reconnectInitialBackoffMs = Math.max(50L, reconnectInitialBackoffMs);
+    }
+
+    void setRequestTimeoutMsForTest(long timeoutMs) {
+        this.requestTimeoutMs = Math.max(50L, timeoutMs);
     }
 
     public synchronized void start() {
@@ -221,6 +241,7 @@ public final class RilImsCoreClient {
                         }
                     } else {
                         recordEvent("req6_err=" + frame.error);
+                        listener.onCallSyncError(frame.error);
                     }
                     boolean followUp = false;
                     synchronized (syncLock) {
@@ -439,7 +460,14 @@ public final class RilImsCoreClient {
             return -1;
         }
         if (cb != null) {
-            pendingCallbacks.put(token, cb);
+            long baseTimeout = requestTimeoutMs;
+            if (reqId == RilImsWire.REQ_LAST_CALL_FAIL_CAUSE
+                    || reqId == RilImsWire.REQ_HANGUP
+                    || reqId == RilImsWire.REQ_HANGUP_FOREGROUND_RESUME_BACKGROUND
+                    || reqId == RilImsWire.REQ_GET_CURRENT_CALLS) {
+                baseTimeout = Math.min(baseTimeout, 6000L);
+            }
+            pendingCallbacks.put(token, new PendingRequest(reqId, cb, monotonicTimeMs() + baseTimeout));
         }
         try {
             synchronized (writeLock) {
@@ -458,16 +486,28 @@ public final class RilImsCoreClient {
             }
             return -1;
         }
-        if (reqId == RilImsWire.REQ_DIAL) {
-            // An outgoing call makes the safety poll relevant even if rild has not replied.
+        if (shouldWakeReaderForRequest(reqId) && Thread.currentThread() != ioThread) {
+            // Wake idle 45s poll promptly so live-call safety polling and pending request
+            // deadlines take effect even if rild does not reply.
             try {
                 t.wakeReader();
             } catch (IOException ex) {
-                recordEvent("dial_reader_wake_err=" + ex.getClass().getSimpleName());
+                recordEvent("reader_wake_err id=" + reqId + " err=" + ex.getClass().getSimpleName());
                 t.close();
             }
         }
         return token;
+    }
+
+    private static boolean shouldWakeReaderForRequest(int reqId) {
+        return reqId == RilImsWire.REQ_DIAL
+                || reqId == RilImsWire.REQ_ANSWER
+                || reqId == RilImsWire.REQ_HANGUP
+                || reqId == RilImsWire.REQ_HANGUP_FOREGROUND_RESUME_BACKGROUND
+                || reqId == RilImsWire.REQ_LAST_CALL_FAIL_CAUSE
+                || reqId == RilImsWire.REQ_GET_CURRENT_CALLS
+                || reqId == RilImsWire.REQ_HOLD
+                || reqId == RilImsWire.REQ_RESUME;
     }
 
     private void runSupervisorLoop() {
@@ -559,12 +599,14 @@ public final class RilImsCoreClient {
                     rxSolicitedCount++;
                     recordEvent("rx_sol id=" + frame.id + " tok=" + frame.token
                             + " err=" + frame.error + " plen=" + frame.payloadLength());
-                    ResponseCallback cb = pendingCallbacks.remove(frame.token);
-                    if (cb != null) {
-                        cb.onResponse(frame);
+                    PendingRequest req = pendingCallbacks.remove(frame.token);
+                    if (req != null) {
+                        req.callback.onResponse(frame);
                     }
                 }
             }
+
+            reapExpiredPendingRequests(now);
 
             if (!bootstrapped && (now - connectTimeMs) >= 350L) {
                 bootstrapped = true;
@@ -586,9 +628,46 @@ public final class RilImsCoreClient {
                     if (now - lastCallPollMs >= liveCallSafetyPollIntervalMs) {
                         lastCallPollMs = now;
                         requestCallSync();
+                        listener.onSafetyTick();
                     }
                     nextCheckMs = Math.min(nextCheckMs, lastCallPollMs + liveCallSafetyPollIntervalMs);
                 }
+            }
+            long earliestPending = earliestPendingDeadlineMs();
+            if (earliestPending < nextCheckMs) {
+                nextCheckMs = earliestPending;
+            }
+        }
+    }
+
+    private long earliestPendingDeadlineMs() {
+        long earliest = Long.MAX_VALUE;
+        for (PendingRequest req : pendingCallbacks.values()) {
+            if (req.deadlineMonoMs < earliest) {
+                earliest = req.deadlineMonoMs;
+            }
+        }
+        return earliest;
+    }
+
+    private void reapExpiredPendingRequests(long nowMonoMs) {
+        if (pendingCallbacks.isEmpty()) return;
+        List<Map.Entry<Integer, PendingRequest>> expired = null;
+        for (Map.Entry<Integer, PendingRequest> e : pendingCallbacks.entrySet()) {
+            if (nowMonoMs >= e.getValue().deadlineMonoMs) {
+                if (expired == null) expired = new ArrayList<>();
+                expired.add(e);
+            }
+        }
+        if (expired == null) return;
+        for (Map.Entry<Integer, PendingRequest> e : expired) {
+            PendingRequest removed = pendingCallbacks.remove(e.getKey());
+            if (removed != null) {
+                recordEvent("rx_timeout id=" + removed.reqId + " tok=" + e.getKey());
+                try {
+                    removed.callback.onResponse(new RilImsWire.Frame(
+                            e.getKey(), RilImsWire.MSG_TYPE_RESPONSE, removed.reqId, 1, new byte[0]));
+                } catch (Exception ignored) { }
             }
         }
     }
@@ -612,6 +691,7 @@ public final class RilImsCoreClient {
                     } else {
                         rawServiceVoiceOnLte = false;
                         updateRegAndCapability(RilImsWire.REG_STATE_NOT_REGISTERED, false, "radio_off_" + rs);
+                        listener.onRadioUnavailable(rs);
                     }
                     break;
                 }
@@ -684,12 +764,13 @@ public final class RilImsCoreClient {
     private void failAllPendingCallbacks(String why) {
         if (pendingCallbacks.isEmpty()) return;
         recordEvent("failing_pending count=" + pendingCallbacks.size() + " why=" + why);
-        List<Map.Entry<Integer, ResponseCallback>> entries = new ArrayList<>(pendingCallbacks.entrySet());
+        List<Map.Entry<Integer, PendingRequest>> entries = new ArrayList<>(pendingCallbacks.entrySet());
         pendingCallbacks.clear();
-        for (Map.Entry<Integer, ResponseCallback> e : entries) {
+        for (Map.Entry<Integer, PendingRequest> e : entries) {
             try {
-                e.getValue().onResponse(
-                        new RilImsWire.Frame(e.getKey(), RilImsWire.MSG_TYPE_RESPONSE, 0, 1, new byte[0]));
+                PendingRequest req = e.getValue();
+                req.callback.onResponse(
+                        new RilImsWire.Frame(e.getKey(), RilImsWire.MSG_TYPE_RESPONSE, req.reqId, 1, new byte[0]));
             } catch (Exception ignored) { }
         }
     }

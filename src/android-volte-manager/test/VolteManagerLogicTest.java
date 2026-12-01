@@ -478,6 +478,8 @@ public final class VolteManagerLogicTest {
                 "Short IMS version parsed cleanly (2.11)");
         check("2.12".equals(VolteManagerLogic.formatShortImsVersion("2.12-qcom32-volte")),
                 "Short IMS version parsed cleanly (2.12)");
+        check("2.13".equals(VolteManagerLogic.formatShortImsVersion("2.13-qcom32-volte")),
+                "Short IMS version parsed cleanly (2.13)");
         check(VolteManagerLogic.isRootOperationAllowed("restore_rom_ims", "Passport", "wolverine", 32, false),
                 "wolverine allows zero-EFS restore_rom_ims");
         String restoreRomSh = VolteManagerLogic.buildRootRestoreRomImsScript();

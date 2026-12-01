@@ -409,6 +409,21 @@ public final class Qcom32VolteImsHostTest {
                     }
 
                     @Override
+                    public void onRadioUnavailable(int radioState) {
+                        if (engineRef[0] != null) engineRef[0].onRadioUnavailable(radioState);
+                    }
+
+                    @Override
+                    public void onCallSyncError(int rilError) {
+                        if (engineRef[0] != null) engineRef[0].onCallSyncError(rilError);
+                    }
+
+                    @Override
+                    public void onSafetyTick() {
+                        if (engineRef[0] != null) engineRef[0].onSafetyTick();
+                    }
+
+                    @Override
                     public void onDiagnosticLog(String redactedEvent) { }
                 },
                 500L,
@@ -594,8 +609,8 @@ public final class Qcom32VolteImsHostTest {
             check(incomingHandles.size() == incomingCount, "stale rejected MT does not ring again");
             check(engine.hasLiveCalls(), "hasLiveCalls stays true while rejected index awaits modem teardown");
             srv.activeCallsPayload = new byte[0];
-            engine.onCallListSnapshot(Collections.emptyList(), true);
-            check(!engine.hasLiveCalls(), "hasLiveCalls returns false once modem removes rejected MT");
+            client.requestCallSync();
+            awaitCond(() -> !engine.hasLiveCalls(), "hasLiveCalls returns false once modem removes rejected MT");
             engine.onCallListSnapshot(RilImsWire.decodeCallList(stillRinging), false);
             check(incomingHandles.size() == incomingCount + 1, "modem can reuse index after removing rejected MT");
             CallStateEngine.SessionHandle retry = incomingHandles.get(incomingCount);
@@ -666,6 +681,170 @@ public final class Qcom32VolteImsHostTest {
                     "late setCallbacks replays missed MT termination exactly once");
             check(lateMtBCb.terminatedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED_BY_REMOTE,
                     "late setCallbacks preserves remote termination reason 510");
+
+            // 9. Stale in-flight ALERTING/ACTIVE snapshot after local terminate() must NOT resurrect session
+            CallStateEngine.SessionHandle moHang = engine.createOutgoingSession();
+            RecordingCallbacks moHangCb = new RecordingCallbacks();
+            moHang.setCallbacks(moHangCb);
+            srv.activeCallsPayload = buildCallListPayload(
+                    buildSingleCallProto(5, RilImsWire.CALL_STATE_DIALING, false, "10010", "Codec=AMR_WB", null));
+            moHang.startOutgoing("10010", 0, RilImsWire.IMS_CALL_DOMAIN_PS);
+            awaitCond(() -> moHangCb.progressingCount.get() == 1 && moHang.getCallIndex() == 5,
+                    "MO #5 bound in DIALING");
+            srv.activeCallsPayload = buildCallListPayload(
+                    buildSingleCallProto(5, RilImsWire.CALL_STATE_ALERTING, false, "10010", "Codec=AMR_WB", null));
+            moHang.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
+            check(moHang.getSessionState() == CallStateEngine.SESSION_STATE_TERMINATING,
+                    "MO #5 stays TERMINATING immediately after terminate()");
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(srv.activeCallsPayload), false);
+            check(moHang.getSessionState() == CallStateEngine.SESSION_STATE_TERMINATING
+                    && moHangCb.progressingCount.get() == 1 && moHangCb.initiatedCount.get() == 0,
+                    "stale ALERTING snapshot after local hangup does not resurrect call or emit callbacks");
+            // Direction reuse on index 5: new MT call replaces stale hanging-up MO #5
+            byte[] newMtOn5 = buildCallListPayload(
+                    buildSingleCallProto(5, RilImsWire.CALL_STATE_INCOMING, true, "18699" + "990000", "Codec=AMR_WB", null));
+            int beforeSwap = incomingHandles.size();
+            srv.activeCallsPayload = newMtOn5;
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(newMtOn5), false);
+            check(moHangCb.terminatedCount.get() == 1 && moHangCb.terminatedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED,
+                    "reused index 5 cleanly terminates superseded MO session");
+            check(incomingHandles.size() == beforeSwap + 1,
+                    "reused index 5 immediately dispatches new MT incoming call");
+
+            // 10. UNSOL_RADIO_STATE_CHANGED(RADIO_STATE_UNAVAILABLE) terminates active MT without socket drop
+            CallStateEngine.SessionHandle mtRadio = incomingHandles.get(beforeSwap);
+            RecordingCallbacks mtRadioCb = new RecordingCallbacks();
+            mtRadio.setCallbacks(mtRadioCb);
+            srv.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED,
+                    new RilImsWire.ProtoWriter().varint(1, RilImsWire.RADIO_STATE_UNAVAILABLE).toByteArray());
+            awaitCond(() -> mtRadioCb.terminatedReason.get() == RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN,
+                    "UNSOL RADIO_STATE_UNAVAILABLE terminates active MT cleanly");
+            check(mtRadioCb.terminatedCount.get() == 1 && mtRadioCb.initFailedCount.get() == 0,
+                    "radio unavailable fires onTerminated once");
+            srv.activeCallsPayload = new byte[0];
+            srv.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED,
+                    new RilImsWire.ProtoWriter().varint(1, RilImsWire.RADIO_STATE_ON).toByteArray());
+            awaitCond(engine::isVoiceImsReady, "IMS recovers after RADIO_STATE_ON");
+
+            // 11. Local hangup retry + forced watchdog termination + REQ_6 error cleanup + dropped REQ_6 timeout recovery
+            engine.setTimeoutsForTest(120L, 180L, 60L, 160L, 250L);
+            client.setRequestTimeoutMsForTest(120L);
+            byte[] stuckActive = buildCallListPayload(
+                    buildSingleCallProto(6, RilImsWire.CALL_STATE_INCOMING, true, "18677" + "776666", "Codec=AMR_WB", null));
+            int beforeWatchdog = incomingHandles.size();
+            srv.activeCallsPayload = stuckActive;
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(stuckActive), true);
+            CallStateEngine.SessionHandle mtStuck = incomingHandles.get(beforeWatchdog);
+            RecordingCallbacks mtStuckCb = new RecordingCallbacks();
+            mtStuck.setCallbacks(mtStuckCb);
+            srv.activeCallsPayload = buildCallListPayload(
+                    buildSingleCallProto(6, RilImsWire.CALL_STATE_ACTIVE, true, "18677" + "776666", "Codec=AMR_WB", null));
+            mtStuck.acceptIncoming();
+            awaitCond(() -> mtStuckCb.initiatedCount.get() == 1, "MT #6 answered -> ACTIVE");
+            int hangupCountBefore = srv.countRequest(RilImsWire.REQ_HANGUP);
+            mtStuck.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
+            // Modem refuses to clear call #6: safety tick retries HANGUP then force-terminates framework session
+            awaitCond(() -> {
+                engine.onSafetyTick();
+                return mtStuckCb.terminatedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED;
+            }, "stuck active hangup force-terminates via safety watchdog");
+            check(srv.countRequest(RilImsWire.REQ_HANGUP) >= hangupCountBefore + 2,
+                    "safety watchdog retries REQ_HANGUP before forced termination");
+
+            // Dropped REQ_GET_CURRENT_CALLS reply is reaped by request timeout and does NOT wedge callSyncInFlight
+            srv.activeCallsPayload = new byte[0];
+            srv.dropNextGetCallsReply = true;
+            int req6BeforeDrop = srv.countRequest(RilImsWire.REQ_GET_CURRENT_CALLS);
+            client.requestCallSync();
+            awaitCond(() -> srv.countRequest(RilImsWire.REQ_GET_CURRENT_CALLS) >= req6BeforeDrop + 1,
+                    "dropped REQ_6 sent");
+            Thread.sleep(220L);
+            int req6AfterReap = srv.countRequest(RilImsWire.REQ_GET_CURRENT_CALLS);
+            client.requestCallSync();
+            awaitCond(() -> srv.countRequest(RilImsWire.REQ_GET_CURRENT_CALLS) >= req6AfterReap + 1,
+                    "subsequent requestCallSync succeeds after dropped REQ_6 reaped");
+
+            // Reject reason mapping: LOW_BATTERY -> 503, BLACKLISTED -> 504
+            byte[] mtBatPayload = buildCallListPayload(
+                    buildSingleCallProto(7, RilImsWire.CALL_STATE_INCOMING, true, "18655" + "554444", "Codec=AMR_WB", null));
+            int beforeBat = incomingHandles.size();
+            srv.activeCallsPayload = mtBatPayload;
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(mtBatPayload), true);
+            CallStateEngine.SessionHandle mtBat = incomingHandles.get(beforeBat);
+            RecordingCallbacks mtBatCb = new RecordingCallbacks();
+            mtBat.setCallbacks(mtBatCb);
+            mtBat.rejectIncoming(RilImsWire.IMS_REASON_LOW_BATTERY);
+            awaitCond(() -> mtBatCb.terminatedReason.get() == RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE,
+                    "LOW_BATTERY reject -> onTerminated(143)");
+            check(mtBatCb.terminatedExtra.get() == RilImsWire.CALL_FAIL_LOW_BATTERY,
+                    "LOW_BATTERY reject maps to CALL_FAIL_LOW_BATTERY (503)");
+            srv.activeCallsPayload = new byte[0];
+            engine.onCallListSnapshot(Collections.emptyList(), true);
+
+            // Pending MO timeout fires even while another call is held (non-empty call list)
+            byte[] heldCall = buildCallListPayload(
+                    buildSingleCallProto(8, RilImsWire.CALL_STATE_HOLDING, true, "18633" + "332222", "Codec=AMR_WB", null));
+            srv.activeCallsPayload = heldCall;
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(heldCall), false);
+            CallStateEngine.SessionHandle mo2 = engine.createOutgoingSession();
+            RecordingCallbacks mo2Cb = new RecordingCallbacks();
+            mo2.setCallbacks(mo2Cb);
+            srv.lastFailCause = RilImsWire.CALL_FAIL_CONGESTION;
+            mo2.startOutgoing("10086", 0, RilImsWire.IMS_CALL_DOMAIN_PS);
+            Thread.sleep(150L);
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(heldCall), true);
+            awaitCond(() -> mo2Cb.initFailedCount.get() == 1,
+                    "unbound 2nd MO times out via onInitiatedFailed even while call #8 is held");
+            srv.activeCallsPayload = new byte[0];
+            engine.onCallListSnapshot(Collections.emptyList(), true);
+
+            // 12. REQ_GET_CURRENT_CALLS error after local hangup cleanly terminates session & rejectedIndex expires
+            byte[] call9 = buildCallListPayload(
+                    buildSingleCallProto(9, RilImsWire.CALL_STATE_INCOMING, true, "18611" + "112222", "Codec=AMR_WB", null));
+            int beforeCall9 = incomingHandles.size();
+            srv.activeCallsPayload = call9;
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(call9), true);
+            CallStateEngine.SessionHandle mt9 = incomingHandles.get(beforeCall9);
+            RecordingCallbacks mt9Cb = new RecordingCallbacks();
+            mt9.setCallbacks(mt9Cb);
+            srv.activeCallsPayload = buildCallListPayload(
+                    buildSingleCallProto(9, RilImsWire.CALL_STATE_ACTIVE, true, "18611" + "112222", "Codec=AMR_WB", null));
+            mt9.acceptIncoming();
+            awaitCond(() -> mt9Cb.initiatedCount.get() == 1, "MT #9 answered -> ACTIVE");
+            mt9.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
+            engine.onCallSyncError(2);
+            check(mt9Cb.terminatedCount.get() == 1 && mt9Cb.terminatedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED,
+                    "onCallSyncError after local hangup immediately terminates session");
+            check(engine.hasLiveCalls(), "rejectedIndex from hangup cleanup keeps safety poll active initially");
+            Thread.sleep(280L);
+            engine.onSafetyTick();
+            check(!engine.hasLiveCalls(), "wedged rejectedIndex auto-expires on safety tick so idle sleep resumes");
+
+            // 13. Duplicate rejectIncoming / late acceptIncoming / terminate after reject are ignored cleanly
+            byte[] call10 = buildCallListPayload(
+                    buildSingleCallProto(10, RilImsWire.CALL_STATE_INCOMING, true, "18600" + "009999", "Codec=AMR_WB", null));
+            int beforeCall10 = incomingHandles.size();
+            srv.activeCallsPayload = call10;
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(call10), true);
+            CallStateEngine.SessionHandle mt10 = incomingHandles.get(beforeCall10);
+            RecordingCallbacks mt10Cb = new RecordingCallbacks();
+            mt10.setCallbacks(mt10Cb);
+            int hBefore10 = srv.countRequest(RilImsWire.REQ_HANGUP);
+            int aBefore10 = srv.countRequest(RilImsWire.REQ_ANSWER);
+            mt10.rejectIncoming(RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE);
+            mt10.rejectIncoming(RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE);
+            mt10.acceptIncoming();
+            mt10.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
+            awaitCond(() -> mt10Cb.terminatedReason.get() == RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE,
+                    "first rejectIncoming completes with onTerminated(143)");
+            check(mt10Cb.terminatedCount.get() == 1, "duplicate reject/terminate fires onTerminated exactly once");
+            check(srv.countRequest(RilImsWire.REQ_HANGUP) == hBefore10 + 1,
+                    "duplicate reject/terminate sends REQ_HANGUP exactly once");
+            check(srv.countRequest(RilImsWire.REQ_ANSWER) == aBefore10,
+                    "late acceptIncoming after reject sends zero REQ_ANSWER");
+            srv.activeCallsPayload = new byte[0];
+            client.requestCallSync();
+            awaitCond(() -> !engine.hasLiveCalls(), "call10 cleanup clears hasLiveCalls");
 
             check(srv.countRequest(26) == 0 && srv.countRequest(30) == 0, "zero 26/30 in CallStateEngine test");
         } finally {
@@ -962,6 +1141,7 @@ public final class Qcom32VolteImsHostTest {
         volatile long req6DelayMs = 0L;
         volatile long dialDelayMs = 0L;
         volatile boolean dropDialReply;
+        volatile boolean dropNextGetCallsReply;
         boolean sendInitialRadioState = true;
         volatile int clientAwaitTimeoutMs;
 
@@ -1078,6 +1258,10 @@ public final class Qcom32VolteImsHostTest {
                             break;
                         }
                         case RilImsWire.REQ_GET_CURRENT_CALLS: {
+                            if (dropNextGetCallsReply) {
+                                dropNextGetCallsReply = false;
+                                break;
+                            }
                             if (req6DelayMs > 0L) Thread.sleep(req6DelayMs);
                             sendSolicited(req.token, req.id, 0, activeCallsPayload);
                             break;

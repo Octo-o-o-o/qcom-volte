@@ -99,6 +99,9 @@ final class LocalSocketTransport implements RilImsCoreClient.SocketTransport {
             }
             return socketPoll.revents != 0;
         } catch (ErrnoException ex) {
+            if (ex.errno == OsConstants.EINTR) {
+                return false;
+            }
             throw new IOException("IMS reader poll failed", ex);
         } finally {
             synchronized (this) {

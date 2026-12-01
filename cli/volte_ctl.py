@@ -69,7 +69,7 @@ REMOTE_TMP_PROVISIONER = "/data/local/tmp/pp_regconfig_provision_v6"
 REMOTE_TMP_VENICE_PROVISIONER = "/data/local/tmp/venice_efs_provision_arm64"
 REMOTE_TMP_VENICE_QMI_CTL = "/data/local/tmp/venice_qmi_ctl_arm64"
 PROFILE_VENICE_ID = "blackberry-priv-venice"
-EXPECTED_VERSION = "2.12-qcom32-volte"
+EXPECTED_VERSION = "2.13-qcom32-volte"
 
 PII_REDACT_RE = re.compile(r"\b\d{11,20}\b")
 
@@ -1681,6 +1681,7 @@ def cmd_self_test(out_json: str | None = None) -> int:
         assert is_system_apk_path("/data/app/~~abc/org.octolab.qcom32ims/base.apk") is False
         assert format_short_ims_version("2.11-qcom32-volte") == "2.11"
         assert format_short_ims_version("2.12-qcom32-volte") == "2.12"
+        assert format_short_ims_version("2.13-qcom32-volte") == "2.13"
         assert format_short_ims_version("2.10-passport-volte") == "2.10"
 
         class _SimRomOfficialAdb(_SimPassportAdb):
@@ -1916,10 +1917,10 @@ def run_deploy_flow(
     else:
         assert apk_path is not None
         if not apk_installed_early:
-            step("Installing Qcom32VolteIms.apk v2.12 & applying persistent CarrierConfig...")
+            step("Installing Qcom32VolteIms.apk v2.13 & applying persistent CarrierConfig...")
             adb.run(["install", "-r", str(apk_path)], timeout=60)
         else:
-            step("Applying persistent CarrierConfig override for official Qcom32VolteIms.apk v2.12...")
+            step("Applying persistent CarrierConfig override for official Qcom32VolteIms.apk v2.13...")
         adb.shell(
             f"am broadcast -n {IMS_ADMIN_RECEIVER} -a {IMS_ADMIN_ACTION} "
             "--es op apply_override --es cmd apply_override --ez reboot_required true --include-stopped-packages",

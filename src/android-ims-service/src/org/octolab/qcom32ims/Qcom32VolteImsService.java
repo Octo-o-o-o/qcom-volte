@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit;
  * ImsResolver dynamic-feature-query service instances never touch rild_ims0.
  */
 public final class Qcom32VolteImsService extends ImsService {
-    static final String SERVICE_VERSION = "2.12-qcom32-volte";
+    static final String SERVICE_VERSION = "2.13-qcom32-volte";
     private static final String TAG = "Qcom32VolteIms";
     private static final int KEY_VOLTE_PROVISIONING_STATUS = 10;
     private static final int KEY_VT_PROVISIONING_STATUS = 11;
@@ -216,6 +216,9 @@ public final class Qcom32VolteImsService extends ImsService {
                 unregisterReceiver(carrierConfigGuardReceiver);
             } catch (Exception ignored) { }
             guardRegistered = false;
+        }
+        if (callEngine != null) {
+            callEngine.onBackendDisconnected();
         }
         if (backendStarted && rilClient != null) {
             rilClient.stop();
@@ -664,6 +667,28 @@ public final class Qcom32VolteImsService extends ImsService {
         @Override
         public boolean hasLiveCalls() {
             return callEngine != null && callEngine.hasLiveCalls();
+        }
+
+        @Override
+        public void onRadioUnavailable(int radioState) {
+            if (callEngine != null) {
+                callEngine.onRadioUnavailable(radioState);
+            }
+            mainHandler.post(Qcom32VolteImsService.this::syncFrameworkRegistrationAndCapabilities);
+        }
+
+        @Override
+        public void onCallSyncError(int rilError) {
+            if (callEngine != null) {
+                callEngine.onCallSyncError(rilError);
+            }
+        }
+
+        @Override
+        public void onSafetyTick() {
+            if (callEngine != null) {
+                callEngine.onSafetyTick();
+            }
         }
 
         @Override

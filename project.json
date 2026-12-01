@@ -1,12 +1,12 @@
 {
   "name": "qcom-volte",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "desktop_revision": 1,
   "ims_service_package": "org.octolab.qcom32ims",
-  "ims_service_version": "2.12-qcom32-volte",
+  "ims_service_version": "2.13-qcom32-volte",
   "manager_app_package": "org.octolab.qcom32volte",
-  "manager_app_version": "2.0.2-r1",
-  "manager_app_version_code": 202,
+  "manager_app_version": "2.0.3-r1",
+  "manager_app_version_code": 203,
   "state": "public_release",
   "repository": "https://github.com/Octo-o-o-o/qcom-volte",
   "legacy_repositories": [

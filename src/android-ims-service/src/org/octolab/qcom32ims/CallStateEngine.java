@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -70,7 +71,10 @@ public final class CallStateEngine {
 
     public final class SessionHandle {
         private final String initialId;
-        private volatile long startedAtMs;
+        private volatile long startedAtMonoMs;
+        private volatile long terminatingAtMonoMs;
+        private volatile long rejectedAtMonoMs;
+        private volatile boolean hangupRetrySent;
         private volatile int callIndex; // 0 while pending QMI_VOICE allocation, 1..255 once bound
         private volatile int sessionState = SESSION_STATE_IDLE;
         private volatile Integer lastDriverState;
@@ -128,6 +132,10 @@ public final class CallStateEngine {
         public boolean isTerminatedOrInvalid() {
             int st = sessionState;
             return terminalNotified || st == SESSION_STATE_TERMINATED || st == SESSION_STATE_INVALID;
+        }
+
+        public boolean isLocallyEnded() {
+            return locallyRejected || locallyTerminating;
         }
 
         public String getCallId() {
@@ -192,14 +200,14 @@ public final class CallStateEngine {
         }
 
         public void startOutgoing(String rawCallee, int clirMode, int callDomain) {
-            if (sessionState != SESSION_STATE_IDLE) return;
+            if (sessionState != SESSION_STATE_IDLE || isTerminatedOrInvalid()) return;
             String normalized = RilImsWire.normalizeDialAddress(rawCallee);
             if (normalized.isEmpty()) {
                 notifyStartFailedOnce(this, RilImsWire.IMS_REASON_LOCAL_ILLEGAL_ARGUMENT, 0, "empty_callee");
                 return;
             }
             this.peerNumber = normalized;
-            this.startedAtMs = System.currentTimeMillis();
+            this.startedAtMonoMs = monotonicTimeMs();
             this.sessionState = SESSION_STATE_INITIATED;
             synchronized (lock) {
                 if (!pendingMoSessions.contains(this)) {
@@ -214,7 +222,7 @@ public final class CallStateEngine {
         }
 
         public void acceptIncoming() {
-            if (sessionState == SESSION_STATE_TERMINATED || sessionState == SESSION_STATE_INVALID) return;
+            if (isTerminatedOrInvalid() || locallyRejected || locallyTerminating) return;
             sessionState = SESSION_STATE_ESTABLISHING;
             rilClient.sendAnswer(resp -> {
                 if (resp.error != 0) {
@@ -224,14 +232,17 @@ public final class CallStateEngine {
         }
 
         public void rejectIncoming(int imsReason) {
-            if (sessionState == SESSION_STATE_TERMINATED || sessionState == SESSION_STATE_INVALID) return;
+            if (isTerminatedOrInvalid() || locallyRejected) return;
+            long nowMono = monotonicTimeMs();
             locallyRejected = true;
             locallyTerminating = true;
+            if (terminatingAtMonoMs == 0L) {
+                terminatingAtMonoMs = nowMono;
+            }
+            rejectedAtMonoMs = nowMono;
             sessionState = SESSION_STATE_TERMINATING;
             int idx = callIndex;
-            int vendorReject = (imsReason == RilImsWire.IMS_REASON_SIP_BUSY)
-                    ? RilImsWire.CALL_FAIL_USER_BUSY
-                    : RilImsWire.CALL_FAIL_USER_REJECT;
+            int vendorReject = mapRejectReasonToVendorCause(imsReason);
             this.rejectVendorCause = vendorReject;
             if (idx > 0) {
                 synchronized (lock) {
@@ -251,16 +262,26 @@ public final class CallStateEngine {
         }
 
         public void terminate(int imsReason) {
-            if (sessionState == SESSION_STATE_TERMINATED || sessionState == SESSION_STATE_INVALID) return;
+            if (isTerminatedOrInvalid() || locallyRejected) return;
+            long nowMono = monotonicTimeMs();
             locallyTerminating = true;
+            if (terminatingAtMonoMs == 0L) {
+                terminatingAtMonoMs = nowMono;
+            }
             sessionState = SESSION_STATE_TERMINATING;
             int idx = callIndex;
             if (idx > 0) {
                 rilClient.sendHangup(idx, false, 0, resp -> {
-                    // Actual termination callback fires when GET_CURRENT_CALLS sees END or call removal.
+                    // Normal path: immediate requestCallSync() after HANGUP observes END or call removal.
+                    // If HANGUP failed and the session is no longer live on the backend, ensure cleanup.
+                    if (resp.error != 0 && !rilClient.isConnected()) {
+                        notifyTerminalForCurrentPhase(
+                                this, RilImsWire.IMS_REASON_USER_TERMINATED, resp.error, "hangup_disconnected");
+                    }
                 });
             } else {
                 cancelPendingOnBind = true;
+                recentCancelledMoMonoMs = nowMono;
                 rilClient.sendHangupForegroundResumeBackground(resp -> {
                     synchronized (lock) {
                         pendingMoSessions.remove(this);
@@ -273,15 +294,15 @@ public final class CallStateEngine {
 
         public void hold() {
             int idx = callIndex;
-            if (idx <= 0 || sessionState != SESSION_STATE_ESTABLISHED) {
+            if (idx <= 0 || isTerminatedOrInvalid() || sessionState != SESSION_STATE_ESTABLISHED) {
                 SessionCallbacks cb = callbacks;
-                if (cb != null) {
+                if (cb != null && !isTerminatedOrInvalid()) {
                     cb.onHoldFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, 0, "not_established");
                 }
                 return;
             }
             rilClient.sendHold(idx, resp -> {
-                if (resp.error != 0) {
+                if (resp.error != 0 && !isTerminatedOrInvalid()) {
                     SessionCallbacks cb = callbacks;
                     if (cb != null) {
                         cb.onHoldFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, resp.error, "hold_ril_err");
@@ -292,15 +313,15 @@ public final class CallStateEngine {
 
         public void resume() {
             int idx = callIndex;
-            if (idx <= 0) {
+            if (idx <= 0 || isTerminatedOrInvalid()) {
                 SessionCallbacks cb = callbacks;
-                if (cb != null) {
+                if (cb != null && !isTerminatedOrInvalid()) {
                     cb.onResumeFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, 0, "no_call_index");
                 }
                 return;
             }
             rilClient.sendResume(idx, resp -> {
-                if (resp.error != 0) {
+                if (resp.error != 0 && !isTerminatedOrInvalid()) {
                     SessionCallbacks cb = callbacks;
                     if (cb != null) {
                         cb.onResumeFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, resp.error, "resume_ril_err");
@@ -310,16 +331,22 @@ public final class CallStateEngine {
         }
 
         public void sendDtmf(char digit, Runnable onComplete) {
+            if (isTerminatedOrInvalid()) {
+                if (onComplete != null) onComplete.run();
+                return;
+            }
             rilClient.sendDtmf(digit, false, resp -> {
                 if (onComplete != null) onComplete.run();
             });
         }
 
         public void startDtmf(char digit) {
+            if (isTerminatedOrInvalid()) return;
             rilClient.sendDtmf(digit, true, null);
         }
 
         public void stopDtmf() {
+            if (isTerminatedOrInvalid()) return;
             rilClient.sendStopDtmf(null);
         }
 
@@ -351,10 +378,47 @@ public final class CallStateEngine {
     private volatile int regState = RilImsWire.REG_STATE_NOT_REGISTERED;
     private volatile boolean modemVoiceEnabledOnLte;
     private volatile boolean playLocalRingbackFlag;
+    private volatile long recentCancelledMoMonoMs = -1L;
+
+    private volatile long pendingMoTimeoutMs = 3000L;
+    private volatile long pendingMoHardTimeoutMs = 6000L;
+    private volatile long hangupRetryDelayMs = 2500L;
+    private volatile long hangupForceTerminateMs = 6000L;
+    private volatile long rejectedIndexExpiryMs = 15000L;
 
     public CallStateEngine(RilImsCoreClient rilClient, IncomingCallSink incomingSink) {
         this.rilClient = rilClient;
         this.incomingSink = incomingSink;
+    }
+
+    void setTimeoutsForTest(
+            long pendingMoTimeoutMs,
+            long pendingMoHardTimeoutMs,
+            long hangupRetryDelayMs,
+            long hangupForceTerminateMs,
+            long rejectedIndexExpiryMs) {
+        this.pendingMoTimeoutMs = Math.max(10L, pendingMoTimeoutMs);
+        this.pendingMoHardTimeoutMs = Math.max(10L, pendingMoHardTimeoutMs);
+        this.hangupRetryDelayMs = Math.max(10L, hangupRetryDelayMs);
+        this.hangupForceTerminateMs = Math.max(20L, hangupForceTerminateMs);
+        this.rejectedIndexExpiryMs = Math.max(20L, rejectedIndexExpiryMs);
+    }
+
+    private static long monotonicTimeMs() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+    }
+
+    private static int mapRejectReasonToVendorCause(int imsReason) {
+        if (imsReason == RilImsWire.IMS_REASON_SIP_BUSY) {
+            return RilImsWire.CALL_FAIL_USER_BUSY;
+        }
+        if (imsReason == RilImsWire.IMS_REASON_LOW_BATTERY) {
+            return RilImsWire.CALL_FAIL_LOW_BATTERY;
+        }
+        if (imsReason == RilImsWire.IMS_REASON_BLACKLISTED_CALL_ID) {
+            return RilImsWire.CALL_FAIL_BLACKLISTED_CALL_ID;
+        }
+        return RilImsWire.CALL_FAIL_USER_REJECT;
     }
 
     public SessionHandle createOutgoingSession() {
@@ -424,6 +488,15 @@ public final class CallStateEngine {
     }
 
     public void onBackendDisconnected() {
+        terminateAllActiveSessions(RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, 1, "backend_disconnected");
+    }
+
+    public void onRadioUnavailable(int radioState) {
+        terminateAllActiveSessions(
+                RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, radioState, "radio_unavailable_" + radioState);
+    }
+
+    private void terminateAllActiveSessions(int imsReason, int extra, String msg) {
         List<SessionHandle> toFailStart = new ArrayList<>();
         List<SessionHandle> toTerminate = new ArrayList<>();
         synchronized (lock) {
@@ -434,10 +507,100 @@ public final class CallStateEngine {
             rejectedCallIndices.clear();
         }
         for (SessionHandle s : toFailStart) {
-            notifyTerminalForCurrentPhase(s, RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, 1, "backend_disconnected");
+            notifyTerminalForCurrentPhase(s, imsReason, extra, msg);
         }
         for (SessionHandle s : toTerminate) {
-            notifyTerminalForCurrentPhase(s, RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, 1, "backend_disconnected");
+            notifyTerminalForCurrentPhase(s, imsReason, extra, msg);
+        }
+    }
+
+    public void onCallSyncError(int rilError) {
+        List<SessionHandle> terminatingToFinish = new ArrayList<>();
+        long nowMono = monotonicTimeMs();
+        synchronized (lock) {
+            Iterator<Map.Entry<Integer, SessionHandle>> it = boundSessions.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Integer, SessionHandle> e = it.next();
+                SessionHandle s = e.getValue();
+                if (s.locallyRejected || s.locallyTerminating) {
+                    it.remove();
+                    s.rejectedAtMonoMs = nowMono;
+                    rejectedCallIndices.put(e.getKey(), s);
+                    terminatingToFinish.add(s);
+                }
+            }
+        }
+        for (SessionHandle s : terminatingToFinish) {
+            if (s.locallyRejected) {
+                notifyRejectComplete(s);
+            } else {
+                notifyTerminalForCurrentPhase(
+                        s, RilImsWire.IMS_REASON_USER_TERMINATED, rilError, "call_sync_err_after_hangup");
+            }
+        }
+    }
+
+    public void onSafetyTick() {
+        long nowMono = monotonicTimeMs();
+        List<SessionHandle> expiredPending = new ArrayList<>();
+        List<SessionHandle> hangupRetries = new ArrayList<>();
+        List<SessionHandle> forcedTerminations = new ArrayList<>();
+        synchronized (lock) {
+            Iterator<Map.Entry<Integer, SessionHandle>> rit = rejectedCallIndices.entrySet().iterator();
+            while (rit.hasNext()) {
+                SessionHandle r = rit.next().getValue();
+                if (r.rejectedAtMonoMs > 0L && (nowMono - r.rejectedAtMonoMs) >= rejectedIndexExpiryMs) {
+                    rit.remove();
+                }
+            }
+            Iterator<SessionHandle> pit = pendingMoSessions.iterator();
+            while (pit.hasNext()) {
+                SessionHandle p = pit.next();
+                if (p.startedAtMonoMs > 0L && (nowMono - p.startedAtMonoMs) >= pendingMoHardTimeoutMs) {
+                    expiredPending.add(p);
+                    pit.remove();
+                }
+            }
+            Iterator<Map.Entry<Integer, SessionHandle>> bit = boundSessions.entrySet().iterator();
+            while (bit.hasNext()) {
+                Map.Entry<Integer, SessionHandle> e = bit.next();
+                SessionHandle s = e.getValue();
+                if (s.isTerminatedOrInvalid()) {
+                    bit.remove();
+                    continue;
+                }
+                if ((s.locallyRejected || s.locallyTerminating) && s.terminatingAtMonoMs > 0L) {
+                    long elapsed = nowMono - s.terminatingAtMonoMs;
+                    if (elapsed >= hangupForceTerminateMs) {
+                        bit.remove();
+                        s.rejectedAtMonoMs = nowMono;
+                        rejectedCallIndices.put(e.getKey(), s);
+                        forcedTerminations.add(s);
+                    } else if (!s.locallyRejected && !s.hangupRetrySent
+                            && elapsed >= hangupRetryDelayMs && s.callIndex > 0) {
+                        s.hangupRetrySent = true;
+                        hangupRetries.add(s);
+                    }
+                }
+            }
+        }
+        for (SessionHandle s : hangupRetries) {
+            rilClient.sendHangup(s.callIndex, false, 0, null);
+        }
+        for (SessionHandle stale : expiredPending) {
+            if (rilClient.isConnected()) {
+                terminateSessionWithFailCauseLookup(stale, 0, false);
+            } else {
+                notifyStartFailedOnce(stale, RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, 1, "pending_mo_timeout");
+            }
+        }
+        for (SessionHandle stuck : forcedTerminations) {
+            if (stuck.locallyRejected) {
+                notifyRejectComplete(stuck);
+            } else {
+                notifyTerminalForCurrentPhase(
+                        stuck, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "local_hangup_timeout");
+            }
         }
     }
 
@@ -485,7 +648,10 @@ public final class CallStateEngine {
 
     public void onCallListSnapshot(List<RilImsWire.DriverCall> calls, boolean authoritativeSolicited) {
         Set<Integer> seenLiveIndices = new HashSet<>();
+        List<SessionHandle> replacedSessions = new ArrayList<>();
         List<SessionHandle> vanishedSessions = new ArrayList<>();
+        List<Integer> orphanedMoIndicesToHangup = new ArrayList<>();
+        long nowMono = monotonicTimeMs();
 
         for (RilImsWire.DriverCall dc : calls) {
             SessionHandle session = null;
@@ -494,12 +660,25 @@ public final class CallStateEngine {
 
             synchronized (lock) {
                 session = boundSessions.get(dc.index);
+                if (session != null && isReplacedSessionForDriverCall(session, dc)) {
+                    boundSessions.remove(dc.index, session);
+                    if (!session.isTerminatedOrInvalid()) {
+                        replacedSessions.add(session);
+                    }
+                    session = null;
+                }
                 if (session == null && !dc.isMt && dc.state != RilImsWire.CALL_STATE_END && !pendingMoSessions.isEmpty()) {
                     session = pendingMoSessions.remove(0);
                     session.callIndex = dc.index;
                     session.playLocalRingback = playLocalRingbackFlag;
                     boundSessions.put(dc.index, session);
                     cancelledPending = session.cancelPendingOnBind;
+                } else if (session == null && !dc.isMt
+                        && (dc.state == RilImsWire.CALL_STATE_DIALING || dc.state == RilImsWire.CALL_STATE_ALERTING)
+                        && pendingMoSessions.isEmpty()
+                        && recentCancelledMoMonoMs > 0L
+                        && (nowMono - recentCancelledMoMonoMs) <= 10000L) {
+                    orphanedMoIndicesToHangup.add(dc.index);
                 } else if (session == null && dc.isMt
                         && (dc.state == RilImsWire.CALL_STATE_INCOMING || dc.state == RilImsWire.CALL_STATE_WAITING)) {
                     SessionHandle rejected = rejectedCallIndices.get(dc.index);
@@ -532,17 +711,26 @@ public final class CallStateEngine {
                 continue;
             }
 
-            if (session != null && (!session.locallyRejected || dc.state == RilImsWire.CALL_STATE_END)) {
+            if (session != null) {
                 if (cancelledPending) {
                     rilClient.sendHangup(dc.index, false, 0, null);
                 }
-                applyDriverCallTransition(session, dc);
+                if ((!session.locallyRejected && !session.locallyTerminating)
+                        || dc.state == RilImsWire.CALL_STATE_END) {
+                    applyDriverCallTransition(session, dc);
+                }
             }
+        }
+
+        for (int orphanIdx : orphanedMoIndicesToHangup) {
+            rilClient.sendHangup(orphanIdx, false, 0, null);
+        }
+        for (SessionHandle replaced : replacedSessions) {
+            terminateVanishedSession(replaced);
         }
 
         if (authoritativeSolicited) {
             List<SessionHandle> timedOutPending = new ArrayList<>();
-            long nowMs = System.currentTimeMillis();
             synchronized (lock) {
                 // HANGUP acknowledgement can precede the modem removing the rejected call.
                 rejectedCallIndices.keySet().retainAll(seenLiveIndices);
@@ -554,11 +742,11 @@ public final class CallStateEngine {
                         it.remove();
                     }
                 }
-                if (calls.isEmpty() && !pendingMoSessions.isEmpty()) {
+                if (!pendingMoSessions.isEmpty()) {
                     Iterator<SessionHandle> pit = pendingMoSessions.iterator();
                     while (pit.hasNext()) {
                         SessionHandle p = pit.next();
-                        if (p.startedAtMs > 0L && (nowMs - p.startedAtMs) >= 3000L) {
+                        if (p.startedAtMonoMs > 0L && (nowMono - p.startedAtMonoMs) >= pendingMoTimeoutMs) {
                             timedOutPending.add(p);
                             pit.remove();
                         }
@@ -569,14 +757,42 @@ public final class CallStateEngine {
                 terminateSessionWithFailCauseLookup(stale, 0, false);
             }
             for (SessionHandle vanished : vanishedSessions) {
-                if (vanished.locallyRejected) {
-                    notifyRejectComplete(vanished);
-                } else if (vanished.locallyTerminating) {
-                    notifyTerminalForCurrentPhase(vanished, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "local_hangup");
-                } else {
-                    terminateSessionWithFailCauseLookup(vanished, 0, false);
-                }
+                terminateVanishedSession(vanished);
             }
+        }
+    }
+
+    private static boolean isReplacedSessionForDriverCall(SessionHandle session, RilImsWire.DriverCall dc) {
+        if (session.isTerminatedOrInvalid()) {
+            return true;
+        }
+        if (dc.state == RilImsWire.CALL_STATE_END) {
+            return false;
+        }
+        if (session.isMt != dc.isMt) {
+            return true;
+        }
+        if (dc.isMt && (dc.state == RilImsWire.CALL_STATE_INCOMING || dc.state == RilImsWire.CALL_STATE_WAITING)) {
+            Integer prevState = session.lastDriverState;
+            if (prevState != null && (prevState == RilImsWire.CALL_STATE_ACTIVE
+                    || prevState == RilImsWire.CALL_STATE_HOLDING)) {
+                return true;
+            }
+            if (session.locallyTerminating && !session.peerNumber.isEmpty() && !dc.number.isEmpty()
+                    && !session.peerNumber.equals(dc.number)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void terminateVanishedSession(SessionHandle vanished) {
+        if (vanished.locallyRejected) {
+            notifyRejectComplete(vanished);
+        } else if (vanished.locallyTerminating) {
+            notifyTerminalForCurrentPhase(vanished, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "local_hangup");
+        } else {
+            terminateSessionWithFailCauseLookup(vanished, 0, false);
         }
     }
 
@@ -749,6 +965,12 @@ public final class CallStateEngine {
             s.terminalMessage = msg == null ? "" : msg;
             cb = s.callbacks;
         }
+        synchronized (lock) {
+            pendingMoSessions.remove(s);
+            if (s.callIndex > 0) {
+                boundSessions.remove(s.callIndex, s);
+            }
+        }
         if (cb != null) {
             cb.onInitiatedFailed(imsReason, extra, msg);
         }
@@ -765,6 +987,12 @@ public final class CallStateEngine {
             s.terminalVendorExtra = extra;
             s.terminalMessage = msg == null ? "" : msg;
             cb = s.callbacks;
+        }
+        synchronized (lock) {
+            pendingMoSessions.remove(s);
+            if (s.callIndex > 0) {
+                boundSessions.remove(s.callIndex, s);
+            }
         }
         if (cb != null) {
             cb.onTerminated(imsReason, extra, msg);
