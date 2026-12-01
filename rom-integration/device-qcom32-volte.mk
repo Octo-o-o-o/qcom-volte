@@ -6,5 +6,5 @@ PRODUCT_PACKAGES += \
     Qcom32VolteIms \
     libimsa_probe.so
 
-PRODUCT_PROPERTY_OVERRIDES += \
+PRODUCT_SYSTEM_EXT_PROPERTIES += \
     persist.dbg.volte_avail_ovr=1

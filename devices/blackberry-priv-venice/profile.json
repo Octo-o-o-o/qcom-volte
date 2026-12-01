@@ -28,6 +28,7 @@
     "diag_ioctl_abi": "linux_3_10_msm8992_pointer_callback_mode_6",
     "ims_pdp_profile_path": "/Data_Profiles/Profile3",
     "ims_pdp_profile_creation": "QMI_WDS_CREATE_PROFILE (0x0027) IPV4V6 apn=ims pcscf_pco=1 im_cn=1",
+    "ims_pdp_profile_rollback": "Run venice_qmi_ctl_arm64 --delete-ims-profile BEFORE venice_efs_provision_arm64 --rollback-venice-volte so EFS_SYNC persists profile deletion",
     "dsd_apn_registration": "QMI_DSD_SET_APN_INFO (0x0032) + QMI_DSD_SET_APN_PREFERRED_SYSTEM (0x0029) + /data/pdn_policy_db.txt",
     "ims_hybrid_enable": "00 (Standalone Hexagon DCM; avoids missing cnd and hybrid netmgrd SIGABRT)",
     "reg_config_path": "/nv/item_files/ims/qp_ims_reg_config",

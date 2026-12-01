@@ -30,6 +30,8 @@ public final class VolteManagerLogic {
     public static final String STATUS_AUTHORITY = "org.octolab.qcom32ims.status";
     public static final String ROM_BUNDLED_STATUS_AUTHORITY = "com.passport.volte.status";
     public static final String STATUS_METHOD = "get_status";
+    public static final String TARGET_IMS_VERSION = "2.14-qcom32-volte";
+    public static final String TARGET_IMS_SHORT = "v2.14";
     public static final String GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom-volte";
 
     private static final String[] PASSPORT_WSERIES_DEVICES = new String[]{
@@ -292,14 +294,44 @@ public final class VolteManagerLogic {
         return dash > 0 ? s.substring(0, dash) : s;
     }
 
+    public static String selectProbeAssetName(String model, String device, int sdkInt, String primaryAbi) {
+        if (isPrivVeniceIdentity(model, device, sdkInt)) {
+            return "libimsa_probe_arm64.so";
+        }
+        String abi = primaryAbi == null ? "" : primaryAbi.trim().toLowerCase(Locale.ROOT);
+        if (abi.startsWith("arm64") || abi.startsWith("aarch64")) {
+            return "libimsa_probe_arm64.so";
+        }
+        return "libimsa_probe.so";
+    }
+
+    public static boolean isPrivBasebandPropCompatible(String basebandProp) {
+        String bb = basebandProp == null ? "" : basebandProp.trim().toUpperCase(Locale.ROOT);
+        if (bb.isEmpty()) {
+            return false;
+        }
+        return bb.contains("BO.2.6") || bb.contains("M8994FAAAANAZM");
+    }
+
+    public static boolean isPrivBasebandCompatible(String basebandProp, String firmwareContents) {
+        if (!isPrivBasebandPropCompatible(basebandProp)) {
+            return false;
+        }
+        String fw = firmwareContents == null ? "" : firmwareContents;
+        return Pattern.compile("(?im)^\\s*build_id\\s*:\\s*AAQ289(?:\\s|$)").matcher(fw).find();
+    }
+
     public static boolean isRootOperationAllowed(
             String mode,
             String model,
             String device,
             int sdkInt,
             boolean romBundledImsPresent) {
-        if ("rollback".equals(mode) || "restore_rom_ims".equals(mode)) {
+        if ("rollback".equals(mode)) {
             return isPassportFamilyIdentity(model, device, sdkInt) || isPrivVeniceIdentity(model, device, sdkInt);
+        }
+        if ("restore_rom_ims".equals(mode)) {
+            return isPassportFamilyIdentity(model, device, sdkInt);
         }
         if ("deploy_efs_only".equals(mode)
                 || "deploy_replace".equals(mode)
@@ -619,6 +651,7 @@ public final class VolteManagerLogic {
         String bbClean = basebandProp == null ? "" : basebandProp.trim();
         String romBundledClean = romBundledImsPkg == null ? "" : romBundledImsPkg.trim();
         boolean isPassport = "VERIFIED_PASSPORT_READY".equals(m.route);
+        boolean isPriv = "VERIFIED_PRIV_READY".equals(m.route);
 
         String modemGate;
         if (modemHasImsSymbols == null) {
@@ -650,6 +683,26 @@ public final class VolteManagerLogic {
                         ? (" | Baseband prop OK (" + safeText(bbClean) + "; connect PC ADB Root to verify AAB982)")
                         : (" | 基带属性匹配 (" + safeText(bbClean) + "，连电脑 ADB Root 核验 AAB982 容器)");
             }
+        } else if (isPriv) {
+            if (!bbClean.isEmpty() && !isPrivBasebandPropCompatible(bbClean)) {
+                modemGate = english
+                        ? ("FAIL (Incompatible Priv modem '" + safeText(bbClean) + "' — AAQ289 MPSS.BO.2.6 baseband required)")
+                        : ("不兼容（当前 Priv 基带 '" + safeText(bbClean) + "' 非 AAQ289 MPSS.BO.2.6 正式版）");
+            } else if (suAvailable || (firmwareContents != null && !firmwareContents.trim().isEmpty())) {
+                if (isPrivBasebandCompatible(bbClean, firmwareContents)) {
+                    modemGate = english
+                            ? ("PASS (Priv MPSS.BO.2.6 / AAQ289 verified: " + safeText(bbClean) + ")")
+                            : ("通过（Priv MPSS.BO.2.6 / AAQ289 基带校验通过：" + safeText(bbClean) + "）");
+                } else {
+                    modemGate = english
+                            ? ("FAIL (Incompatible Priv modem '" + safeText(bbClean) + "' or missing build_id:AAQ289)")
+                            : ("不兼容（当前 Priv 基带 '" + safeText(bbClean) + "' 或缺少 build_id:AAQ289 容器标识）");
+                }
+            } else if (!bbClean.isEmpty()) {
+                modemGate = english
+                        ? ("PASS (Baseband prop OK: " + safeText(bbClean) + "; connect PC ADB Root to verify AAQ289)")
+                        : ("基带属性匹配（" + safeText(bbClean) + "，连电脑 ADB Root 核验 AAQ289 容器）");
+            }
         }
 
         String osLabel = (sdkInt == 30) ? "Android 11" : (sdkInt == 31 ? "Android 12" : "Android 12.1");
@@ -678,7 +731,7 @@ public final class VolteManagerLogic {
                     ? ("FAIL (SDK " + sdkInt + ", requires Android 11 / 12 SDK 30-32)")
                     : ("未满足（当前 SDK " + sdkInt + "，需 Android 11 / 12 · LineageOS 18.1 / 19.1）");
         }
-        if (legacyConflict) {
+        if (legacyConflict && !isPriv) {
             romGate = english
                     ? ("FAIL (Legacy vendor imsqmidaemon active [" + safeText(legacyDaemonSummary) + "] — upgrade to Enforcing LineageOS 18.1 20260129+)")
                     : ("冲突拦截（检出旧版 ROM 残留 imsqmidaemon 运行中 [" + safeText(legacyDaemonSummary) + "]，开启 IMS_enable=01 会导致重启无信号；请先升级 Enforcing 版 LineageOS 18.1）");
@@ -1319,6 +1372,7 @@ public final class VolteManagerLogic {
                 + "trap 'rm -f /data/local/tmp/venice_efs_provision_arm64 /data/local/tmp/venice_qmi_ctl_arm64' EXIT\n"
                 + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
                 + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op clear_override --es cmd clear_override --include-stopped-packages || true\n"
+                + "sleep 1\n"
                 + "rm -f /data/user_de/0/com.android.phone/files/carrierconfig-org.octolab.qcom32ims-*.xml "
                 + "/data/user_de/0/com.android.phone/files/*override*.xml || true\n"
                 + "sync || true\n"
@@ -1326,8 +1380,8 @@ public final class VolteManagerLogic {
                 + "cp " + stageQuoted + "/venice_efs_provision_arm64 \"$TMP_PROV\"\n"
                 + "cp " + stageQuoted + "/venice_qmi_ctl_arm64 \"$TMP_QMI\"\n"
                 + "chmod 0700 \"$TMP_PROV\" \"$TMP_QMI\"\n"
+                + "\"$TMP_QMI\" --delete-ims-profile || true\n"
                 + "\"$TMP_PROV\" --rollback-venice-volte\n"
-                + "\"$TMP_QMI\" --delete-profile 3 || true\n"
                 + "echo 'ROLLBACK_VENICE_OK'\n";
     }
 

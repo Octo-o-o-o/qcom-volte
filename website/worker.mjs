@@ -6,6 +6,7 @@ const LEGACY_HOSTS = new Set([
 const CANONICAL_HOST = 'qcom-volte.octoooo.com';
 
 const SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -19,7 +20,14 @@ export default {
     if (LEGACY_HOSTS.has(url.hostname)) {
       url.hostname = CANONICAL_HOST;
       url.protocol = 'https:';
-      return Response.redirect(url.toString(), 301);
+      return new Response(null, {
+        status: 301,
+        headers: {
+          Location: url.toString(),
+          'Cache-Control': 'public, max-age=3600',
+          ...SECURITY_HEADERS,
+        },
+      });
     }
     const assetResponse = await env.ASSETS.fetch(request);
     const headers = new Headers(assetResponse.headers);

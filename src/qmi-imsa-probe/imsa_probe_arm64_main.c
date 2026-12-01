@@ -6,8 +6,9 @@
  * in BBAndroids/android_vendor_blackberry_venice lineage-18.1).
  *
  * Phase 0 Read-Only Guarantee:
- *   Only `--probe-all` (read-only GET queries) and default plan-only mode are exposed.
- *   No WDS iface start/stop or IMSS SET requests are invoked.
+ *   Only `--probe-all`, `--probe-pdc-wds` (strictly read-only GET/LIST queries), and default plan-only
+ *   mode are exposed. No WDS create/delete/iface start/stop, PDC set/load/activate, or IMSS SET requests
+ *   are invoked.
  */
 #if !defined(QCOM64_FREESTANDING) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -77,8 +78,9 @@ static void pause_ms(unsigned ms) {
 #define RX_SLOT_CAP 16
 #define RX_MSG_MAX  2048
 
+/* 3-state atomic slot ownership: 0 = free, 1 = writing, 2 = ready, 3 = reading */
 typedef struct {
-    int ready;
+    int state;
     int conn;
     int service;
     int client;
@@ -88,7 +90,7 @@ typedef struct {
 } RxSlot;
 
 static RxSlot g_rx_slots[RX_SLOT_CAP];
-static int g_rx_write_idx = 0;
+static unsigned g_rx_write_idx = 0u;
 
 static uint16_t loc_u16(const uint8_t *p) {
     return (uint16_t)((unsigned)p[0] | ((unsigned)p[1] << 8));
@@ -107,6 +109,7 @@ static void loc_wr_u32(uint8_t *p, uint32_t v) {
 
 static void loc_hex(const uint8_t *buf, size_t len, char *out, size_t cap) {
     static const char H[] = "0123456789abcdef";
+    if (!out || cap == 0u) return;
     size_t maxb = (cap - 1u) / 2u;
     if (len > maxb) len = maxb;
     for (size_t i = 0u; i < len; ++i) {
@@ -164,12 +167,34 @@ static void loc_print_tlvs_any(const uint8_t *sdu, size_t n) {
     printf("]");
 }
 
+static int sdu_parse_result_tlv_any(const uint8_t *sdu, size_t n, uint16_t *qr_out, uint16_t *qe_out) {
+    const uint8_t *v = 0;
+    uint16_t l = 0u;
+    if (sdu_find_tlv_any(sdu, n, 0x02u, &v, &l) != 1 || l != 4u) return -1;
+    if (qr_out) *qr_out = loc_u16(v);
+    if (qe_out) *qe_out = loc_u16(v + 2u);
+    return 0;
+}
+
 static void pdc_wds_rx_cb(int conn, int service, int client, unsigned char flags,
                           unsigned char *buf, int len) {
     if (!buf || len <= 0) return;
-    int idx = __atomic_fetch_add(&g_rx_write_idx, 1, __ATOMIC_ACQ_REL) % RX_SLOT_CAP;
-    RxSlot *sl = &g_rx_slots[idx];
-    __atomic_store_n(&sl->ready, 0, __ATOMIC_RELEASE);
+    unsigned start = __atomic_fetch_add(&g_rx_write_idx, 1u, __ATOMIC_ACQ_REL);
+    RxSlot *sl = 0;
+    for (unsigned probe = 0u; probe < (unsigned)RX_SLOT_CAP; ++probe) {
+        RxSlot *cand = &g_rx_slots[(start + probe) % (unsigned)RX_SLOT_CAP];
+        int exp0 = 0;
+        if (__atomic_compare_exchange_n(&cand->state, &exp0, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            sl = cand;
+            break;
+        }
+        int exp2 = 2;
+        if (__atomic_compare_exchange_n(&cand->state, &exp2, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            sl = cand;
+            break;
+        }
+    }
+    if (!sl) return;
     sl->conn = conn;
     sl->service = service;
     sl->client = client;
@@ -177,14 +202,14 @@ static void pdc_wds_rx_cb(int conn, int service, int client, unsigned char flags
     int cp = (len > RX_MSG_MAX) ? RX_MSG_MAX : len;
     sl->len = cp;
     for (int i = 0; i < cp; ++i) sl->buf[i] = buf[i];
-    __atomic_store_n(&sl->ready, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&sl->state, 2, __ATOMIC_RELEASE);
 }
 
 static void clear_rx_slots(void) {
     for (int i = 0; i < RX_SLOT_CAP; ++i) {
-        __atomic_store_n(&g_rx_slots[i].ready, 0, __ATOMIC_RELEASE);
+        int exp = 2;
+        (void)__atomic_compare_exchange_n(&g_rx_slots[i].state, &exp, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     }
-    __atomic_store_n(&g_rx_write_idx, 0, __ATOMIC_RELEASE);
 }
 
 static uint16_t g_loc_txn = 1u;
@@ -192,8 +217,8 @@ static uint16_t g_loc_txn = 1u;
 static int loc_qmi_send_and_wait(const QmiPoints *pts, void *handle, int conn, int svc,
                                  unsigned char client, uint16_t msg_id,
                                  const uint8_t *tlvs, size_t tlvs_len,
-                                 int want_ind, uint8_t *rsp_out, int *rsp_len_out,
-                                 uint8_t *ind_out, int *ind_len_out, unsigned wait_ticks) {
+                                 int want_ind, uint8_t *rsp_out, size_t rsp_cap, int *rsp_len_out,
+                                 uint8_t *ind_out, size_t ind_cap, int *ind_len_out, unsigned wait_ticks) {
     typedef struct {
         uint32_t prefix[QMI_SEND_HEADROOM / 4];
         uint8_t request[256];
@@ -217,26 +242,34 @@ static int loc_qmi_send_and_wait(const QmiPoints *pts, void *handle, int conn, i
     for (unsigned t = 0u; t < wait_ticks; ++t) {
         for (int i = 0; i < RX_SLOT_CAP; ++i) {
             RxSlot *sl = &g_rx_slots[i];
-            if (!__atomic_load_n(&sl->ready, __ATOMIC_ACQUIRE)) continue;
-            if (sl->service != svc || sl->len < 7) continue;
-            uint8_t ctl = sl->buf[0];
-            uint16_t rx_txn = loc_u16(sl->buf + 1u);
-            uint16_t rx_msg = loc_u16(sl->buf + 3u);
-            if (!got_rsp && ctl == 0x02u && rx_txn == txn && rx_msg == msg_id) {
-                if (rsp_out && rsp_len_out) {
-                    for (int k = 0; k < sl->len; ++k) rsp_out[k] = sl->buf[k];
-                    *rsp_len_out = sl->len;
-                }
-                got_rsp = 1;
-                __atomic_store_n(&sl->ready, 0, __ATOMIC_RELEASE);
-            } else if (want_ind && !got_ind && ctl == 0x04u && rx_msg == msg_id) {
-                if (ind_out && ind_len_out) {
-                    for (int k = 0; k < sl->len; ++k) ind_out[k] = sl->buf[k];
-                    *ind_len_out = sl->len;
-                }
-                got_ind = 1;
-                __atomic_store_n(&sl->ready, 0, __ATOMIC_RELEASE);
+            int exp = 2;
+            if (!__atomic_compare_exchange_n(&sl->state, &exp, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+                continue;
             }
+            int consumed = 0;
+            if (sl->conn == conn && sl->service == svc && sl->client == (int)client && sl->len >= 7) {
+                uint8_t ctl = sl->buf[0];
+                uint16_t rx_txn = loc_u16(sl->buf + 1u);
+                uint16_t rx_msg = loc_u16(sl->buf + 3u);
+                if (!got_rsp && ctl == 0x02u && rx_txn == txn && rx_msg == msg_id) {
+                    if (rsp_out && rsp_len_out) {
+                        int cp = ((size_t)sl->len > rsp_cap) ? (int)rsp_cap : sl->len;
+                        for (int k = 0; k < cp; ++k) rsp_out[k] = sl->buf[k];
+                        *rsp_len_out = cp;
+                    }
+                    got_rsp = 1;
+                    consumed = 1;
+                } else if (want_ind && !got_ind && ctl == 0x04u && rx_msg == msg_id) {
+                    if (ind_out && ind_len_out) {
+                        int cp = ((size_t)sl->len > ind_cap) ? (int)ind_cap : sl->len;
+                        for (int k = 0; k < cp; ++k) ind_out[k] = sl->buf[k];
+                        *ind_len_out = cp;
+                    }
+                    got_ind = 1;
+                    consumed = 1;
+                }
+            }
+            __atomic_store_n(&sl->state, consumed ? 0 : 2, __ATOMIC_RELEASE);
         }
         if (got_rsp && (!want_ind || got_ind)) break;
         pause_ms(25u);
@@ -259,7 +292,7 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
     static uint8_t ind[RX_MSG_MAX];
     int rsp_len = 0, ind_len = 0;
 
-    /* 1. QMI_WDS (service=1): GET_PROFILE_LIST (0x0027) + GET_PROFILE_SETTINGS (0x002B) */
+    /* 1. QMI_WDS (service=1): strictly read-only GET_PROFILE_LIST (0x002A) + GET_PROFILE_SETTINGS (0x002B) */
     {
         unsigned char cl = 0u;
         int aerr = -1, rerr = -1;
@@ -272,10 +305,10 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
             unsigned seen_cnt = 0u;
             /* TLV 0x10 len 1 = 0x00 (3GPP) */
             uint8_t req_list[4] = { 0x10u, 0x01u, 0x00u, 0x00u };
-            int rc = loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_WDS, cl, 0x0027u,
-                                           req_list, sizeof(req_list), 0, rsp, &rsp_len, 0, 0, 80u);
+            int rc = loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_WDS, cl, 0x002Au,
+                                           req_list, sizeof(req_list), 0, rsp, sizeof(rsp), &rsp_len, 0, 0u, 0, 80u);
             uint16_t qr = 0xffffu, qe = 0xffffu;
-            if (rc == 0) (void)qmi_parse_result_tlv(rsp, (size_t)rsp_len, &qr, &qe);
+            if (rc == 0) (void)sdu_parse_result_tlv_any(rsp, (size_t)rsp_len, &qr, &qe);
             printf("{\"event\":\"wds_profile_list\",\"rc\":%d,\"result\":%u,\"error\":%u,\"rsp_len\":%d}\n",
                    rc, (unsigned)qr, (unsigned)qe, rsp_len);
             fflush(0);
@@ -310,10 +343,10 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
             for (unsigned k = 0u; k < seen_cnt; ++k) {
                 uint8_t pidx = seen_idx[k];
                 uint8_t req_set[5] = { 0x01u, 0x02u, 0x00u, 0x00u, pidx };
-                rc = loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_WDS, cl, 0x002Bu,
-                                           req_set, sizeof(req_set), 0, rsp, &rsp_len, 0, 0, 60u);
+                rc = loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_WDS, cl, 0x002Bu,
+                                           req_set, sizeof(req_set), 0, rsp, sizeof(rsp), &rsp_len, 0, 0u, 0, 60u);
                 qr = 0xffffu; qe = 0xffffu;
-                if (rc == 0) (void)qmi_parse_result_tlv(rsp, (size_t)rsp_len, &qr, &qe);
+                if (rc == 0) (void)sdu_parse_result_tlv_any(rsp, (size_t)rsp_len, &qr, &qe);
                 char pname[64] = "";
                 char apn[64] = "";
                 int pdp_type = -1;
@@ -344,8 +377,8 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
         unsigned char cl = 0u;
         int aerr = -1, rerr = -1;
         if (pts->alloc(handle, QMI_CONN_RMNET_0, QMI_SVC_DMS, &cl, &aerr) == 0 && aerr == 0) {
-            int rc = loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_DMS, cl, 0x002Du,
-                                           0, 0u, 0, rsp, &rsp_len, 0, 0, 60u);
+            int rc = loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_DMS, cl, 0x002Du,
+                                           0, 0u, 0, rsp, sizeof(rsp), &rsp_len, 0, 0u, 0, 60u);
             printf("{\"event\":\"dms_operating_mode\",\"rc\":%d,", rc);
             if (rc == 0) loc_print_tlvs_any(rsp, (size_t)rsp_len);
             else printf("\"tlvs\":[]");
@@ -358,15 +391,15 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
         unsigned char cl = 0u;
         int aerr = -1, rerr = -1;
         if (pts->alloc(handle, QMI_CONN_RMNET_0, QMI_SVC_NAS, &cl, &aerr) == 0 && aerr == 0) {
-            int rc = loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_NAS, cl, 0x0034u,
-                                           0, 0u, 0, rsp, &rsp_len, 0, 0, 60u);
+            int rc = loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_NAS, cl, 0x0034u,
+                                           0, 0u, 0, rsp, sizeof(rsp), &rsp_len, 0, 0u, 0, 60u);
             printf("{\"event\":\"nas_sys_sel_pref\",\"rc\":%d,", rc);
             if (rc == 0) loc_print_tlvs_any(rsp, (size_t)rsp_len);
             else printf("\"tlvs\":[]");
             printf("}\n");
             fflush(0);
-            rc = loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_NAS, cl, 0x004Du,
-                                       0, 0u, 0, rsp, &rsp_len, 0, 0, 60u);
+            rc = loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_NAS, cl, 0x004Du,
+                                       0, 0u, 0, rsp, sizeof(rsp), &rsp_len, 0, 0u, 0, 60u);
             printf("{\"event\":\"nas_sys_info\",\"rc\":%d,", rc);
             if (rc == 0) loc_print_tlvs_any(rsp, (size_t)rsp_len);
             else printf("\"tlvs\":[]");
@@ -376,7 +409,8 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
         }
     }
 
-    /* 3. QMI_PDC (service=36): GET_SELECTED_CONFIG (0x0023), LIST_CONFIGS (0x0022), GET_CONFIG_INFO (0x0028), GET_FEATURE (0x002E) */
+    /* 3. QMI_PDC (service=36): strictly read-only GET_SELECTED_CONFIG (0x0022), LIST_CONFIGS (0x0024),
+     *    GET_CONFIG_INFO (0x0028), GET_FEATURE (0x002E). NEVER sends mutating 0x0023/0x0025/0x0026/0x0027. */
     {
         unsigned char cl = 0u;
         int aerr = -1, rerr = -1;
@@ -388,8 +422,8 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
             /* 3a. GET_FEATURE (0x002E): TLV 0x01 u32 slot_id=0 */
             {
                 uint8_t req[7] = { 0x01u, 0x04u, 0x00u, 0u, 0u, 0u, 0u };
-                int rc = loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_PDC, cl, 0x002Eu,
-                                               req, sizeof(req), 1, rsp, &rsp_len, ind, &ind_len, 80u);
+                int rc = loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_PDC, cl, 0x002Eu,
+                                               req, sizeof(req), 1, rsp, sizeof(rsp), &rsp_len, ind, sizeof(ind), &ind_len, 80u);
                 printf("{\"event\":\"pdc_get_feature\",\"rc\":%d,\"rsp_len\":%d,\"ind_len\":%d,", rc, rsp_len, ind_len);
                 if (ind_len > 0) loc_print_tlvs_any(ind, (size_t)ind_len);
                 else if (rsp_len > 0) loc_print_tlvs_any(rsp, (size_t)rsp_len);
@@ -398,14 +432,14 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
                 fflush(0);
             }
 
-            /* 3b. GET_SELECTED_CONFIG (0x0023) for SW (1) and HW (0) */
-            for (uint32_t ctype = 1u; ctype <= 1u; ++ctype) {
+            /* 3b. GET_SELECTED_CONFIG (0x0022) for HW (0) and SW (1) */
+            for (uint32_t ctype = 0u; ctype <= 1u; ++ctype) {
                 uint8_t req[14] = {
                     0x01u, 0x04u, 0x00u, (uint8_t)ctype, 0u, 0u, 0u,
                     0x10u, 0x04u, 0x00u, 0u, 0u, 0u, 0u
                 };
-                int rc = loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_PDC, cl, 0x0023u,
-                                               req, sizeof(req), 1, rsp, &rsp_len, ind, &ind_len, 80u);
+                int rc = loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_PDC, cl, 0x0022u,
+                                               req, sizeof(req), 1, rsp, sizeof(rsp), &rsp_len, ind, sizeof(ind), &ind_len, 80u);
                 char act_hex[129] = "";
                 char pend_hex[129] = "";
                 if (ind_len > 0) {
@@ -426,14 +460,14 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
                 fflush(0);
             }
 
-            /* 3c. LIST_CONFIGS (0x0022) for SW (1) and HW (0) */
+            /* 3c. LIST_CONFIGS (0x0024) for HW (0) and SW (1) */
             for (uint32_t ctype = 0u; ctype <= 1u; ++ctype) {
                 uint8_t req[21];
                 req[0] = 0x10u; req[1] = 0x04u; req[2] = 0x00u; loc_wr_u32(req + 3u, 100u + ctype);
                 req[7] = 0x11u; req[8] = 0x04u; req[9] = 0x00u; loc_wr_u32(req + 10u, 64u);
                 req[14] = 0x12u; req[15] = 0x04u; req[16] = 0x00u; loc_wr_u32(req + 17u, ctype);
-                int rc = loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_PDC, cl, 0x0022u,
-                                               req, sizeof(req), 1, rsp, &rsp_len, ind, &ind_len, 80u);
+                int rc = loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_PDC, cl, 0x0024u,
+                                               req, sizeof(req), 1, rsp, sizeof(rsp), &rsp_len, ind, sizeof(ind), &ind_len, 80u);
                 printf("{\"event\":\"pdc_list\",\"config_type\":%u,\"rc\":%d,\"rsp_len\":%d,\"ind_len\":%d}\n",
                        (unsigned)ctype, rc, rsp_len, ind_len);
                 fflush(0);
@@ -468,8 +502,8 @@ static int run_probe_pdc_wds(const QmiPoints *pts) {
                                 static uint8_t irsp[RX_MSG_MAX];
                                 static uint8_t iind[RX_MSG_MAX];
                                 int irlen = 0, iilen = 0;
-                                (void)loc_qmi_send_and_wait(pts, handle, 0, QMI_SVC_PDC, cl, 0x0028u,
-                                                            ireq, off + 7u, 1, irsp, &irlen, iind, &iilen, 60u);
+                                (void)loc_qmi_send_and_wait(pts, handle, QMI_CONN_RMNET_0, QMI_SVC_PDC, cl, 0x0028u,
+                                                            ireq, off + 7u, 1, irsp, sizeof(irsp), &irlen, iind, sizeof(iind), &iilen, 60u);
                                 if (iilen > 0) {
                                     const uint8_t *iv = 0;
                                     uint16_t il = 0u;
@@ -537,6 +571,9 @@ int main(int argc, char **argv) {
         if (context[i] == '"' || context[i] == '\\') context[i] = '_';
     }
     __system_property_get("ro.baseband", baseband);
+    for (size_t i = 0u; i < sizeof(baseband) - 1u && baseband[i] != '\0'; ++i) {
+        if (baseband[i] == '"' || baseband[i] == '\\' || (unsigned char)baseband[i] < 32u) baseband[i] = '_';
+    }
 
     unsigned uid = getuid();
     int allowed_id = (strcmp(baseband, "msm") == 0) &&

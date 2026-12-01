@@ -140,6 +140,7 @@ static int efs_stat_one(int fd, const char *path, pp_wide_stat *st_out, int *err
     uint8_t req[300];
     uint8_t rsp[PP_WIDE_MAX_PAYLOAD];
     size_t rsp_len = 0u;
+    if (st_out) memset(st_out, 0, sizeof(*st_out));
     int slen = pp_wide_build_stat(req, sizeof(req), path);
     if (slen <= 0) return 20;
     int rc = msm8992_diag_exchange(&POSIX_OPS, fd, 15u, req, (size_t)slen,
@@ -236,6 +237,7 @@ static int efs_regfile_read_ro(int fd, const char *path, uint32_t total_len,
 
 static void format_hex_preview(const uint8_t *buf, size_t len, char *out, size_t out_cap) {
     static const char HEX[] = "0123456789abcdef";
+    if (!out || out_cap == 0u) return;
     size_t max_bytes = (out_cap - 1u) / 2u;
     if (len > max_bytes) len = max_bytes;
     for (size_t i = 0u; i < len; ++i) {
@@ -430,6 +432,7 @@ static int efs_list_one_dir(int fd, const char *dir_path) {
     }
 
     unsigned count = 0u;
+    int read_fail = 0;
     for (int32_t seq = 1; seq <= 512; ++seq) {
         /* EFS2_DIAG_READDIR (12): 4b 13 0c 00 + dirp(u32) + seqno(i32) */
         req[0] = 0x4bu; req[1] = 0x13u; req[2] = 0x0cu; req[3] = 0x00u;
@@ -441,6 +444,7 @@ static int efs_list_one_dir(int fd, const char *dir_path) {
             printf("{\"event\":\"efs_dir_err\",\"path\":\"%s\",\"seq\":%d,\"rc\":%d,\"rsp_len\":%zu}\n",
                    dir_path, seq, rc, rsp_len);
             fflush(stdout);
+            read_fail = rc ? rc : 61;
             break;
         }
         uint32_t rerr = rd_le32_local(rsp + 12u);
@@ -451,6 +455,7 @@ static int efs_list_one_dir(int fd, const char *dir_path) {
             printf("{\"event\":\"efs_dir_err\",\"path\":\"%s\",\"seq\":%d,\"read_errno\":%u}\n",
                    dir_path, seq, rerr);
             fflush(stdout);
+            read_fail = 62;
             break;
         }
         if (rsp_len == 40u || rsp[40] == 0u) break;
@@ -466,13 +471,15 @@ static int efs_list_one_dir(int fd, const char *dir_path) {
     req[0] = 0x4bu; req[1] = 0x13u; req[2] = 0x0du; req[3] = 0x00u;
     wr_le32_local(req + 4u, dirp);
     (void)msm8992_diag_exchange(&POSIX_OPS, fd, 13u, req, 8u, rsp, sizeof(rsp), &rsp_len, &err_pkt);
-    printf("{\"event\":\"efs_dir\",\"path\":\"%s\",\"present\":true,\"entries\":%u}\n", dir_path, count);
+    printf("{\"event\":\"efs_dir\",\"path\":\"%s\",\"present\":true,\"entries\":%u,\"ok\":%s}\n",
+           dir_path, count, read_fail == 0 ? "true" : "false");
     fflush(stdout);
-    return 0;
+    return read_fail;
 }
 
 static int dump_one_efs_file(int fd, const char *path, const char *out_file) {
     pp_wide_stat st;
+    memset(&st, 0, sizeof(st));
     int err_pkt = 0;
     int rc = efs_stat_one(fd, path, &st, &err_pkt);
     if (rc != 0 || !st.present) {
@@ -482,7 +489,8 @@ static int dump_one_efs_file(int fd, const char *path, const char *out_file) {
         return rc ? rc : 11;
     }
     uint8_t buf[16384];
-    uint32_t to_read = st.size > sizeof(buf) ? (uint32_t)sizeof(buf) : st.size;
+    int truncated = (st.size > sizeof(buf)) ? 1 : 0;
+    uint32_t to_read = truncated ? (uint32_t)sizeof(buf) : st.size;
     uint32_t got = 0u, rerr = 0u;
     uint32_t ftype = st.mode & EFS_S_IFMT;
     if (ftype == EFS_S_IFREG) {
@@ -507,10 +515,10 @@ static int dump_one_efs_file(int fd, const char *path, const char *out_file) {
     if (w != got) return 15;
     char sha[65];
     pp_regfile_sha256_hex(buf, got, sha);
-    printf("{\"event\":\"dump_file\",\"path\":\"%s\",\"ok\":true,\"size\":%u,\"dumped\":%u,\"sha256\":\"%s\"}\n",
-           path, st.size, got, sha);
+    printf("{\"event\":\"dump_file\",\"path\":\"%s\",\"ok\":%s,\"truncated\":%s,\"size\":%u,\"dumped\":%u,\"sha256\":\"%s\"}\n",
+           path, truncated ? "false" : "true", truncated ? "true" : "false", st.size, got, sha);
     fflush(stdout);
-    return 0;
+    return truncated ? 16 : 0;
 }
 
 enum {

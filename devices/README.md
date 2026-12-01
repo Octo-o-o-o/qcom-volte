@@ -12,6 +12,6 @@ The source-available stack (PolyForm Noncommercial 1.0.0; commercial license ava
 
 Passport China Telecom `46003`/`46011`: LTE attach and IMS registration verified (one separate `46011` unit confirmed two-way speakerphone audio with silent earpiece under investigation; EPS-only observed 149 s without drops). Passport China Mobile is untested (FDD B3/B8 theoretical only, no TDD B38–41). Priv China Mobile `46000` is pending live SIM check. Non-Chinese carriers, emergency calls, VoWiFi, video and supplementary services are unsupported or untested. SMS over IMS is not implemented.
 
-**Published `v1.2.4-r1` and earlier artifacts predate the edition gate**, and `v1.2.4-r1` / `v1.2.5-r1` falsely reject `.DI.4.0.1` runtime basebands; upgrade to `v2.0.0-r1` and do not run legacy write operations on unverified editions.
+**Published `v1.2.4-r1` and earlier artifacts predate the edition gate**, `v1.2.4-r1` / `v1.2.5-r1` falsely reject `.DI.4.0.1` runtime basebands, and `v2.0.0-r1`–`v2.0.3-r1` ARM64 Priv PIE binaries were missing `PT_INTERP`; upgrade to `v2.0.4-r1` and do not run legacy write operations on unverified editions.
 
 Back up the device's original EFS independently and keep it off-device before writing. The tool's automatic inspection log contains hashes, not a restorable full backup. Fixed `rollback` actions do not guarantee recovery of original bytes. See [installation and rollback](../docs/guide/INSTALL_AND_ROLLBACK.md) and [porting guidance](../docs/guide/MSM8974_PORTING_GUIDE.md).

@@ -198,6 +198,7 @@ static void test_debugfs_parser(void) {
 
     CHECK(msm8992_parse_diag_status_text("garbage\n", &st) < 0, "reject missing logging_mode");
     CHECK(msm8992_parse_diag_status_text("", &st) < 0, "reject empty status");
+    CHECK(msm8992_parse_diag_status_text("logging_mode: 999999" "999999999\n", &st) < 0, "reject huge overflow logging_mode");
 
     mock_diag_reset();
     g_mock_debugfs_text = venice_sample;
@@ -276,6 +277,85 @@ static void test_msm8992_ioctl_and_mask_check(void) {
     g_mock_ioctl_force_fail = 1;
     CHECK(msm8992_switch_logging_mode(&MOCK_OPS, 7, MSM8992_DIAG_MODE_CALLBACK, &raw_rc) == -3 && raw_rc == -1,
           "ioctl error propagated");
+}
+
+static void test_diag_f3_resync_and_codecs(void) {
+    mock_diag_reset();
+    int raw_rc = 0;
+    CHECK(msm8992_switch_logging_mode(&MOCK_OPS, 7, MSM8992_DIAG_MODE_CALLBACK, &raw_rc) == 0,
+          "enter CALLBACK_MODE for F3 resync test");
+
+    uint8_t stat_req[128], rsp[256];
+    size_t rsp_len = 0u;
+    int err_pkt = 0;
+    int slen = pp_wide_build_stat(stat_req, sizeof(stat_req), "/nv/item_files/ims/IMS_enable");
+    CHECK(slen > 0, "build STAT request for resync test");
+
+    uint8_t stat_rsp[32];
+    memset(stat_rsp, 0, sizeof(stat_rsp));
+    stat_rsp[0] = 0x4bu; stat_rsp[1] = 0x13u; stat_rsp[2] = 15u; stat_rsp[3] = 0u;
+    stat_rsp[8] = 0x80u; stat_rsp[9] = 0x81u;
+    stat_rsp[12] = 0x01u;
+
+    /* Case A: Bad-CRC residual F3 chunk in read 0, valid STAT reply in read 1 */
+    {
+        uint8_t *slot = g_mock_rx_queue[g_mock_rx_tail++];
+        uint8_t bad_f3[8] = { 0x10u, 0x20u, 0x30u, 0x40u, 0x00u, 0x00u, 0x7eu, 0x00u };
+        memset(slot, 0, 12u);
+        slot[0] = 0x20u; slot[4] = 1u; slot[8] = 7u;
+        memcpy(slot + 12u, bad_f3, 7u);
+        g_mock_rx_lens[g_mock_rx_tail - 1] = 19u;
+        mock_queue_raw_diag_reply(stat_rsp, sizeof(stat_rsp));
+        CHECK(msm8992_diag_exchange(&MOCK_OPS, 7, 15u, stat_req, (size_t)slen,
+                                    rsp, sizeof(rsp), &rsp_len, &err_pkt) == 0 && rsp_len == 32u,
+              "resync succeeds when bad-CRC F3 chunk precedes valid reply in next read");
+    }
+
+    /* Case B: Bad-CRC residual F3 chunk AND valid STAT reply packed into the SAME read() (M1 regression) */
+    {
+        uint8_t hdlc[4600];
+        int hlen = pp_wide_hdlc_encode(stat_rsp, sizeof(stat_rsp), hdlc, sizeof(hdlc));
+        CHECK(hlen > 0, "encode stat reply for same-read resync test");
+        uint8_t *slot = g_mock_rx_queue[g_mock_rx_tail++];
+        uint8_t bad_f3[7] = { 0x10u, 0x20u, 0x30u, 0x40u, 0xdeu, 0xadu, 0x7eu };
+        memset(slot, 0, 8u);
+        slot[0] = 0x20u; /* USER_SPACE_DATA_TYPE */
+        slot[4] = 2u;    /* num_data = 2 chunks */
+        size_t pos = 8u;
+        slot[pos] = 7u; slot[pos + 1u] = 0u; slot[pos + 2u] = 0u; slot[pos + 3u] = 0u;
+        memcpy(slot + pos + 4u, bad_f3, 7u);
+        pos += 4u + 7u;
+        slot[pos] = (uint8_t)((unsigned)hlen & 0xffu);
+        slot[pos + 1u] = (uint8_t)(((unsigned)hlen >> 8) & 0xffu);
+        slot[pos + 2u] = 0u; slot[pos + 3u] = 0u;
+        memcpy(slot + pos + 4u, hdlc, (size_t)hlen);
+        pos += 4u + (size_t)hlen;
+        g_mock_rx_lens[g_mock_rx_tail - 1] = pos;
+        CHECK(msm8992_diag_exchange(&MOCK_OPS, 7, 15u, stat_req, (size_t)slen,
+                                    rsp, sizeof(rsp), &rsp_len, &err_pkt) == 0 && rsp_len == 32u,
+              "valid STAT reply preserved when bad-CRC F3 chunk is in same read buffer");
+    }
+
+    /* Case C: Regfile write codec roundtrip & negative check */
+    {
+        uint8_t wreq[128];
+        static const uint8_t PAYLOAD[4] = { 0x01u, 0x02u, 0x03u, 0x04u };
+        int wlen = pp_regfile_build_write(wreq, sizeof(wreq), 5, 16u, PAYLOAD, sizeof(PAYLOAD));
+        CHECK(wlen == 16, "pp_regfile_build_write builds exact 16B header+payload");
+        uint8_t wrsp[20] = {
+            0x4bu, 0x13u, 0x05u, 0x00u,
+            5, 0, 0, 0,   /* fd */
+            16, 0, 0, 0,  /* offset */
+            4, 0, 0, 0,   /* bytes_written */
+            0, 0, 0, 0    /* errno */
+        };
+        int32_t bw = -1;
+        uint32_t werr = 99u;
+        CHECK(pp_regfile_parse_write(wrsp, sizeof(wrsp), 5, 16u, &bw, &werr) == 0 && bw == 4 && werr == 0u,
+              "pp_regfile_parse_write parses valid response");
+        CHECK(pp_regfile_parse_write(wrsp, sizeof(wrsp), 6, 16u, &bw, &werr) != 0,
+              "pp_regfile_parse_write rejects mismatched fd");
+    }
 }
 
 static void test_regfile_readonly_roundtrip(void) {
@@ -406,6 +486,7 @@ static void test_qmi_probe_64bit(void) {
 int main(void) {
     test_debugfs_parser();
     test_msm8992_ioctl_and_mask_check();
+    test_diag_f3_resync_and_codecs();
     test_regfile_readonly_roundtrip();
     test_qmi_probe_64bit();
 

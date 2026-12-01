@@ -444,6 +444,29 @@ public final class VolteManagerLogicTest {
                 "Priv venice allows upgrade");
         check(VolteManagerLogic.isRootOperationAllowed("rollback", "Priv", "venice", 30, false),
                 "Priv venice allows rollback");
+        check(!VolteManagerLogic.isRootOperationAllowed("restore_rom_ims", "Priv", "venice", 30, false),
+                "Priv venice rejects Passport-only restore_rom_ims");
+        check("libimsa_probe_arm64.so".equals(VolteManagerLogic.selectProbeAssetName("Priv", "venice", 30, "arm64-v8a")),
+                "Priv venice selects 64-bit libimsa_probe_arm64.so");
+        check("libimsa_probe.so".equals(VolteManagerLogic.selectProbeAssetName("Passport", "wolverine", 30, "armeabi-v7a")),
+                "Passport wolverine selects 32-bit libimsa_probe.so");
+        check(VolteManagerLogic.isPrivBasebandCompatible("6.2.c2-00007-M8994FAAAANAZM-1.57690.1.60878.1", "build_id:AAQ289"),
+                "Priv AAQ289 baseband validated");
+        check(!VolteManagerLogic.isPrivBasebandCompatible("6.2.c2-00007-M8994FAAAANAZM-1", "build_id:OLD123"),
+                "Priv non-AAQ289 baseband rejected");
+        String privReadinessReport = VolteManagerLogic.buildReadOnlyPortingReport(
+                "blackberry", "Priv", "venice", "msm8992", "arm64-v8a", 30, "test-keys",
+                "Enforcing", true, true, true, true, Boolean.TRUE, true,
+                "6.2.c2-00007-M8994FAAAANAZM-1.57690.1.60878.1", "build_id:AAQ289",
+                "init.svc.imsqmidaemon=running", "");
+        check(privReadinessReport.contains("AAQ289") && !privReadinessReport.contains("Legacy vendor imsqmidaemon active"),
+                "Priv readiness report passes with stock imsqmidaemon and AAQ289 baseband");
+        String privBadBbReport = VolteManagerLogic.buildReadOnlyPortingReport(
+                "blackberry", "Priv", "venice", "msm8992", "arm64-v8a", 30, "test-keys",
+                "Enforcing", true, true, true, true, Boolean.TRUE, true,
+                "OLD-BASEBAND", "build_id:OLD000", "", "");
+        check(privBadBbReport.contains("FAIL (Incompatible Priv modem"),
+                "Priv readiness report flags incompatible Priv modem");
         check(!VolteManagerLogic.isRootOperationAllowed("deploy", "ONEPLUS A3000", "oneplus3", 30, false),
                 "Unverified 64-bit device still denied deploy");
         VolteManagerLogic.DeviceCatalogMatch privCat = VolteManagerLogic.identifyDeviceCatalog(
@@ -465,9 +488,14 @@ public final class VolteManagerLogicTest {
         String privRbSh = VolteManagerLogic.buildVeniceRootRollbackScript(
                 "/data/user/0/org.octolab.qcom32volte/files/staged");
         check(privRbSh.contains("--rollback-venice-volte")
-                && privRbSh.contains("--delete-profile 3")
+                && privRbSh.contains("--delete-ims-profile")
+                && privRbSh.indexOf("--delete-ims-profile") < privRbSh.indexOf("--rollback-venice-volte")
+                && privRbSh.contains("--es op clear_override")
+                && !privRbSh.contains("method clear_override")
                 && privRbSh.contains("pm uninstall org.octolab.qcom32ims"),
-                "Priv rollback script cleans EFS, Profile 3, and APK symmetrically");
+                "Priv rollback script clears override via VolteAdminReceiver, deletes IMS profile BEFORE EFS rollback+SYNC, and uninstalls APK");
+        check("2.14".equals(VolteManagerLogic.formatShortImsVersion(VolteManagerLogic.TARGET_IMS_VERSION)),
+                "Target IMS version formats cleanly (2.14)");
 
         // 9b. v2.0.1-r1 helpers: system-preinstalled detection, short version label, zero-EFS restore-rom-ims script
         check(VolteManagerLogic.isSystemPreinstalledPackagePath("/system_ext/priv-app/Qcom32VolteIms/Qcom32VolteIms.apk"),

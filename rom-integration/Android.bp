@@ -4,14 +4,18 @@
 
 cc_binary {
     name: "libimsa_probe.so",
+    enabled: false,
+    c_std: "c11",
     srcs: [
         "jni/imsa_probe_v3.c",
     ],
     arch: {
         arm: {
+            enabled: true,
             srcs: ["jni/imsa_probe_v3_main.c"],
         },
         arm64: {
+            enabled: true,
             srcs: ["jni/imsa_probe_arm64_main.c"],
         },
     },

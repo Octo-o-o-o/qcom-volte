@@ -4,7 +4,7 @@
 Runs identically:
   - From source (`python cli/gui.py` or `Start-GUI.cmd`)
   - From portable ZIP (`python3 cli/gui.py`)
-  - From standalone Windows x64 EXE (`qcom-volte-2.0.3-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
+  - From standalone Windows x64 EXE (`qcom-volte-2.0.4-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
 
 Supports:
   - `--self-test <report.json>` for automated offline build & packaging verification without touching any connected phone
@@ -35,8 +35,8 @@ if str(SCRIPT_DIR) not in sys.path:
 import device_readiness  # noqa: E402
 import volte_ctl  # noqa: E402
 
-APP_VERSION = "2.0.3-r1"
-TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.13"
+APP_VERSION = "2.0.4-r1"
+TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.14"
 WEBSITE_URL = "https://qcom-volte.octoooo.com/"
 SISTER_URL = "https://bb10-volte.octoooo.com/"
 GITHUB_URL = "https://github.com/Octo-o-o-o/qcom-volte"
@@ -669,10 +669,12 @@ class PassportVolteApp:
             btn.configure(state=state)
         if not flag:
             writable = self.device_write_route == "verified"
+            can_rollback = self.device_write_route != "other"
             self._update_action_button_labels()
             self.btn_deploy.configure(state=tk.NORMAL if writable else tk.DISABLED)
             self.btn_upgrade.configure(state=tk.NORMAL if writable else tk.DISABLED)
             self.btn_manager.configure(state=tk.NORMAL if writable else tk.DISABLED)
+            self.btn_rollback.configure(state=tk.NORMAL if can_rollback else tk.DISABLED)
         if flag:
             self.lbl_status_banner.configure(text=self._t("busy_msg"), bg="#fff3cf", fg=PALETTE["warn"])
 
@@ -726,6 +728,15 @@ class PassportVolteApp:
         self.txt_log.see(tk.END)
 
     def _apply_identity_dict(self, res_ident: dict[str, object]) -> None:
+        if "matched_profile" in res_ident:
+            self.device_profile_id = str(res_ident.get("matched_profile") or "")
+        if "verified_efs_profile" in res_ident or "experimental_unverified_edition" in res_ident:
+            if res_ident.get("verified_efs_profile") is True:
+                self.device_write_route = "verified"
+            elif res_ident.get("experimental_unverified_edition") is True:
+                self.device_write_route = "experimental"
+            else:
+                self.device_write_route = "other"
         raw_act = res_ident.get("rom_bundled_ims_packages")
         raw_dis = res_ident.get("rom_bundled_ims_disabled_packages")
         self.rom_bundled_ims_active_pkgs = [str(p) for p in raw_act] if isinstance(raw_act, list) else []
@@ -1057,36 +1068,42 @@ class PassportVolteApp:
         msg = "Checking VoLTE & SIM status..." if self.lang == "en" else "正在检查手机 VoLTE 与 SIM 状态……"
         self._run_bg(lambda adb, prog: (prog(msg), volte_ctl.query_live_volte_status(adb))[1])
 
-    def _resolve_device_provisioner_pair(self) -> tuple[Path, Path | None]:
-        if self.device_profile_id == volte_ctl.PROFILE_VENICE_ID:
-            return (
-                volte_ctl.resolve_artifact(None, "venice_efs_provision_arm64"),
-                volte_ctl.resolve_artifact(None, "venice_qmi_ctl_arm64"),
-            )
-        return (
-            volte_ctl.resolve_artifact(None, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6"),
-            None,
-        )
+    def _resolve_artifact_ui(self, release_name: str, fallback_glob: str | None = None) -> Path | None:
+        try:
+            return volte_ctl.resolve_artifact(None, release_name, fallback_glob)
+        except Exception as exc:
+            err_txt = volte_ctl.sanitize_text(str(exc))
+            self._append_log(f"ERROR: {err_txt}")
+            if not self.headless:
+                messagebox.showerror("Qcom VoLTE", err_txt)
+            return None
 
     def on_deploy(self) -> None:
-        prov, qmi_ctl = self._resolve_device_provisioner_pair()
         if self.rom_bundled_ims or self.rom_official_system:
             picked = self._choose_rom_bundled_deploy_mode()
             if picked == "efs_only":
-                self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, None, prov, on_progress=prog, efs_only=True, qmi_ctl_path=qmi_ctl))
+                self._run_bg(
+                    lambda adb, prog: volte_ctl.run_deploy_flow(
+                        adb, None, None, on_progress=prog, efs_only=True, qmi_ctl_path=None
+                    )
+                )
             elif picked == "replace":
-                apk = volte_ctl.resolve_artifact(None, "Qcom32VolteIms.apk")
+                apk = self._resolve_artifact_ui("Qcom32VolteIms.apk")
+                if apk is None:
+                    return
                 use_replace = bool(self.rom_bundled_ims)
                 self._run_bg(
                     lambda adb, prog: volte_ctl.run_deploy_flow(
-                        adb, apk, prov, on_progress=prog, replace_rom_bundled_ims=use_replace, qmi_ctl_path=qmi_ctl
+                        adb, apk, None, on_progress=prog, replace_rom_bundled_ims=use_replace, qmi_ctl_path=None
                     )
                 )
             return
         if not messagebox.askyesno(self._t("confirm_deploy_title"), self._t("confirm_deploy_msg")):
             return
-        apk = volte_ctl.resolve_artifact(None, "Qcom32VolteIms.apk")
-        self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, apk, prov, on_progress=prog, qmi_ctl_path=qmi_ctl))
+        apk = self._resolve_artifact_ui("Qcom32VolteIms.apk")
+        if apk is None:
+            return
+        self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, apk, None, on_progress=prog, qmi_ctl_path=None))
 
     def on_upgrade_apk(self) -> None:
         can_replace = (not self.device_build_tags) or ("test-keys" in self.device_build_tags.lower())
@@ -1102,7 +1119,9 @@ class PassportVolteApp:
                 ),
             )
             return
-        apk = volte_ctl.resolve_artifact(None, "Qcom32VolteIms.apk")
+        apk = self._resolve_artifact_ui("Qcom32VolteIms.apk")
+        if apk is None:
+            return
         if self.rom_bundled_ims:
             if not messagebox.askyesno(
                 self._t("confirm_replace_apk_title"),
@@ -1125,7 +1144,9 @@ class PassportVolteApp:
         self._run_bg(lambda adb, prog: volte_ctl.run_upgrade_apk_flow(adb, apk, do_reboot=False, on_progress=prog))
 
     def on_install_manager(self) -> None:
-        mgr = volte_ctl.resolve_artifact(None, "Qcom32VolteManager.apk")
+        mgr = self._resolve_artifact_ui("Qcom32VolteManager.apk")
+        if mgr is None:
+            return
         self._run_bg(lambda adb, prog: volte_ctl.run_install_manager_flow(adb, mgr, on_progress=prog))
 
     def on_open_readiness_panel(self) -> None:
@@ -1176,18 +1197,24 @@ class PassportVolteApp:
                 else "正在通过 ADB 执行 100% 只读四门禁适配体检（不开启写操作、零基带写入）……\n"
             )
 
+            def _post_to_win(callback) -> None:
+                try:
+                    if win.winfo_exists():
+                        win.after(0, lambda: callback() if win.winfo_exists() else None)
+                except tk.TclError:
+                    pass
+
             def _probe_worker() -> None:
                 try:
                     adb = volte_ctl.AdbClient(volte_ctl.resolve_adb(None), selected_serial)
                     audit = device_readiness.run_readonly_readiness_audit(adb)
                     rendered = str(audit["formatted_en"] if self.lang == "en" else audit["formatted_zh"])
-                    win.after(
-                        0,
+                    _post_to_win(
                         lambda: (
                             btn_probe.configure(state=tk.NORMAL),
                             set_panel_text(rendered),
                             self._append_log(rendered),
-                        ),
+                        )
                     )
                 except Exception as exc:
                     err_msg = volte_ctl.sanitize_text(str(exc))
@@ -1195,7 +1222,7 @@ class PassportVolteApp:
                         f"[ADB Read-Only Check Error]: {err_msg}\n\n"
                         + device_readiness.format_catalog_overview(self.lang)
                     )
-                    win.after(0, lambda: (btn_probe.configure(state=tk.NORMAL), set_panel_text(fallback)))
+                    _post_to_win(lambda: (btn_probe.configure(state=tk.NORMAL), set_panel_text(fallback)))
 
             threading.Thread(target=_probe_worker, daemon=True).start()
 
@@ -1254,8 +1281,7 @@ class PassportVolteApp:
     def on_rollback(self) -> None:
         if not messagebox.askyesno(self._t("confirm_rollback_title"), self._t("confirm_rollback_msg")):
             return
-        prov, qmi_ctl = self._resolve_device_provisioner_pair()
-        self._run_bg(lambda adb, prog: volte_ctl.run_rollback_flow(adb, prov, on_progress=prog, qmi_ctl_path=qmi_ctl))
+        self._run_bg(lambda adb, prog: volte_ctl.run_rollback_flow(adb, None, on_progress=prog, qmi_ctl_path=None))
 
     def on_export_report(self) -> None:
         content = volte_ctl.sanitize_text(self.txt_log.get("1.0", tk.END))

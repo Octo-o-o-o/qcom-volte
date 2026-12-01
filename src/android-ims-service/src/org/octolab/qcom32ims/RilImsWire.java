@@ -124,7 +124,8 @@ public final class RilImsWire {
     public static final int IMS_REASON_LOCAL_NOT_REGISTERED = 132;
     public static final int IMS_REASON_LOCAL_CALL_DECLINE = 143;
     public static final int IMS_REASON_LOCAL_CALL_CS_RETRY_REQUIRED = 146;
-    public static final int IMS_REASON_TIMEOUT_NO_ANSWER = 335;
+    public static final int IMS_REASON_LOCAL_HO_NOT_FEASIBLE = 149;
+    public static final int IMS_REASON_TIMEOUT_NO_ANSWER = 202;
     public static final int IMS_REASON_SIP_BAD_REQUEST = 331;
     public static final int IMS_REASON_SIP_FORBIDDEN = 332;
     public static final int IMS_REASON_SIP_NOT_FOUND = 333;
@@ -137,8 +138,11 @@ public final class RilImsWire {
     public static final int IMS_REASON_SIP_NOT_ACCEPTABLE = 340;
     public static final int IMS_REASON_SIP_NOT_REACHABLE = 341;
     public static final int IMS_REASON_SIP_SERVER_INTERNAL_ERROR = 351;
-    public static final int IMS_REASON_SIP_SERVICE_UNAVAILABLE = 353;
+    public static final int IMS_REASON_SIP_SERVICE_UNAVAILABLE = 352;
+    public static final int IMS_REASON_SIP_SERVER_TIMEOUT = 353;
     public static final int IMS_REASON_SIP_USER_REJECTED = 361;
+    public static final int IMS_REASON_EMERGENCY_TEMP_FAILURE = 363;
+    public static final int IMS_REASON_EMERGENCY_PERM_FAILURE = 364;
     public static final int IMS_REASON_USER_TERMINATED = 501;
     public static final int IMS_REASON_LOW_BATTERY = 505;
     public static final int IMS_REASON_BLACKLISTED_CALL_ID = 506;
@@ -614,11 +618,18 @@ public final class RilImsWire {
     public static String normalizeDialAddress(String rawCallee) {
         if (rawCallee == null) return "";
         String trimmed = rawCallee.trim();
-        if (trimmed.regionMatches(true, 0, "sip:", 0, 4)) {
+        if (trimmed.regionMatches(true, 0, "sip:", 0, 4)
+                || trimmed.regionMatches(true, 0, "sips:", 0, 5)) {
             return trimmed;
         }
         if (trimmed.regionMatches(true, 0, "tel:", 0, 4)) {
             trimmed = trimmed.substring(4).trim();
+            // Strip RFC 3966 URI parameters (e.g. ";phone-context=+86", ";isub=...") so parameter text
+            // never leaks into dial digits or bypasses emergency-number detection.
+            int semi = trimmed.indexOf(';');
+            if (semi >= 0) {
+                trimmed = trimmed.substring(0, semi).trim();
+            }
         }
         StringBuilder sb = new StringBuilder(trimmed.length());
         for (int i = 0; i < trimmed.length(); i++) {
@@ -979,10 +990,22 @@ public final class RilImsWire {
                     return IMS_REASON_SIP_USER_REJECTED;
                 case CALL_FAIL_UNOBTAINABLE_NUMBER:
                     return IMS_REASON_SIP_NOT_FOUND;
+                case CALL_FAIL_CONGESTION:
+                    return IMS_REASON_SIP_SERVICE_UNAVAILABLE;
+                case CALL_FAIL_INCOMPATIBILITY_DESTINATION:
+                    return IMS_REASON_SIP_NOT_ACCEPTABLE;
+                case 102: // Q.850 Recovery on timer expiry
+                    return IMS_REASON_TIMEOUT_NO_ANSWER;
                 case CALL_FAIL_CALL_BARRED:
                     return IMS_REASON_CALL_BARRED;
                 case CALL_FAIL_FDN_BLOCKED:
                     return IMS_REASON_FDN_BLOCKED;
+                case CALL_FAIL_EMERGENCY_TEMP_FAILURE:
+                    return IMS_REASON_EMERGENCY_TEMP_FAILURE;
+                case CALL_FAIL_EMERGENCY_PERM_FAILURE:
+                    return IMS_REASON_EMERGENCY_PERM_FAILURE;
+                case CALL_FAIL_HO_NOT_FEASIBLE:
+                    return IMS_REASON_LOCAL_HO_NOT_FEASIBLE;
                 case CALL_FAIL_LOW_BATTERY:
                     return IMS_REASON_LOW_BATTERY;
                 case CALL_FAIL_BLACKLISTED_CALL_ID:
@@ -994,9 +1017,14 @@ public final class RilImsWire {
                     return IMS_REASON_LOCAL_NETWORK_NO_LTE_COVERAGE;
                 case CALL_FAIL_FEATURE_UNAVAILABLE:
                     return IMS_REASON_LOCAL_NOT_REGISTERED;
+                case CALL_FAIL_SIP_Error:
+                    return IMS_REASON_SIP_SERVER_INTERNAL_ERROR;
                 default:
-                    // Pass directly if already in standard ImsReasonInfo SIP/local range (100..600)
-                    if (c >= 100 && c <= 600) return c;
+                    // Pass through only verified ImsReasonInfo SIP error subrange (321..378, excluding 325/326)
+                    if (c >= 321 && c <= 378 && c != CALL_FAIL_EMERGENCY_TEMP_FAILURE
+                            && c != CALL_FAIL_EMERGENCY_PERM_FAILURE) {
+                        return c;
+                    }
                     break;
             }
         }
@@ -1009,12 +1037,12 @@ public final class RilImsWire {
 
     public static int mapCodecToAudioQuality(String codec) {
         if (codec == null || codec.isEmpty()) return AUDIO_QUALITY_AMR_WB;
-        String upper = codec.toUpperCase(Locale.ROOT);
+        String upper = codec.toUpperCase(Locale.ROOT).replace('-', '_');
         if (upper.contains("EVS_FB")) return AUDIO_QUALITY_EVS_FB;
         if (upper.contains("EVS_SWB")) return AUDIO_QUALITY_EVS_SWB;
         if (upper.contains("EVS_WB")) return AUDIO_QUALITY_EVS_WB;
         if (upper.contains("EVS")) return AUDIO_QUALITY_EVS_NB;
-        if (upper.contains("AMR_WB") || upper.contains("AMR-WB")) return AUDIO_QUALITY_AMR_WB;
+        if (upper.contains("AMR_WB")) return AUDIO_QUALITY_AMR_WB;
         if (upper.contains("AMR")) return AUDIO_QUALITY_AMR;
         if (upper.contains("GSM_EFR")) return AUDIO_QUALITY_GSM_EFR;
         if (upper.contains("GSM_FR")) return AUDIO_QUALITY_GSM_FR;
@@ -1027,13 +1055,41 @@ public final class RilImsWire {
         return AUDIO_QUALITY_AMR_WB;
     }
 
-    /** Redacts any sequence of 5+ digits or URI user-parts so logs/dumpsys never expose PII. */
+    /**
+     * Validates a modem baseband version string (e.g. {@code .DI.4.0.1-00158-M8974AAAAANAZM-1} or
+     * {@code 6.2.c2-00007-M8994FAAAANAZM-1.57690.1.60878.1}) without mangling 5-digit build numbers,
+     * while rejecting control chars, empty/non-alpha values, or 11+ digit PII runs.
+     */
+    public static String sanitizeBaseband(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.isEmpty() || s.length() > 96) return "";
+        boolean hasAlpha = false;
+        int digitRun = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 0x20 || c > 0x7E) return "";
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+                hasAlpha = true;
+                digitRun = 0;
+            } else if (c >= '0' && c <= '9') {
+                digitRun++;
+                if (digitRun >= 11) return "";
+            } else {
+                digitRun = 0;
+            }
+        }
+        return hasAlpha ? s : "";
+    }
+
+    /** Redacts any sequence of 5+ digits or sip:/sips:/tel: URI user-parts so logs/dumpsys never expose PII. */
     public static String redactPii(String text) {
         if (text == null || text.isEmpty()) return "";
-        StringBuilder out = new StringBuilder(text.length());
+        String uriSafe = redactUriUserParts(text);
+        StringBuilder out = new StringBuilder(uriSafe.length());
         int runStart = -1;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
+        for (int i = 0; i < uriSafe.length(); i++) {
+            char c = uriSafe.charAt(i);
             boolean digitLike = (c >= '0' && c <= '9');
             if (digitLike) {
                 if (runStart < 0) runStart = i;
@@ -1043,7 +1099,7 @@ public final class RilImsWire {
                     if (len >= 5) {
                         out.append("<redacted-").append(len).append("d>");
                     } else {
-                        out.append(text, runStart, i);
+                        out.append(uriSafe, runStart, i);
                     }
                     runStart = -1;
                 }
@@ -1051,12 +1107,71 @@ public final class RilImsWire {
             }
         }
         if (runStart >= 0) {
-            int len = text.length() - runStart;
+            int len = uriSafe.length() - runStart;
             if (len >= 5) {
                 out.append("<redacted-").append(len).append("d>");
             } else {
-                out.append(text, runStart, text.length());
+                out.append(uriSafe, runStart, uriSafe.length());
             }
+        }
+        return out.toString();
+    }
+
+    private static String redactUriUserParts(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        if (!lower.contains("sip:") && !lower.contains("sips:") && !lower.contains("tel:")) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        int i = 0;
+        int n = text.length();
+        while (i < n) {
+            int schemeLen = 0;
+            if (text.regionMatches(true, i, "sips:", 0, 5)) {
+                schemeLen = 5;
+            } else if (text.regionMatches(true, i, "sip:", 0, 4)) {
+                schemeLen = 4;
+            } else if (text.regionMatches(true, i, "tel:", 0, 4)) {
+                schemeLen = 4;
+            }
+            if (schemeLen > 0) {
+                out.append(text, i, i + schemeLen);
+                int j = i + schemeLen;
+                if (text.regionMatches(true, i, "tel:", 0, 4)) {
+                    while (j < n) {
+                        char ch = text.charAt(j);
+                        if (Character.isWhitespace(ch) || ch == ';' || ch == '>' || ch == '"' || ch == ',' || ch == ')') {
+                            break;
+                        }
+                        j++;
+                    }
+                    out.append("<redacted>");
+                    i = j;
+                    continue;
+                } else {
+                    int at = -1;
+                    int end = j;
+                    while (end < n) {
+                        char ch = text.charAt(end);
+                        if (Character.isWhitespace(ch) || ch == '>' || ch == '"' || ch == ',' || ch == ')') {
+                            break;
+                        }
+                        if (ch == '@' && at < 0) {
+                            at = end;
+                        }
+                        end++;
+                    }
+                    if (at > j) {
+                        out.append("<redacted>");
+                        i = at;
+                        continue;
+                    }
+                    i += schemeLen;
+                    continue;
+                }
+            }
+            out.append(text.charAt(i));
+            i++;
         }
         return out.toString();
     }

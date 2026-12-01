@@ -127,7 +127,7 @@ def edit_recovery(adb, backup: Path, restore: bool) -> None:
 
     with tempfile.TemporaryDirectory(prefix="qcom32-oslo-") as temp:
         scratch = Path(temp)
-        shell(adb, f"mkdir {SYSTEM_MOUNT}")
+        shell(adb, f"mkdir -p {SYSTEM_MOUNT}")
         mounted = False
         try:
             shell(adb, f"mount -t ext4 -o ro,noload {SYSTEM_BLOCK} {SYSTEM_MOUNT}")

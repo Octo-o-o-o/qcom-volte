@@ -8,7 +8,7 @@
 
 | 目录 | 定位 | 内容说明 |
 | --- | --- | --- |
-| [`src/`](../src/) | **正式生产源码** | **仅包含最终实机验收通过的 3 个核心组件**：<br>1. `src/android-ims-service/` (`PassportVolteIms.apk` v2.3)<br>2. `src/modem-efs-provisioner/` (`pp_regconfig_provision_v6`)<br>3. `src/qmi-imsa-probe/` (`libimsa_probe.so`) |
+| [`src/`](../src/) | **正式生产源码** | **包含生产级核心组件**：<br>1. `src/android-ims-service/`（`QcomVolteIms` Multi-ABI 服务，当前 `v2.14`）<br>2. `src/android-volte-manager/`（`QcomVolteManager` 手机端管理 App）<br>3. `src/modem-efs-provisioner/`（Passport ARM32 `pp_regconfig_provision_v6`）<br>4. `src/modem-efs-provisioner-msm8992/`（Priv ARM64 `venice_efs_provision_arm64` / `venice_qmi_ctl_arm64` / `venice_diag_inspect_arm64`）<br>5. `src/qmi-imsa-probe/`（ARM32/ARM64 只读探针 `libimsa_probe.so`） |
 | [`cli/`](../cli/) | **正式构建与管理 CLI** | 零第三方依赖的源码可见构建脚本 `build_all.py`、一键部署/状态/回滚工具 `volte_ctl.py`、源码可见仓库导出工具 `export_opensource_bundle.py` |
 | [`docs/guide/`](../docs/guide/) | **源码可见工程文档** | 系统架构说明、安装与回滚指南、产品形态选型（刷机包 vs App vs 桌面端）与换卡机制详解 |
 | `archive/` | **踩坑复盘与历史索引** | [`LESSONS_LEARNED.md`](LESSONS_LEARNED.md)（核心踩坑技术复盘）与 [`catalog.json`](catalog.json)（75 个历史原型目录与 660+ 个研发脚本的全量分类清单） |
@@ -23,4 +23,4 @@
 python3 cli/export_opensource_bundle.py
 ```
 
-该命令会在 `dist/bb-passport-android11-volte-opensource/` 生成一个**源码可见（PolyForm Noncommercial 1.0.0 + 商业授权）**的标准仓库目录（仅保留 `README.md`、`LICENSE`、`.gitignore`、`src/`、`cli/`、`docs/guide/` 与 `archive/` 踩坑总结，并自动执行密钥与隐私数字扫描）。
+该命令会在 `dist/qcom-volte-opensource/` 生成一个**源码可见（PolyForm Noncommercial 1.0.0 + 商业授权）**的标准仓库目录（仅保留 `README.md`、`LICENSE`、`.gitignore`、`src/`、`cli/`、`docs/guide/` 与 `archive/` 踩坑总结，并自动执行密钥与隐私数字扫描）。

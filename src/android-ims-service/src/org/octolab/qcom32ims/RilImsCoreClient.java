@@ -96,6 +96,8 @@ public final class RilImsCoreClient {
     private volatile boolean connected;
     private volatile int lastPeerPid = -1;
     private volatile int lastRadioState = RilImsWire.RADIO_STATE_UNAVAILABLE;
+    private volatile boolean sawRadioStateEvent;
+    private volatile int unregPollBackoffStep;
     private volatile int lastRegState = RilImsWire.REG_STATE_NOT_REGISTERED;
     private volatile boolean rawServiceVoiceOnLte;
     private volatile boolean lastVoiceEnabledOnLte;
@@ -137,7 +139,7 @@ public final class RilImsCoreClient {
     public synchronized void start() {
         if (running) return;
         running = true;
-        ioThread = new Thread(this::runSupervisorLoop, "passport-rild-ims0");
+        ioThread = new Thread(this::runSupervisorLoop, "qcom-rild-ims0");
         ioThread.setDaemon(true);
         ioThread.start();
     }
@@ -206,6 +208,7 @@ public final class RilImsCoreClient {
     }
 
     public void requestImmediateRefresh() {
+        unregPollBackoffStep = 0;
         sendPassiveRegAndServicePoll();
         requestCallSync();
     }
@@ -285,6 +288,10 @@ public final class RilImsCoreClient {
 
     private void sendRegThenServicePollInternal() {
         sendRequestInternal(RilImsWire.REQ_IMS_REGISTRATION_STATE, new byte[0], frame -> {
+            if (sawRadioStateEvent && lastRadioState != RilImsWire.RADIO_STATE_ON) {
+                finishRegPollCycle();
+                return;
+            }
             if (frame.error == 0) {
                 try {
                     RilImsWire.RegObservation ro = RilImsWire.decodeRegistration(frame.payload());
@@ -304,11 +311,15 @@ public final class RilImsCoreClient {
     }
 
     private void sendServiceStatusAfterRegInternal() {
-        if (!connected) {
+        if (!connected || (sawRadioStateEvent && lastRadioState != RilImsWire.RADIO_STATE_ON)) {
             finishRegPollCycle();
             return;
         }
         sendRequestInternal(RilImsWire.REQ_QUERY_SERVICE_STATUS, new byte[0], frame -> {
+            if (sawRadioStateEvent && lastRadioState != RilImsWire.RADIO_STATE_ON) {
+                finishRegPollCycle();
+                return;
+            }
             if (frame.error == 0) {
                 try {
                     RilImsWire.ServiceStatusSnapshot snap = RilImsWire.decodeServiceStatusList(frame.payload());
@@ -428,7 +439,8 @@ public final class RilImsCoreClient {
     }
 
     public void queryLastCallFailCause(FailCauseCallback cb) {
-        int tok = sendRequestInternal(RilImsWire.REQ_LAST_CALL_FAIL_CAUSE, new byte[0], frame -> {
+        if (cb == null) return;
+        sendRequestInternal(RilImsWire.REQ_LAST_CALL_FAIL_CAUSE, new byte[0], frame -> {
             if (frame.error == 0) {
                 try {
                     Integer cause = RilImsWire.decodeCallFailCause(frame.payload());
@@ -440,9 +452,6 @@ public final class RilImsCoreClient {
             }
             cb.onFailCause(null, frame.error);
         });
-        if (tok < 0) {
-            cb.onFailCause(null, 1);
-        }
     }
 
     private int sendRequestInternal(int reqId, byte[] payload, ResponseCallback cb) {
@@ -480,6 +489,7 @@ public final class RilImsCoreClient {
         } catch (IOException ex) {
             pendingCallbacks.remove(token);
             recordEvent("tx_io_err id=" + reqId + " err=" + ex.getClass().getSimpleName());
+            connected = false;
             t.close();
             if (cb != null) {
                 cb.onResponse(new RilImsWire.Frame(token, RilImsWire.MSG_TYPE_RESPONSE, reqId, 1, new byte[0]));
@@ -524,6 +534,9 @@ public final class RilImsCoreClient {
                 }
                 activeTransport = transport;
                 lastPeerPid = pid;
+                sawRadioStateEvent = false;
+                lastRadioState = RilImsWire.RADIO_STATE_UNAVAILABLE;
+                unregPollBackoffStep = 0;
                 rawServiceVoiceOnLte = false;
                 synchronized (syncLock) {
                     callSyncInFlight = false;
@@ -617,13 +630,27 @@ public final class RilImsCoreClient {
             }
 
             if (bootstrapped) {
+                boolean radioOff = sawRadioStateEvent && lastRadioState != RilImsWire.RADIO_STATE_ON;
                 boolean ready = (lastRegState == RilImsWire.REG_STATE_REGISTERED) && lastVoiceEnabledOnLte;
-                long regInterval = ready ? registeredKeepaliveIntervalMs : unregisteredPollIntervalMs;
-                if (now - lastRegPollMs >= regInterval) {
+                long regInterval;
+                if (radioOff) {
+                    regInterval = registeredKeepaliveIntervalMs;
+                } else if (ready) {
+                    unregPollBackoffStep = 0;
+                    regInterval = registeredKeepaliveIntervalMs;
+                } else {
+                    int shift = Math.min(3, Math.max(0, unregPollBackoffStep - 1));
+                    long maxUnreg = Math.min(30000L, registeredKeepaliveIntervalMs);
+                    regInterval = Math.min(maxUnreg, unregisteredPollIntervalMs << shift);
+                }
+                if (!radioOff && (now - lastRegPollMs >= regInterval)) {
                     lastRegPollMs = now;
+                    if (!ready && unregPollBackoffStep < 8) {
+                        unregPollBackoffStep++;
+                    }
                     sendPassiveRegAndServicePoll();
                 }
-                nextCheckMs = lastRegPollMs + regInterval;
+                nextCheckMs = radioOff ? (now + registeredKeepaliveIntervalMs) : (lastRegPollMs + regInterval);
                 if (listener.hasLiveCalls()) {
                     if (now - lastCallPollMs >= liveCallSafetyPollIntervalMs) {
                         lastCallPollMs = now;
@@ -684,8 +711,10 @@ public final class RilImsCoreClient {
             switch (frame.id) {
                 case RilImsWire.UNSOL_RADIO_STATE_CHANGED: {
                     int rs = RilImsWire.decodeRadioState(frame.payload());
+                    sawRadioStateEvent = true;
                     lastRadioState = rs;
                     if (rs == RilImsWire.RADIO_STATE_ON) {
+                        unregPollBackoffStep = 0;
                         sendPassiveRegAndServicePoll();
                         requestCallSync();
                     } else {
@@ -696,6 +725,7 @@ public final class RilImsCoreClient {
                     break;
                 }
                 case RilImsWire.UNSOL_RESPONSE_IMS_NETWORK_STATE_CHANGED: {
+                    unregPollBackoffStep = 0;
                     if (frame.payloadLength() > 0) {
                         RilImsWire.RegObservation ro = RilImsWire.decodeRegistration(frame.payload());
                         if (ro.state > 0) {
@@ -708,6 +738,7 @@ public final class RilImsCoreClient {
                     break;
                 }
                 case RilImsWire.UNSOL_SRV_STATUS_UPDATE: {
+                    unregPollBackoffStep = 0;
                     if (frame.payloadLength() > 0) {
                         RilImsWire.ServiceStatusSnapshot snap = RilImsWire.decodeServiceStatusList(frame.payload());
                         rawServiceVoiceOnLte = snap.isVoiceEnabledOnLte();
@@ -763,15 +794,19 @@ public final class RilImsCoreClient {
 
     private void failAllPendingCallbacks(String why) {
         if (pendingCallbacks.isEmpty()) return;
-        recordEvent("failing_pending count=" + pendingCallbacks.size() + " why=" + why);
-        List<Map.Entry<Integer, PendingRequest>> entries = new ArrayList<>(pendingCallbacks.entrySet());
-        pendingCallbacks.clear();
-        for (Map.Entry<Integer, PendingRequest> e : entries) {
+        List<Integer> keys = new ArrayList<>(pendingCallbacks.keySet());
+        int failed = 0;
+        for (Integer key : keys) {
+            PendingRequest req = pendingCallbacks.remove(key);
+            if (req == null) continue;
+            failed++;
             try {
-                PendingRequest req = e.getValue();
                 req.callback.onResponse(
-                        new RilImsWire.Frame(e.getKey(), RilImsWire.MSG_TYPE_RESPONSE, req.reqId, 1, new byte[0]));
+                        new RilImsWire.Frame(key, RilImsWire.MSG_TYPE_RESPONSE, req.reqId, 1, new byte[0]));
             } catch (Exception ignored) { }
+        }
+        if (failed > 0) {
+            recordEvent("failing_pending count=" + failed + " why=" + why);
         }
     }
 }

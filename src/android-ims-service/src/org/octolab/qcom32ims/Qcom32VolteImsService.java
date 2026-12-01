@@ -20,6 +20,7 @@ import android.telephony.ims.stub.ImsConfigImplBase;
 import android.telephony.ims.stub.ImsFeatureConfiguration;
 import android.telephony.ims.stub.ImsRegistrationImplBase;
 import android.util.Log;
+import java.io.ByteArrayOutputStream;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.InputStream;
@@ -31,18 +32,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Production phone-local Android 11 ImsService v2.6 for 32-bit Qualcomm Snapdragon platforms
- * (verified on BlackBerry Passport wolverine / msm8974).
+ * Production phone-local Multi-ABI (32-bit + 64-bit) Android 11/12 ImsService for legacy Qualcomm
+ * Snapdragon platforms (verified on BlackBerry Passport wolverine / msm8974 and Priv venice / msm8992).
  *
  * Runs in an isolated process (:qcom32ims) under android.uid.phone (UID 1001, u:r:radio:s0)
- * with zero extra manifest permissions, bridging Android 11 Telecom / Telephony ImsPhone
- * to QCRIL /dev/socket/qmux_radio/rild_ims0 and Hexagon Stage 6A autonomous VoLTE.
+ * with zero extra manifest permissions, bridging Android Telecom / Telephony ImsPhone
+ * to QCRIL /dev/socket/qmux_radio/rild_ims0 and Hexagon autonomous VoLTE.
  *
  * Backend connection starts lazily on createMmTelFeature(0) / enableIms(0) so transient
  * ImsResolver dynamic-feature-query service instances never touch rild_ims0.
  */
 public final class Qcom32VolteImsService extends ImsService {
-    static final String SERVICE_VERSION = "2.13-qcom32-volte";
+    static final String SERVICE_VERSION = "2.14-qcom32-volte";
     private static final String TAG = "Qcom32VolteIms";
     private static final int KEY_VOLTE_PROVISIONING_STATUS = 10;
     private static final int KEY_VT_PROVISIONING_STATUS = 11;
@@ -74,6 +75,12 @@ public final class Qcom32VolteImsService extends ImsService {
 
         @Override
         public int setConfig(int item, int value) {
+            if (item == KEY_VT_PROVISIONING_STATUS || item == KEY_WFC_PROVISIONING_STATUS) {
+                configInts.put(item, ProvisioningManager.PROVISIONING_VALUE_DISABLED);
+                return value == ProvisioningManager.PROVISIONING_VALUE_DISABLED
+                        ? ImsConfigImplBase.CONFIG_RESULT_SUCCESS
+                        : ImsConfigImplBase.CONFIG_RESULT_FAILED;
+            }
             configInts.put(item, value);
             return ImsConfigImplBase.CONFIG_RESULT_SUCCESS;
         }
@@ -95,15 +102,16 @@ public final class Qcom32VolteImsService extends ImsService {
                         VolteNotificationManager.onSimAbsentAsync(Qcom32VolteImsService.this);
                         return;
                     }
-                    if ("LOADED".equals(ss) || "READY".equals(ss)) {
-                        rescheduleSettleNotificationCheck("svc_sim_" + ss);
-                        if (rilClient != null && backendStarted) {
-                            rilClient.requestImmediateRefresh();
-                        }
+                    if (!"LOADED".equals(ss) && !"READY".equals(ss)) {
+                        return;
+                    }
+                    rescheduleSettleNotificationCheck("svc_sim_" + ss);
+                    if (rilClient != null && backendStarted) {
+                        rilClient.requestImmediateRefresh();
                     }
                 }
-                CarrierConfigBootstrapReceiver.applyOverrideIfNeeded(
-                        Qcom32VolteImsService.this, "svc_guard:" + act, false);
+                CarrierConfigBootstrapReceiver.applyOverrideAsync(
+                        Qcom32VolteImsService.this, "svc_guard:" + act, false, null);
             }
         }
     };
@@ -129,13 +137,16 @@ public final class Qcom32VolteImsService extends ImsService {
     private volatile Qcom32MmTelFeature mmTelFeature;
     private volatile boolean backendStarted;
     private volatile boolean guardRegistered;
+    private volatile boolean destroyed;
     private volatile String selinuxIdentity = "unknown";
     private volatile int lastPublishedFrameworkReg = -1;
+    private boolean initialRegistrationPublished;
     private boolean lastNotificationReady;
 
     static boolean isFeatureBound() {
         Qcom32VolteImsService inst = activeInstance;
-        return inst != null && inst.mmTelFeature != null;
+        Qcom32MmTelFeature feat = inst != null ? inst.mmTelFeature : null;
+        return feat != null && feat.isFeatureReadyCalled();
     }
 
     static void schedulePostEventNotificationSettle(String reason) {
@@ -183,18 +194,19 @@ public final class Qcom32VolteImsService extends ImsService {
     }
 
     private synchronized void ensureBackendStarted() {
+        if (destroyed) {
+            return;
+        }
         activeInstance = this;
         if (!backendStarted && rilClient != null) {
             backendStarted = true;
             rilClient.start();
             Log.i(TAG, "backendStarted " + selinuxIdentity);
-            mainHandler.post(() -> {
-                if (!CarrierConfigBootstrapReceiver.isBootstrapDisabled(Qcom32VolteImsService.this)) {
-                    CarrierConfigBootstrapReceiver.applyOverrideIfNeeded(
-                            Qcom32VolteImsService.this, "ims_service_bound", false);
-                }
-                rescheduleSettleNotificationCheck("backend_started");
-            });
+            if (!CarrierConfigBootstrapReceiver.isBootstrapDisabled(Qcom32VolteImsService.this)) {
+                CarrierConfigBootstrapReceiver.applyOverrideAsync(
+                        Qcom32VolteImsService.this, "ims_service_bound", false, null);
+            }
+            mainHandler.post(() -> rescheduleSettleNotificationCheck("backend_started"));
         }
         if (!guardRegistered) {
             try {
@@ -210,7 +222,8 @@ public final class Qcom32VolteImsService extends ImsService {
     }
 
     @Override
-    public void onDestroy() {
+    public synchronized void onDestroy() {
+        destroyed = true;
         if (guardRegistered) {
             try {
                 unregisterReceiver(carrierConfigGuardReceiver);
@@ -249,22 +262,26 @@ public final class Qcom32VolteImsService extends ImsService {
     @Override
     public MmTelFeature createMmTelFeature(int slotId) {
         Log.i(TAG, "createMmTelFeature slotId=" + slotId);
-        if (slotId != 0) return null;
+        if (slotId != 0 || destroyed) return null;
         ensureBackendStarted();
-        Qcom32MmTelFeature feat = mmTelFeature;
-        if (feat == null) {
-            feat = new Qcom32MmTelFeature(
-                    this,
-                    callEngine,
-                    mainHandler,
-                    this::syncFrameworkRegistrationAndCapabilities);
-            mmTelFeature = feat;
-        } else {
-            feat.markReadyPostSetup();
-        }
+        final Qcom32MmTelFeature[] holder = new Qcom32MmTelFeature[1];
+        Qcom32MmTelFeature feat = new Qcom32MmTelFeature(
+                this,
+                callEngine,
+                mainHandler,
+                this::syncFrameworkRegistrationAndCapabilities,
+                () -> {
+                    if (mmTelFeature == holder[0]) {
+                        mmTelFeature = null;
+                    }
+                });
+        holder[0] = feat;
+        mmTelFeature = feat;
         final Qcom32MmTelFeature boundFeat = feat;
         mainHandler.post(() -> {
+            if (destroyed || mmTelFeature != boundFeat) return;
             boundFeat.markReadyPostSetup();
+            initialRegistrationPublished = false;
             syncFrameworkRegistrationAndCapabilities();
         });
         mainHandler.postDelayed(this::syncFrameworkRegistrationAndCapabilities, 300L);
@@ -274,12 +291,17 @@ public final class Qcom32VolteImsService extends ImsService {
 
     @Override
     public ImsConfigImplBase getConfig(int slotId) {
+        if (slotId != 0) return super.getConfig(slotId);
         return configImpl;
     }
 
     @Override
     public ImsRegistrationImplBase getRegistration(int slotId) {
-        mainHandler.post(this::syncFrameworkRegistrationAndCapabilities);
+        if (slotId != 0) return super.getRegistration(slotId);
+        mainHandler.post(() -> {
+            initialRegistrationPublished = false;
+            syncFrameworkRegistrationAndCapabilities();
+        });
         mainHandler.postDelayed(this::syncFrameworkRegistrationAndCapabilities, 300L);
         mainHandler.postDelayed(this::syncFrameworkRegistrationAndCapabilities, 1000L);
         return registrationImpl;
@@ -322,18 +344,21 @@ public final class Qcom32VolteImsService extends ImsService {
             desiredReg = modemReg;
         }
 
-        try {
-            if (desiredReg == RilImsWire.REG_STATE_REGISTERED) {
-                registrationImpl.onRegistered(ImsRegistrationImplBase.REGISTRATION_TECH_LTE);
-            } else if (desiredReg == RilImsWire.REG_STATE_REGISTERING) {
-                registrationImpl.onRegistering(ImsRegistrationImplBase.REGISTRATION_TECH_LTE);
-            } else {
-                registrationImpl.onDeregistered(new ImsReasonInfo(
-                        ImsReasonInfo.CODE_LOCAL_NOT_REGISTERED, 0, "ims_not_registered"));
+        if (!initialRegistrationPublished || desiredReg != lastPublishedFrameworkReg) {
+            try {
+                if (desiredReg == RilImsWire.REG_STATE_REGISTERED) {
+                    registrationImpl.onRegistered(ImsRegistrationImplBase.REGISTRATION_TECH_LTE);
+                } else if (desiredReg == RilImsWire.REG_STATE_REGISTERING) {
+                    registrationImpl.onRegistering(ImsRegistrationImplBase.REGISTRATION_TECH_LTE);
+                } else {
+                    registrationImpl.onDeregistered(new ImsReasonInfo(
+                            ImsReasonInfo.CODE_LOCAL_NOT_REGISTERED, 0, "ims_not_registered"));
+                }
+                lastPublishedFrameworkReg = desiredReg;
+                initialRegistrationPublished = true;
+            } catch (Exception ex) {
+                Log.w(TAG, "registration sync err=" + ex.getClass().getSimpleName());
             }
-            lastPublishedFrameworkReg = desiredReg;
-        } catch (Exception ex) {
-            Log.w(TAG, "registration sync err=" + ex.getClass().getSimpleName());
         }
 
         Qcom32MmTelFeature feat = mmTelFeature;
@@ -438,7 +463,7 @@ public final class Qcom32VolteImsService extends ImsService {
         String simOp = readSafeSimOperator(context);
         String netType = readSafeNetworkType();
         String simStateProp = RilImsWire.redactPii(readQuickProp("gsm.sim.state"));
-        String basebandProp = RilImsWire.redactPii(readQuickProp("gsm.version.baseband"));
+        String basebandProp = RilImsWire.sanitizeBaseband(readQuickProp("gsm.version.baseband"));
         boolean fwRegistered = publishedReg == RilImsWire.REG_STATE_REGISTERED;
         boolean healthy = serviceRunning
                 && rilConnected
@@ -461,6 +486,7 @@ public final class Qcom32VolteImsService extends ImsService {
         b.putInt("voip_rat", qmi.voipRat);
         b.putInt("sms", qmi.sms);
         b.putInt("test_mode", qmi.testMode);
+        b.putBoolean("qmi_probe_available", qmi.isProbeAvailable());
         b.putBoolean("qmi_voip_ready", qmi.isRegisteredVoipReady());
         b.putString("sim_operator", simOp);
         b.putString("network_type", netType);
@@ -518,15 +544,16 @@ public final class Qcom32VolteImsService extends ImsService {
         try {
             p = new ProcessBuilder(binPath, "--probe-all").redirectErrorStream(true).start();
             final java.lang.Process proc = p;
-            final StringBuilder buf = new StringBuilder();
+            final ByteArrayOutputStream rawBytes = new ByteArrayOutputStream(2048);
             Thread reader = new Thread(() -> {
                 try (InputStream in = proc.getInputStream()) {
                     byte[] chunk = new byte[2048];
                     int n;
                     while ((n = in.read(chunk)) > 0) {
-                        synchronized (buf) {
-                            if (buf.length() < 65536) {
-                                buf.append(new String(chunk, 0, n, StandardCharsets.UTF_8));
+                        synchronized (rawBytes) {
+                            int remaining = 65536 - rawBytes.size();
+                            if (remaining > 0) {
+                                rawBytes.write(chunk, 0, Math.min(n, remaining));
                             }
                         }
                     }
@@ -540,8 +567,8 @@ public final class Qcom32VolteImsService extends ImsService {
                 p.waitFor(1L, TimeUnit.SECONDS);
             }
             reader.join(1000L);
-            synchronized (buf) {
-                return buf.toString();
+            synchronized (rawBytes) {
+                return new String(rawBytes.toByteArray(), StandardCharsets.UTF_8);
             }
         } catch (Exception ex) {
             return "";
@@ -583,11 +610,22 @@ public final class Qcom32VolteImsService extends ImsService {
         java.lang.Process p = null;
         try {
             p = new ProcessBuilder("getprop", key).redirectErrorStream(true).start();
-            byte[] buf = new byte[64];
-            int n = p.getInputStream().read(buf);
-            p.waitFor(2L, TimeUnit.SECONDS);
-            if (n > 0) {
-                return new String(buf, 0, n, StandardCharsets.UTF_8).trim();
+            ByteArrayOutputStream out = new ByteArrayOutputStream(128);
+            try (InputStream in = p.getInputStream()) {
+                byte[] buf = new byte[128];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    int rem = 256 - out.size();
+                    if (rem > 0) {
+                        out.write(buf, 0, Math.min(n, rem));
+                    }
+                }
+            }
+            if (!p.waitFor(2L, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+            }
+            if (out.size() > 0) {
+                return new String(out.toByteArray(), StandardCharsets.UTF_8).trim();
             }
         } catch (Exception ignored) {
         } finally {

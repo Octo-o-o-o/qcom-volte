@@ -12,7 +12,8 @@ import java.util.regex.Pattern;
  */
 public final class QmiProbeSummaryParser {
     private static final Pattern PLMN_PATTERN = Pattern.compile("^\\d{5,6}$");
-    private static final Pattern RAT_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,16}$");
+    private static final Pattern RAT_PATTERN = Pattern.compile("^[A-Za-z0-9_+ .-]{1,24}$");
+    private static final Pattern DIGIT_RUN_PATTERN = Pattern.compile("\\d{5,}");
 
     private QmiProbeSummaryParser() {}
 
@@ -48,6 +49,10 @@ public final class QmiProbeSummaryParser {
 
         public boolean isRegisteredVoipReady() {
             return pdpConnected == 1 && regStatus == 2 && voip == 2;
+        }
+
+        public boolean isProbeAvailable() {
+            return pdpConnected >= 0 || regStatus >= 0 || legacyReg >= 0;
         }
     }
 
@@ -94,14 +99,15 @@ public final class QmiProbeSummaryParser {
             return "";
         }
         String trimmed = raw.trim();
-        if ( trimmed.contains(",")) {
+        if (trimmed.contains(",")) {
             trimmed = trimmed.split(",", 2)[0].trim();
         }
         return PLMN_PATTERN.matcher(trimmed).matches() ? trimmed : "";
     }
 
     /**
-     * Accepts short radio technology tokens (e.g. LTE, EDGE, UMTS, IWLAN, UNKNOWN) and rejects digits-only PII.
+     * Accepts short radio technology tokens (e.g. LTE, HSPA+, CDMA - EvDo rev. A, IWLAN, UNKNOWN)
+     * and rejects digits-only or 5+ consecutive-digit PII sequences.
      */
     public static String sanitizeNetworkType(String raw) {
         if (raw == null) {
@@ -111,7 +117,7 @@ public final class QmiProbeSummaryParser {
         if (trimmed.contains(",")) {
             trimmed = trimmed.split(",", 2)[0].trim();
         }
-        if (!RAT_PATTERN.matcher(trimmed).matches()) {
+        if (!RAT_PATTERN.matcher(trimmed).matches() || DIGIT_RUN_PATTERN.matcher(trimmed).find()) {
             return "";
         }
         boolean hasAlpha = false;

@@ -1,6 +1,6 @@
 export const REPOSITORY_URL = 'https://github.com/Octo-o-o-o/qcom-volte';
 export const SISTER_REPOSITORY_URL = 'https://github.com/Octo-o-o-o/bb10-volte';
-export const RELEASE_TAG = 'v2.0.3-r1';
+export const RELEASE_TAG = 'v2.0.4-r1';
 // The v1.2.4-r1 and earlier releases predate the edition gate; v1.2.4-r1 and v1.2.5-r1 predate the .DI.4.0.1 runtime baseband fix.
 export const VERIFICATION_SCOPE = Object.freeze({
   verifiedDevice: 'one Passport SQW100-1 wolverine (32-bit) and one Priv STV100 venice (64-bit)',
@@ -34,13 +34,14 @@ export function buildReleaseAssetNames(tag) {
   const isV1 = /^1\./.test(ver);
   const pkgSlug = isV1 ? 'qcom32-volte' : 'qcom-volte';
   const apkPrefix = isV1 ? 'Qcom32Volte' : 'QcomVolte';
-  let imsVer = '2.13';
+  let imsVer = '2.14';
   if (/^1\.2\.[0-3]-/.test(ver) || /^1\.[01]\./.test(ver)) imsVer = '2.7';
   else if (/^1\.2\.[4-6]-/.test(ver)) imsVer = '2.8';
   else if (/^1\.2\.7-/.test(ver)) imsVer = '2.9';
   else if (/^1\.2\.[89]-/.test(ver)) imsVer = '2.10';
   else if (/^2\.0\.[01]-/.test(ver)) imsVer = '2.11';
   else if (/^2\.0\.2-/.test(ver)) imsVer = '2.12';
+  else if (/^2\.0\.3-/.test(ver)) imsVer = '2.13';
   return {
     windows: `${pkgSlug}-${ver}-windows-x64.exe`,
     'windows-sha': `${pkgSlug}-${ver}-windows-x64.exe.sha256`,
@@ -98,6 +99,9 @@ export function applyRelease(documentRoot, release) {
       ? release.urls.checksums.replace(`${REPOSITORY_URL}/releases/download`, MIRROR_BASE)
       : release.urls.checksums;
   });
+  documentRoot.querySelectorAll('[data-github-checksums]').forEach((link) => {
+    link.href = release.urls.checksums;
+  });
 }
 
 function initializeAppearance() {
@@ -113,7 +117,7 @@ function initializeAppearance() {
     const themeColor = document.querySelector('meta[name="theme-color"]');
     if (themeColor) themeColor.content = resolved === 'dark' ? '#171d19' : '#f4f5f0';
     if (save) {
-      try { localStorage.setItem('qcom32-volte-theme', preference); } catch {}
+      try { localStorage.setItem('qcom-volte-theme', preference); } catch {}
     }
   };
   apply(['system', 'light', 'dark'].includes(root.dataset.appearance) ? root.dataset.appearance : 'system');
@@ -140,7 +144,13 @@ function initializeLanguage() {
     };
     updateDestination();
     window.addEventListener('hashchange', updateDestination);
-    link.addEventListener('click', updateDestination);
+    link.addEventListener('click', () => {
+      updateDestination();
+      const targetLang = link.dataset.languageSwitch;
+      if (targetLang === 'zh-CN' || targetLang === 'en') {
+        try { localStorage.setItem('qcom-volte-lang', targetLang); } catch {}
+      }
+    });
   });
   document.querySelectorAll('[data-star-count]').forEach((el) => {
     el.textContent = language === 'en' ? 'Star on GitHub' : '在 GitHub 点个 Star';
@@ -170,7 +180,7 @@ function initializeMenu() {
     if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') close(true);
   });
   document.addEventListener('click', (event) => {
-    if (!event.target.closest('.site-header')) close();
+    if (toggle.getAttribute('aria-expanded') === 'true' && !event.target.closest('.site-header')) close();
   });
   window.matchMedia('(min-width: 1101px)').addEventListener('change', (event) => {
     if (event.matches) close();
@@ -193,16 +203,8 @@ async function fetchJson(url, timeout = 6000) {
 }
 
 function initializeGithubData() {
-  const repoApi = REPOSITORY_URL.replace('https://github.com/', 'https://api.github.com/repos/');
-  if (document.querySelector('[data-download]')) {
-    fetchJson(`${repoApi}/releases?per_page=10`)
-      .then((releases) => applyRelease(
-        document,
-        selectRelease(Array.isArray(releases) ? releases.filter((r) => r.tag_name === RELEASE_TAG) : [])
-      ))
-      .catch(() => {});
-  }
   if (!document.querySelector('[data-star-count]')) return;
+  const repoApi = REPOSITORY_URL.replace('https://github.com/', 'https://api.github.com/repos/');
   fetchJson(repoApi)
     .then((repository) => {
       if (!Number.isSafeInteger(repository?.stargazers_count) || repository.stargazers_count < 0) return;

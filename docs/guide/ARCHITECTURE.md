@@ -77,21 +77,22 @@ flowchart TD
      - 设置 `ims_operation_mode=02`、`voice_domain_pref=03` (`IMS_PS_VOICE_PREFERRED_CS_SECONDARY`，即优先 VoLTE、无 VoLTE 时自动回退 CSFB)、`IMS_enable=01`，并执行 `EFS2_DIAG_SYNC` 落盘；
   3. 支持 `--rollback-all`：先回写 `IMS_enable=00` 与 `voice_domain_pref=00`，再逐一 `UNLINK` 删除全部新建条目并 `SYNC`，这是固定清理流程，不从原值备份恢复，不保证还原任意设备基线。
 
-### 3.2 `src/android-ims-service` (`Qcom32VolteIms.apk` v2.10)
+### 3.2 `src/android-ims-service` (`QcomVolteIms.apk` v2.14，Multi-ABI `armeabi-v7a` + `arm64-v8a`)
 - **运行身份**：包名 `org.octolab.qcom32ims`，声明 `android:sharedUserId="android.uid.phone"`，使用 LineageOS 平台签名安装于 `/data/app/`（或集成至 `/system_ext/priv-app/`），运行在独立 `:qcom32ims` 进程（`UID 1001` / SELinux `u:r:radio:s0`），**零 `<uses-permission>` 声明**（不触碰 `com.android.phone` 原有系统电话权限），组件显式声明 `android:exported="true"` 与 `PendingIntent.FLAG_IMMUTABLE` 以兼容 Android 11 / 12（API 30–32），在验证过的 LineageOS 18.1 上全程严守 `SELinux Enforcing`。
 - **开机自启、换卡事件与跨重启配置**：
   - `CarrierConfigBootstrapReceiver` 入口内置 7 项系统 `<protected-broadcast>` 白名单校验（阻断非特权显式 Intent 伪造），监听 `LOCKED_BOOT_COMPLETED`、`BOOT_COMPLETED`、`SIM_STATE_CHANGED` 与 `ACTION_CARRIER_CONFIG_CHANGED`；
   - 对当前活跃 SIM `subId` 调用 `@SystemApi` 三参版 `CarrierConfigManager.overrideConfig(subId, bundle, /*persistent=*/true)` 开启 VoLTE 能力并指定 `config_ims_mmtel_package_override_string = "org.octolab.qcom32ims"`，使 `ImsResolver` 在开机或更换新 SIM 卡后无需电脑干预自动拉起并绑定 `Qcom32VolteImsService`。
 - **免 `su` 只读状态导出 (`VolteStatusProvider`)**：
-  - 导出零权限要求的只读 `content://org.octolab.qcom32ims.status` (`call("get_status")`)，带 2.5 秒 QMI 探针限流缓存与严格零 PII 脱敏（仅返回数值 MCC/MNC PLMN、RAT 枚举与布尔/整型注册位），供手机端 `Qcom32VolteManager.apk` 在拔掉数据线且未装 Magisk 时直接展示底层实时状态。
+  - 导出只读 `content://org.octolab.qcom32ims.status` (`call("get_status")`)，自 `v2.14` 起增加调用方白名单校验（仅放行 `UID 0`/`1000`/`1001`/`2000` 及 `org.octolab.qcom32volte` / `org.octolab.qcom32ims` / `com.android.phone`，拒绝第三方任意应用探测），带 2.5 秒 QMI 探针限流缓存与严格零 PII 脱敏（仅返回数值 MCC/MNC PLMN、RAT 枚举与布尔/整型注册位），供手机端 `QcomVolteManager` 在拔掉数据线且未装 Magisk 时直接展示底层实时状态。
 - **通话控制与来电显示修复**：
-  - `RilImsCoreClient` 维持与 `/dev/socket/qmux_radio/rild_ims0` 的长连接，实时把基带 `REGISTRATION_STATE`、`SRV_STATUS_LIST`、`CALL_STATE_CHANGED`、`RING` 映射为 Android 11 `ImsRegistrationImplBase` 与 `Qcom32MmTelFeature` 事件；
+  - `RilImsCoreClient` 维持与 `/dev/socket/qmux_radio/rild_ims0` 的长连接，实时把基带 `REGISTRATION_STATE`、`SRV_STATUS_LIST`、`CALL_STATE_CHANGED`、`RING` 映射为 Android 11 / 12 `ImsRegistrationImplBase` 与 `Qcom32MmTelFeature` 事件；
   - `Qcom32CallSession` 实现主被叫拨号 (`DIAL`)、振铃接听 (`ANSWER`)、拒接/挂断 (`HANGUP`)、保持/恢复 (`SWITCH_WAITING_OR_HOLDING_AND_ACTIVE`)、DTMF，以及 3GPP `CLIP` -> Android `OIR` 号码显示转换与 `TOA=145` 国际冠字 `+` 补齐；
   - 硬件语音通道由高通基带 `QIPCALL` + DSP (`AMR-WB`, `vsid=0x10c02000`) 原生承载，系统 `InCallUI` 听筒/免提/麦克风控制全部走原生音频路由。
 
-### 3.3 `src/qmi-imsa-probe` (`libimsa_probe.so`)
-- 随独立 APK 打包于 `lib/armeabi-v7a/libimsa_probe.so`（ROM 源码集成模式下安装于 `/system_ext/bin/libimsa_probe.so`，由 `Qcom32VolteImsService` 自动解析路径）的轻量 ARM32 只读诊断探针。
+### 3.3 `src/qmi-imsa-probe` (`libimsa_probe.so` / `libimsa_probe_arm64.so`) 与 64 位 Priv 基带工具 (`src/modem-efs-provisioner-msm8992`)
+- 随 Multi-ABI Fat APK 同时打包 `lib/armeabi-v7a/libimsa_probe.so` 与 `lib/arm64-v8a/libimsa_probe.so`（ROM 源码集成模式下安装于 `/system_ext/bin/libimsa_probe.so`，由 `Qcom32VolteImsService` 自动解析路径）的轻量只读诊断探针。
 - 当管理员执行 `dumpsys activity service org.octolab.qcom32ims/.Qcom32VolteImsService --qmi-probe`（或由 `VolteStatusProvider` 调用）时，通过 `libqmi_client_qmux.so` 只读读取 `QMI_IMSA` 的实时 `pdp_connected`、`reg_status`、`voip` 与 `voip_rat` 状态，用于秒级故障定位。
+- 针对 64 位 BlackBerry Priv（`venice` / `MSM8992` / `MPSS.BO.2.6`），`src/modem-efs-provisioner-msm8992/` 提供独立 ARM64 供给工具 `venice_efs_provision_arm64` + `venice_qmi_ctl_arm64`（配置 WDS `Profile3`、QMI_DSD APN 映射及 53 项 Standalone Hexagon DCM EFS，严禁发送 `QMI_IMSS 0x0053`）。
 
 
-验证边界：仅一台联通 46001 wolverine 完成通话验证；电信仅 LTE 驻留和 IMS 注册（通话未测），移动未测。IMS 短信未实现；紧急呼叫不支持、未认证。其他机型与非中国运营商未测试。
+验证边界：Passport 仅一台联通 46001 `wolverine` 完成主被叫通话验证（电信仅验证 LTE 驻留和 IMS 注册，移动未测）；Priv 仅一台 `venice` STV100 完成联通 46001 与电信 46003/46011 主被叫通话验证（移动 `46000` 待实卡复核）。IMS 短信未实现；紧急呼叫不支持、未认证。其他机型与非中国运营商未测试。

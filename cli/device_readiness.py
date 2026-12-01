@@ -903,7 +903,7 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
         g3_en = "UNCHECKED (Enable Rooted debugging so AI can read-only scan `/firmware/image/modem*` for `qp_ims_reg_config`)"
     else:
         g3_status = "WARN_NOT_DETECTED"
-        g3_zh = "未直接扫到（可能基带分区为 Q6ZIP 压缩段或挂载路径不同，可由 AI 用 `qcom32-volte` 技能深入核验）"
+        g3_zh = "未直接扫到（可能基带分区为 Q6ZIP 压缩段或挂载路径不同，可由 AI 用 `qcom-volte` 技能深入核验）"
         g3_en = "WARN (Not matched in plain strings; may use Q6ZIP compressed segments or alternate mount path — check with AI Skill)"
 
     if g3_status == "FAIL_RADIO_STARTUP_UNAVAILABLE":

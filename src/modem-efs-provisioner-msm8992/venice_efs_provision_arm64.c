@@ -93,6 +93,7 @@ static int is_allowed_write_path(const char *path) {
 
 static void fmt_hex(const uint8_t *b, size_t n, char *out, size_t cap) {
     static const char H[] = "0123456789abcdef";
+    if (!out || cap == 0u) return;
     size_t m = (cap - 1u) / 2u;
     if (n > m) n = m;
     for (size_t i = 0u; i < n; ++i) {
@@ -126,6 +127,7 @@ static int efs_stat_one(int fd, const char *path, pp_wide_stat *st_out) {
     uint8_t req[300], rsp[PP_WIDE_MAX_PAYLOAD];
     size_t rsp_len = 0u;
     int err_pkt = 0;
+    if (st_out) memset(st_out, 0, sizeof(*st_out));
     int slen = pp_wide_build_stat(req, sizeof(req), path);
     if (slen <= 0) return 20;
     int rc = msm8992_diag_exchange(&POSIX_OPS, fd, 15u, req, (size_t)slen, rsp, sizeof(rsp), &rsp_len, &err_pkt);
@@ -241,9 +243,9 @@ static int efs_regfile_put_verify(int fd, const char *path, const uint8_t *data,
         if (rc != 0) { wfail = rc; break; }
         int32_t bw = -1;
         uint32_t werr = 0xffffffffu;
-        if (pp_regfile_parse_write(rsp, rsp_len, efs_fd, off, &bw, &werr) != 0 || werr != 0u || bw <= 0) {
-            printf("{\"event\":\"regfile_write_err\",\"path\":\"%s\",\"off\":%u,\"bw\":%d,\"errno\":%u}\n",
-                   path, off, (int)bw, werr);
+        if (pp_regfile_parse_write(rsp, rsp_len, efs_fd, off, &bw, &werr) != 0 || werr != 0u || bw != (int32_t)chunk) {
+            printf("{\"event\":\"regfile_write_err\",\"path\":\"%s\",\"off\":%u,\"chunk\":%u,\"bw\":%d,\"errno\":%u}\n",
+                   path, off, chunk, (int)bw, werr);
             fflush(stdout);
             wfail = 53;
             break;
@@ -252,10 +254,29 @@ static int efs_regfile_put_verify(int fd, const char *path, const uint8_t *data,
     }
 
     int clen = pp_regfile_build_close(req, sizeof(req), efs_fd);
+    int wclose_fail = 0;
     if (clen > 0) {
-        (void)msm8992_diag_exchange(&POSIX_OPS, fd, 3u, req, (size_t)clen, rsp, sizeof(rsp), &rsp_len, &err_pkt);
+        int crc = msm8992_diag_exchange(&POSIX_OPS, fd, 3u, req, (size_t)clen, rsp, sizeof(rsp), &rsp_len, &err_pkt);
+        uint32_t cerr = 0xffffffffu;
+        if (crc != 0 || pp_regfile_parse_close(rsp, rsp_len, &cerr) != 0 || cerr != 0u) {
+            wclose_fail = crc ? crc : 57;
+        }
+    } else {
+        wclose_fail = 57;
     }
     if (wfail != 0) return wfail;
+    if (wclose_fail != 0) return wclose_fail;
+
+    /* STAT size verification */
+    pp_wide_stat post_st;
+    memset(&post_st, 0, sizeof(post_st));
+    rc = efs_stat_one(fd, path, &post_st);
+    if (rc != 0 || !post_st.present || post_st.size != len) {
+        printf("{\"event\":\"regfile_stat_mismatch\",\"path\":\"%s\",\"rc\":%d,\"present\":%s,\"size\":%u,\"expected\":%u}\n",
+               path, rc, post_st.present ? "true" : "false", post_st.size, len);
+        fflush(stdout);
+        return rc ? rc : 58;
+    }
 
     /* Exact readback verify */
     olen = pp_regfile_build_open(req, sizeof(req), PP_REGFILE_O_RDONLY, 0, path);
@@ -277,17 +298,22 @@ static int efs_regfile_put_verify(int fd, const char *path, const uint8_t *data,
         if (rc != 0) break;
         int32_t br = -1;
         uint32_t rerr = 0xffffffffu;
-        if (pp_regfile_parse_read(rsp, rsp_len, efs_fd, got, &br, &rerr, vbuf + got, sizeof(vbuf) - got) != 0 || rerr != 0u || br <= 0) {
+        if (pp_regfile_parse_read(rsp, rsp_len, efs_fd, got, &br, &rerr, vbuf + got, (size_t)chunk) != 0 || rerr != 0u || br <= 0 || (uint32_t)br > chunk) {
             break;
         }
         got += (uint32_t)br;
     }
+    int rclose_ok = 0;
     clen = pp_regfile_build_close(req, sizeof(req), efs_fd);
     if (clen > 0) {
-        (void)msm8992_diag_exchange(&POSIX_OPS, fd, 3u, req, (size_t)clen, rsp, sizeof(rsp), &rsp_len, &err_pkt);
+        int crc = msm8992_diag_exchange(&POSIX_OPS, fd, 3u, req, (size_t)clen, rsp, sizeof(rsp), &rsp_len, &err_pkt);
+        uint32_t cerr = 0xffffffffu;
+        if (crc == 0 && pp_regfile_parse_close(rsp, rsp_len, &cerr) == 0 && cerr == 0u) {
+            rclose_ok = 1;
+        }
     }
 
-    int match = (got == len && memcmp(vbuf, data, len) == 0);
+    int match = (rclose_ok && got == len && memcmp(vbuf, data, len) == 0);
     char sha[65] = "";
     if (got > 0u) pp_regfile_sha256_hex(vbuf, got, sha);
     printf("{\"event\":\"regfile_post_verify\",\"path\":\"%s\",\"len\":%u,\"got\":%u,\"exact_match\":%s,\"sha256\":\"%s\"}\n",
@@ -342,6 +368,7 @@ static int do_sync(int fd, const char *phase) {
         uint32_t perr = 0xffffffffu;
         uint16_t pseq = g_seq++;
         int plen = pp_wide_build_sync_status(req, sizeof(req), PATH_IMS_ENABLE, pseq, token);
+        if (plen <= 0) return 37;
         rc = msm8992_diag_exchange(&POSIX_OPS, fd, 49u, req, (size_t)plen, rsp, sizeof(rsp), &rsp_len, &err_pkt);
         if (rc != 0) return rc;
         if (pp_wide_parse_sync_status(rsp, rsp_len, pseq, &status, &perr) != 0) return 37;
@@ -518,6 +545,8 @@ static const char *const VENICE_ROLLBACK_UNLINK_PATHS[] = {
     "/nv/item_files/ims/qp_ims_cellid"
 };
 
+static int run_rollback_venice_volte(int fd);
+
 static int run_provision_venice_volte(int fd) {
     static const char PDN_POLICY[] =
         "PDN_APN_String:ims;\n"
@@ -531,9 +560,10 @@ static int run_provision_venice_volte(int fd) {
         "Supported_RAT_Priority_List:WWAN;\n";
 
     int ok_cnt = 0;
+    int rc = 0;
     for (size_t i = 0u; i < sizeof(VENICE_BASE_ITEMS) / sizeof(VENICE_BASE_ITEMS[0]); ++i) {
-        int rc = efs_put_verify(fd, VENICE_BASE_ITEMS[i].path, VENICE_BASE_ITEMS[i].data, VENICE_BASE_ITEMS[i].len);
-        if (rc != 0) return rc;
+        rc = efs_put_verify(fd, VENICE_BASE_ITEMS[i].path, VENICE_BASE_ITEMS[i].data, VENICE_BASE_ITEMS[i].len);
+        if (rc != 0) goto abort_rollback;
         ok_cnt++;
     }
 
@@ -548,8 +578,8 @@ static int run_provision_venice_volte(int fd) {
     qpc[8] = 0x01u;
     qpc[9] = 0x01u;
     qpc[10] = 0x01u;
-    int rc = efs_regfile_put_verify(fd, "/nv/item_files/ims/qp_ims_config", qpc, (uint32_t)sizeof(qpc));
-    if (rc != 0) return rc;
+    rc = efs_regfile_put_verify(fd, "/nv/item_files/ims/qp_ims_config", qpc, (uint32_t)sizeof(qpc));
+    if (rc != 0) goto abort_rollback;
     ok_cnt++;
 
     /* Pure-WWAN SMS config (clear IWLAN bits -> 0x044E) */
@@ -558,7 +588,7 @@ static int run_provision_venice_volte(int fd) {
     memcpy(sms + 257u, "0x044E", 6u);
     sms[322] = 0x04u;
     rc = efs_put_verify(fd, "/nv/item_files/ims/qp_ims_sms_config", sms, (uint32_t)sizeof(sms));
-    if (rc != 0) return rc;
+    if (rc != 0) goto abort_rollback;
     ok_cnt++;
 
     /* Pure-WWAN reg_config_db (byte[118]=0x07 LTE+3G+2G) */
@@ -566,40 +596,47 @@ static int run_provision_venice_volte(int fd) {
     memcpy(rdb, PP_V6_REG_DB_TMO, sizeof(rdb));
     rdb[118] = 0x07u;
     rc = efs_put_verify(fd, "/nv/item_files/ims/qp_ims_reg_config_db", rdb, (uint32_t)sizeof(rdb));
-    if (rc != 0) return rc;
+    if (rc != 0) goto abort_rollback;
     ok_cnt++;
 
     /* Ensure stale qp_ims_wifi_config is absent so WFC never competes with LTE */
-    (void)efs_unlink_verify(fd, "/nv/item_files/ims/qp_ims_wifi_config");
+    rc = efs_unlink_verify(fd, "/nv/item_files/ims/qp_ims_wifi_config");
+    if (rc != 0) goto abort_rollback;
 
     /* ds_mppm PDN policy DB */
     rc = efs_regfile_put_verify(fd, "/data/pdn_policy_db.txt", (const uint8_t *)PDN_POLICY, (uint32_t)(sizeof(PDN_POLICY) - 1u));
-    if (rc != 0) return rc;
+    if (rc != 0) goto abort_rollback;
     ok_cnt++;
 
     /* Top-level voice_domain_pref=03 & IMS_enable=01 */
     rc = efs_put_verify(fd, PATH_VOICE_PREF, PP_V6_SCALAR_03, 1u);
-    if (rc != 0) return rc;
+    if (rc != 0) goto abort_rollback;
     ok_cnt++;
     rc = efs_put_verify(fd, PATH_IMS_ENABLE, PP_V6_SCALAR_01, 1u);
-    if (rc != 0) return rc;
+    if (rc != 0) goto abort_rollback;
     ok_cnt++;
 
     rc = do_sync(fd, "provision_venice_volte");
+    if (rc != 0) goto abort_rollback;
     printf("{\"event\":\"provision_venice_summary\",\"written\":%d,\"sync_rc\":%d}\n", ok_cnt, rc);
     fflush(stdout);
+    return 0;
+
+abort_rollback:
+    printf("{\"event\":\"provision_venice_abort_rollback\",\"written\":%d,\"rc\":%d}\n", ok_cnt, rc);
+    fflush(stdout);
+    (void)run_rollback_venice_volte(fd);
     return rc;
 }
 
 static int run_rollback_venice_volte(int fd) {
-    static const char DAY0_PS_SYS[] = "0:1;\n1:0;\n2:1,0,cmnet;\n3:1;\n";
+    /* Only roll back items managed by run_provision_venice_volte(); never clobber unrelated carrier files
+     * such as /data/ps_sys_data_configurations.txt. */
     int first_err = 0;
     int r1 = efs_put_verify(fd, PATH_IMS_ENABLE, PP_V6_SCALAR_00, 1u);
     if (r1 != 0 && first_err == 0) first_err = r1;
     int r2 = efs_put_verify(fd, PATH_VOICE_PREF, PP_V6_SCALAR_00, 1u);
     if (r2 != 0 && first_err == 0) first_err = r2;
-    int r3 = efs_regfile_put_verify(fd, "/data/ps_sys_data_configurations.txt", (const uint8_t *)DAY0_PS_SYS, (uint32_t)(sizeof(DAY0_PS_SYS) - 1u));
-    if (r3 != 0 && first_err == 0) first_err = r3;
 
     int unlinked = 0;
     for (size_t i = 0u; i < sizeof(VENICE_ROLLBACK_UNLINK_PATHS) / sizeof(VENICE_ROLLBACK_UNLINK_PATHS[0]); ++i) {
@@ -639,9 +676,11 @@ static int run_put_batch(int fd, const char *manifest_path) {
             continue;
         }
         size_t blen = fread(buf, 1u, sizeof(buf), fp);
-        int extra = fgetc(fp);
+        int io_err = ferror(fp);
+        int extra = io_err ? 0 : fgetc(fp);
+        if (!io_err) io_err = ferror(fp);
         fclose(fp);
-        if (blen == 0u || extra != EOF) {
+        if (io_err || blen == 0u || extra != EOF) {
             printf("{\"event\":\"batch_put_err\",\"path\":\"%s\",\"reason\":\"bad_len\",\"blen\":%u}\n", efs_path, (unsigned)blen);
             fflush(stdout);
             fail_cnt++;
@@ -756,9 +795,11 @@ int main(int argc, char **argv) {
             if (!fp) failure = 43;
             else {
                 size_t blen = fread(buf, 1u, sizeof(buf), fp);
-                int extra = fgetc(fp);
+                int io_err = ferror(fp);
+                int extra = io_err ? 0 : fgetc(fp);
+                if (!io_err) io_err = ferror(fp);
                 fclose(fp);
-                if (blen == 0u || extra != EOF) failure = 44;
+                if (io_err || blen == 0u || extra != EOF) failure = 44;
                 else failure = efs_put_verify(fd, argv[2], buf, (uint32_t)blen);
             }
         } else if (op == OP_PUT_REGFILE) {
@@ -767,9 +808,11 @@ int main(int argc, char **argv) {
             if (!fp) failure = 43;
             else {
                 size_t blen = fread(buf, 1u, sizeof(buf), fp);
-                int extra = fgetc(fp);
+                int io_err = ferror(fp);
+                int extra = io_err ? 0 : fgetc(fp);
+                if (!io_err) io_err = ferror(fp);
                 fclose(fp);
-                if (blen == 0u || extra != EOF) failure = 44;
+                if (io_err || blen == 0u || extra != EOF) failure = 44;
                 else failure = efs_regfile_put_verify(fd, argv[2], buf, (uint32_t)blen);
             }
         } else if (op == OP_UNLINK) {

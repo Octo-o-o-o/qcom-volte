@@ -313,9 +313,10 @@ public final class MainActivity extends Activity {
     private void refreshLabels() {
         boolean isVenice = VolteManagerLogic.isPrivVeniceIdentity(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
         boolean hasRomBuiltIn = romBundledImsDetected || romOfficialSystemDetected;
+        String targetVer = VolteManagerLogic.TARGET_IMS_SHORT;
         if (englishMode) {
             titleView.setText("Qcom VoLTE Phone Helper");
-            subtitleView.setText("OCTOLAB · 32/64-Bit · Android 11 / 12 · Service v2.13");
+            subtitleView.setText("OCTOLAB · 32/64-Bit · Android 11 / 12 · Service " + targetVer);
             langButton.setText("中文");
             refreshButton.setText("Check VoLTE & SIM Status");
             readinessButton.setText("Device Check & Porting Guide (Read-Only)");
@@ -323,18 +324,18 @@ public final class MainActivity extends Activity {
                     ? "Enable Modem / Switch to Official (Root)"
                     : (isVenice ? "Enable VoLTE (Priv venice · Root)" : "Enable VoLTE (Passport wolverine · Root)"));
             if (romBundledImsDetected) {
-                upgradeButton.setText("Switch Smoothly to Official v2.13 (No Modem Changes)");
+                upgradeButton.setText("Switch Smoothly to Official " + targetVer + " (No Modem Changes)");
             } else if (romBundledImsDisabled) {
                 upgradeButton.setText("Update Official / Switch Back to ROM Built-In");
             } else {
-                upgradeButton.setText("Update VoLTE Service v2.13 (No Modem Changes)");
+                upgradeButton.setText("Update VoLTE Service " + targetVer + " (No Modem Changes)");
             }
             rollbackButton.setText("Uninstall & Reset Modem VoLTE");
             copyButton.setText("Copy Redacted Report");
             licenseNoteView.setText("Source-available: PolyForm Noncommercial 1.0.0; commercial license: octoooo@octoooo.com");
         } else {
             titleView.setText("Qcom VoLTE 手机端助手");
-            subtitleView.setText("OCTOLAB · 高通 32/64 位 · Android 11 / 12 · 服务 v2.13");
+            subtitleView.setText("OCTOLAB · 高通 32/64 位 · Android 11 / 12 · 服务 " + targetVer);
             langButton.setText("English");
             refreshButton.setText("检查当前 VoLTE 与手机卡状态");
             readinessButton.setText("机型识别与适配指引（只读体检）");
@@ -342,11 +343,11 @@ public final class MainActivity extends Activity {
                     ? "开启基带 / 切换官方新版（需 Root）"
                     : (isVenice ? "一键开启 VoLTE（Priv venice · 需 Root）" : "一键开启 VoLTE（Passport wolverine · 需 Root）"));
             if (romBundledImsDetected) {
-                upgradeButton.setText("平滑升级到官方 v2.13（不动基带）");
+                upgradeButton.setText("平滑升级到官方 " + targetVer + "（不动基带）");
             } else if (romBundledImsDisabled) {
                 upgradeButton.setText("升级官方版 / 切回系统内置（不动基带）");
             } else {
-                upgradeButton.setText("升级 VoLTE 服务 v2.13（不动基带）");
+                upgradeButton.setText("升级 VoLTE 服务 " + targetVer + "（不动基带）");
             }
             rollbackButton.setText("卸载并清理基带设置");
             copyButton.setText("复制脱敏诊断报告");
@@ -366,7 +367,8 @@ public final class MainActivity extends Activity {
                 deployMode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
         upgradeButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
                 upgradeMode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
-        rollbackButton.setEnabled(!isBusy);
+        rollbackButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
+                "rollback", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
         copyButton.setEnabled(!isBusy);
     }
 
@@ -492,7 +494,10 @@ public final class MainActivity extends Activity {
                 phoneDump = execRoot("dumpsys activity service com.android.phone/.TelephonyDebugService | grep -E 'mImsRegistered=' | head -n 4 || true");
                 try {
                     File staged = stageVerifiedAssets();
-                    String probePath = new File(staged, "libimsa_probe.so").getAbsolutePath();
+                    String primaryAbi = (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0)
+                            ? Build.SUPPORTED_ABIS[0] : Build.CPU_ABI;
+                    String probeAsset = VolteManagerLogic.selectProbeAssetName(model, device, sdk, primaryAbi);
+                    String probePath = new File(staged, probeAsset).getAbsolutePath();
                     qmiOut = execRoot("cp " + VolteManagerLogic.quoteSh(probePath) + " /data/local/tmp/pp_imsa_probe && chmod 0700 /data/local/tmp/pp_imsa_probe && /data/local/tmp/pp_imsa_probe --probe-all; rm -f /data/local/tmp/pp_imsa_probe");
                 } catch (Exception e) {
                     qmiOut = "probe_error=" + e.getMessage();
@@ -652,6 +657,7 @@ public final class MainActivity extends Activity {
                     brand, model, device, boardPlatform, cpuAbi, sdk, Build.TAGS);
 
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 statusBadgeView.setText((englishMode ? match.displayNameEn : match.displayNameZh) + " · " + match.route);
                 statusBadgeView.setTextColor(
                         ("VERIFIED_PASSPORT_READY".equals(match.route) || "VERIFIED_PRIV_READY".equals(match.route))
@@ -679,7 +685,8 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmAndRunDeploy() {
-        if (busy) return;
+        if (busy || isFinishing() || isDestroyed()) return;
+        String targetVer = VolteManagerLogic.TARGET_IMS_SHORT;
         if (romBundledImsDetected || romOfficialSystemDetected) {
             boolean canReplace = isRomTestKeys();
             String verSuffix = installedImsVerShort.isEmpty() ? "" : (" v" + installedImsVerShort);
@@ -688,17 +695,17 @@ public final class MainActivity extends Activity {
                     : (VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix);
             String title = englishMode ? "Built-In ROM VoLTE Detected — Pick an Option" : "检测到系统已内置 VoLTE — 请选择方式";
             String msg = englishMode
-                    ? "Good news: your ROM already includes VoLTE (" + builtInSummary + "); this app bundles official v2.13.\n"
+                    ? "Good news: your ROM already includes VoLTE (" + builtInSummary + "); this app bundles official " + targetVer + ".\n"
                     + "Make an off-device EFS backup first, then pick what you prefer:\n\n"
                     + "• Option A (Recommended): Enable modem VoLTE only and keep using your ROM's built-in VoLTE (works on any ROM signature).\n\n"
                     + (canReplace
-                        ? "• Option B (Reversible): Enable modem VoLTE and switch to latest official v2.13 (leaves system files untouched; switch back anytime with zero modem writes)."
+                        ? "• Option B (Reversible): Enable modem VoLTE and switch to latest official " + targetVer + " (leaves system files untouched; switch back anytime with zero modem writes)."
                         : "• Note: Your ROM uses its own signing key (" + Build.TAGS + "), so only Option A is available.")
-                    : "好消息：您的系统已经内置了 VoLTE（" + builtInSummary + "），本工具内置官方版为 v2.13。\n"
+                    : "好消息：您的系统已经内置了 VoLTE（" + builtInSummary + "），本工具内置官方版为 " + targetVer + "。\n"
                     + "改动基带前请先做好手机外备份，再按需要选择：\n\n"
                     + "· 方式 A（推荐 · 最省心）：只开启基带 VoLTE，继续使用系统内置版（不挑签名、不动系统应用）。\n\n"
                     + (canReplace
-                        ? "· 方式 B（升级体验 · 可随时切回）：开启基带并切换为官方最新版 v2.13（不删系统文件，以后随时可不动基带切回系统内置版）。"
+                        ? "· 方式 B（升级体验 · 可随时切回）：开启基带并切换为官方最新版 " + targetVer + "（不删系统文件，以后随时可不动基带切回系统内置版）。"
                         : "· 提示：您的系统使用作者独立签名（" + Build.TAGS + "），不支持替换安装包，请直接选方式 A。");
             AlertDialog.Builder builder = new AlertDialog.Builder(this)
                     .setTitle(title)
@@ -707,7 +714,7 @@ public final class MainActivity extends Activity {
                     .setNegativeButton(englishMode ? "Not Now" : "先不操作", null);
             if (canReplace) {
                 String modeB = romBundledImsDetected ? "deploy_replace" : "deploy";
-                builder.setNeutralButton(englishMode ? "Option B: Switch to Official v2.13" : "方式 B：切换官方 v2.13", (d, w) -> executeRootOperation(modeB));
+                builder.setNeutralButton(englishMode ? "Option B: Switch to Official " + targetVer : "方式 B：切换官方 " + targetVer, (d, w) -> executeRootOperation(modeB));
             }
             builder.show();
             return;
@@ -716,10 +723,10 @@ public final class MainActivity extends Activity {
         String msg = englishMode
                 ? "Verified on one Passport wolverine (Unicom 46001) and one Priv venice (Unicom/Telecom).\n"
                 + "Modem changes carry risk — back up your modem EFS off-device first (the saved log is not a restorable backup).\n\n"
-                + "This checks ROM & baseband compatibility, enables modem VoLTE, installs official v2.13, and asks you to reboot. Continue?"
+                + "This checks ROM & baseband compatibility, enables modem VoLTE, installs official " + targetVer + ", and asks you to reboot. Continue?"
                 : "本功能已在一台 Passport wolverine（联通 46001）与一台 Priv venice（联通/电信）上实测通过。\n"
                 + "改动基带存在风险，请先自行做好手机外独立备份（自动保存的仅为检查日志，不是完整原值备份）。\n\n"
-                + "接下来将核对基带、写入 VoLTE 基带配置并安装官方服务 v2.13，完成后需重启手机。是否继续？";
+                + "接下来将核对基带、写入 VoLTE 基带配置并安装官方服务 " + targetVer + "，完成后需重启手机。是否继续？";
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(msg)
@@ -729,7 +736,8 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmAndRunUpgrade() {
-        if (busy) return;
+        if (busy || isFinishing() || isDestroyed()) return;
+        String targetVer = VolteManagerLogic.TARGET_IMS_SHORT;
         if ((romBundledImsDetected || romOfficialSystemDetected) && !isRomTestKeys()) {
             new AlertDialog.Builder(this)
                     .setTitle(englishMode ? "Keep Using ROM Built-In VoLTE" : "建议直接使用系统内置 VoLTE")
@@ -745,15 +753,15 @@ public final class MainActivity extends Activity {
         if (romBundledImsDetected) {
             String verSuffix = installedImsVerShort.isEmpty() ? "" : (" v" + installedImsVerShort);
             new AlertDialog.Builder(this)
-                    .setTitle(englishMode ? "Switch Smoothly to Official v2.13" : "平滑升级到官方 v2.13（不动基带）")
+                    .setTitle(englishMode ? "Switch Smoothly to Official " + targetVer : "平滑升级到官方 " + targetVer + "（不动基带）")
                     .setMessage(englishMode
-                            ? "Switch from ROM built-in (" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix + ") to official v2.13:\n\n"
+                            ? "Switch from ROM built-in (" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix + ") to official " + targetVer + ":\n\n"
                             + "• Zero modem EFS writes and zero system partition changes;\n"
-                            + "• Pauses built-in VoLTE and installs official v2.13 (auto-restores if install fails);\n"
+                            + "• Pauses built-in VoLTE and installs official " + targetVer + " (auto-restores if install fails);\n"
                             + "• Reboot once to apply; switch back to ROM built-in anytime from this same button without touching modem settings."
-                            : "即将把系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix + "）平滑切换为官方最新版 v2.13：\n\n"
+                            : "即将把系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix + "）平滑切换为官方最新版 " + targetVer + "：\n\n"
                             + "· 完全不动基带，也不删系统文件；\n"
-                            + "· 自动暂停系统内置版并安装官方 v2.13（如安装失败会自动复原）；\n"
+                            + "· 自动暂停系统内置版并安装官方 " + targetVer + "（如安装失败会自动复原）；\n"
                             + "· 重启后生效，之后随时可点同一按钮「切回系统内置版」（同样不动基带）。")
                     .setPositiveButton(englishMode ? "Switch Now" : "立即切换", (d, w) -> executeRootOperation("upgrade_replace"))
                     .setNegativeButton(englishMode ? "Not Now" : "先不操作", null)
@@ -764,21 +772,21 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle(englishMode ? "Manage Official VoLTE (No Modem Changes)" : "官方 VoLTE 管理（不动基带）")
                     .setMessage(englishMode
-                            ? "Official VoLTE v2.13 is active and built-in ROM VoLTE (" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + ") is safely paused.\n"
+                            ? "Official VoLTE " + targetVer + " is active and built-in ROM VoLTE (" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + ") is safely paused.\n"
                             + "Neither option touches modem EFS:"
-                            : "当前运行官方 VoLTE v2.13，系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "）已安全暂停。\n"
+                            : "当前运行官方 VoLTE " + targetVer + "，系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "）已安全暂停。\n"
                             + "以下两项均不改动手机基带，可放心选择：")
-                    .setPositiveButton(englishMode ? "Reinstall Official v2.13" : "原位更新官方 v2.13", (d, w) -> executeRootOperation("upgrade"))
+                    .setPositiveButton(englishMode ? "Reinstall Official " + targetVer : "原位更新官方 " + targetVer, (d, w) -> executeRootOperation("upgrade"))
                     .setNeutralButton(englishMode ? "Switch Back to ROM Built-In" : "切回系统内置版", (d, w) -> executeRootOperation("restore_rom_ims"))
                     .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                     .show();
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle(englishMode ? "Update VoLTE Service v2.13" : "升级 VoLTE 服务 v2.13")
+                .setTitle(englishMode ? "Update VoLTE Service " + targetVer : "升级 VoLTE 服务 " + targetVer)
                 .setMessage(englishMode
-                        ? "Updates official VoLTE service to v2.13 in place without touching modem settings (no reboot needed)."
-                        : "仅原位更新官方 VoLTE 服务到 v2.13，不改动任何基带设置（无需重启）。")
+                        ? "Updates official VoLTE service to " + targetVer + " in place with zero modem EFS writes (a single normal reboot is recommended after updating)."
+                        : "仅原位更新官方 VoLTE 服务到 " + targetVer + "，完全不改动基带设置（安装完成后建议正常重启一次手机以确保全部新特性生效）。")
                 .setPositiveButton(englishMode ? "Update Now" : "确认更新", (d, w) -> executeRootOperation("upgrade"))
                 .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                 .show();
@@ -858,6 +866,7 @@ public final class MainActivity extends Activity {
                 romOfficialSystemDetected = isOfficialImsSystemPreinstalled();
                 romBundledImsDisabled = isRomBundledImsDisabled() && !romBundledImsDetected;
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     logView.setText(redacted);
                     lastSanitizedReport = redacted;
                     refreshLabels();
@@ -865,15 +874,12 @@ public final class MainActivity extends Activity {
                     if ("rollback".equals(mode)) {
                         postLocalRollbackRebootNotification();
                     }
-                    if ("upgrade".equals(mode)) {
-                        runCheckStatus();
-                    } else {
-                        promptNormalReboot(finalTouchedEfs);
-                    }
+                    promptNormalReboot(finalTouchedEfs);
                 });
             } catch (Exception e) {
                 String err = VolteManagerLogic.redactSensitiveDigits("ERROR: " + e.getMessage());
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     statusBadgeView.setText(englishMode ? "Stopped safely" : "操作已安全中止");
                     statusBadgeView.setTextColor(COLOR_DANGER);
                     logView.setText(err);
@@ -923,15 +929,16 @@ public final class MainActivity extends Activity {
     }
 
     private void promptNormalReboot(boolean touchedEfs) {
+        if (isFinishing() || isDestroyed()) return;
         String msg = touchedEfs
                 ? (englishMode
                     ? "Done! Modem changes were saved safely. Reboot now to apply?"
                     : "已完成基带设置并安全保存！是否现在正常重启手机使其生效？")
                 : (englishMode
-                    ? "Done! Switched smoothly without touching modem settings. Reboot now to apply?"
-                    : "已完成平滑切换（未改动基带）！是否现在正常重启手机使其生效？");
+                    ? "Done! Service updated without touching modem settings. Reboot once now to apply cleanly?"
+                    : "已完成服务更新（未改动基带）！建议正常重启一次手机使其完整生效，是否立即重启？");
         new AlertDialog.Builder(this)
-                .setTitle(englishMode ? "Completed — Reboot to Apply" : "已完成 — 请重启手机生效")
+                .setTitle(englishMode ? "Completed — Reboot Recommended" : "已完成 — 建议重启生效")
                 .setMessage(msg)
                 .setPositiveButton(englishMode ? "Reboot Now" : "立即重启", (d, w) -> worker.execute(() -> execRoot("svc power reboot")))
                 .setNegativeButton(englishMode ? "Later" : "稍后手动重启", (d, w) -> runCheckStatus())
@@ -944,7 +951,7 @@ public final class MainActivity extends Activity {
         }
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("Qcom32VoLTE", lastSanitizedReport));
+            cm.setPrimaryClip(ClipData.newPlainText("QcomVoLTE", lastSanitizedReport));
             Toast.makeText(this, englishMode ? "Redacted report copied" : "已复制脱敏诊断摘要", Toast.LENGTH_SHORT).show();
         }
     }
@@ -1031,14 +1038,17 @@ public final class MainActivity extends Activity {
     }
 
     private static String readSelinuxMode() {
+        Process p = null;
         try {
-            Process p = new ProcessBuilder("getenforce").redirectErrorStream(true).start();
-            String out = new String(readStream(p.getInputStream()), StandardCharsets.UTF_8).trim();
-            p.waitFor();
+            p = new ProcessBuilder("getenforce").redirectErrorStream(true).start();
+            String out = new String(readStreamWithTimeout(p, 5_000L), StandardCharsets.UTF_8).trim();
             if (!out.isEmpty()) {
                 return out;
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        } finally {
+            if (p != null && p.isAlive()) p.destroyForcibly();
+        }
         String prop = readSystemProp("ro.boot.selinux");
         return prop.isEmpty() ? "Enforcing/Default" : prop;
     }
@@ -1078,36 +1088,51 @@ public final class MainActivity extends Activity {
     }
 
     private static String readSystemProp(String key) {
+        Process p = null;
         try {
-            Process p = new ProcessBuilder("getprop", key).redirectErrorStream(true).start();
-            byte[] out = readStream(p.getInputStream());
-            p.waitFor();
+            p = new ProcessBuilder("getprop", key).redirectErrorStream(true).start();
+            byte[] out = readStreamWithTimeout(p, 5_000L);
             return new String(out, StandardCharsets.UTF_8).trim();
         } catch (Exception e) {
             return "";
+        } finally {
+            if (p != null && p.isAlive()) p.destroyForcibly();
         }
     }
 
     private static boolean checkSuAvailable() {
+        Process p = null;
         try {
-            Process p = new ProcessBuilder("su", "-c", "id -u").redirectErrorStream(true).start();
-            String out = new String(readStream(p.getInputStream()), StandardCharsets.UTF_8).trim();
-            int rc = p.waitFor();
-            return rc == 0 && "0".equals(out);
+            p = new ProcessBuilder("su", "-c", "id -u").redirectErrorStream(true).start();
+            byte[] raw = readStreamWithTimeout(p, 8_000L);
+            if (!p.waitFor(2L, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return false;
+            }
+            String out = new String(raw, StandardCharsets.UTF_8).trim();
+            return p.exitValue() == 0 && "0".equals(out);
         } catch (Exception e) {
             return false;
+        } finally {
+            if (p != null && p.isAlive()) p.destroyForcibly();
         }
     }
 
     private static String execRoot(String script) {
+        Process p = null;
         try {
-            Process p = new ProcessBuilder("su").redirectErrorStream(true).start();
+            p = new ProcessBuilder("su").redirectErrorStream(true).start();
             try (OutputStream os = p.getOutputStream()) {
                 os.write(VolteManagerLogic.utf8Bytes(script + "\nexit\n"));
                 os.flush();
             }
-            String out = new String(readStream(p.getInputStream()), StandardCharsets.UTF_8);
-            int rc = p.waitFor();
+            byte[] raw = readStreamWithTimeout(p, 150_000L);
+            if (!p.waitFor(5L, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                throw new IllegalStateException("su timed out after 150s");
+            }
+            String out = new String(raw, StandardCharsets.UTF_8);
+            int rc = p.exitValue();
             if (rc != 0) {
                 throw new IllegalStateException("su exited with code " + rc + ": " + out.trim());
             }
@@ -1116,16 +1141,45 @@ public final class MainActivity extends Activity {
             throw re;
         } catch (Exception e) {
             throw new IllegalStateException("Root execution failed: " + e.getMessage(), e);
+        } finally {
+            if (p != null && p.isAlive()) p.destroyForcibly();
+        }
+    }
+
+    private static byte[] readStreamWithTimeout(Process p, long timeoutMs) throws Exception {
+        final ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        Thread reader = new Thread(() -> {
+            try (InputStream in = p.getInputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    synchronized (bos) {
+                        bos.write(buf, 0, n);
+                    }
+                }
+            } catch (Exception ignored) { }
+        }, "qcom-proc-read");
+        reader.setDaemon(true);
+        reader.start();
+        if (!p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            p.destroyForcibly();
+            reader.join(1000L);
+            throw new IllegalStateException("process timed out after " + (timeoutMs / 1000L) + "s");
+        }
+        reader.join(2000L);
+        synchronized (bos) {
+            return bos.toByteArray();
         }
     }
 
     private static byte[] readStream(InputStream in) throws IOException {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) != -1) {
-            bos.write(buf, 0, n);
+        try (InputStream s = in; ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = s.read(buf)) != -1) {
+                bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
         }
-        return bos.toByteArray();
     }
 }

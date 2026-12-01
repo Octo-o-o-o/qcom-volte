@@ -1,14 +1,14 @@
-# Qcom32 VoLTE Dual-License Notice / 双重许可协议声明
+# Qcom VoLTE Dual-License Notice / 双重许可协议声明
 
 Copyright (c) 2026 OctoLab (Octo-o-o-o). All rights reserved.
 
-Required Notice: Copyright (c) 2026 OctoLab (Octo-o-o-o) (https://qcom32-volte.octoooo.com/ | https://github.com/Octo-o-o-o/qcom32-volte). Free for personal and noncommercial use under PolyForm Noncommercial License 1.0.0; any commercial use (including paid flashing/activation services or selling devices pre-flashed with this software) requires a prior paid commercial license from OctoLab (octoooo@octoooo.com).
+Required Notice: Copyright (c) 2026 OctoLab (Octo-o-o-o) (https://qcom-volte.octoooo.com/ | https://github.com/Octo-o-o-o/qcom-volte). Free for personal and noncommercial use under PolyForm Noncommercial License 1.0.0; any commercial use (including paid flashing/activation services or selling devices pre-flashed with this software) requires a prior paid commercial license from OctoLab (octoooo@octoooo.com).
 
 ---
 
 ## Dual-Licensing Summary (English)
 
-**Qcom32 VoLTE** (including all first-party source code, compiled binaries, Android APKs, desktop/CLI activators, device EFS profiles, ROM integration build rules, and documentation in this repository) is dual-licensed under the following two options:
+**Qcom VoLTE** (including all first-party source code, compiled binaries, Android APKs, desktop/CLI activators, device EFS profiles, ROM integration build rules, and documentation in this repository) is dual-licensed under the following two options:
 
 1. **Noncommercial License (Free)**: For personal own-device use, hobbyist hardware preservation, academic research, and **100% free, noncommercial community ROM distributions** (provided you retain this `LICENSE`, `COMMERCIAL-LICENSE.md`, and the `Required Notice:` line above), this software is licensed to you free of charge under the **PolyForm Noncommercial License 1.0.0** (full verbatim legal text below).
 2. **Commercial License (Paid Authorization Required)**: Any commercial or for-profit use is **not permitted** under the PolyForm Noncommercial License 1.0.0 and requires a separate, prior written **OctoLab Commercial License**. Commercial use requiring paid authorization explicitly includes, without limitation:
@@ -20,7 +20,7 @@ For commercial licensing inquiries, contact **OctoLab**: `octoooo@octoooo.com` (
 
 ## 双重许可摘要（简体中文）
 
-**Qcom32 VoLTE**（含本仓库内全部自研 C/Java/Python/Web 源代码、编译产物、双端 APK、桌面端/命令行激活工具、机型基带 EFS Profile、ROM 源码集成规则及技术文档）采用**“个人与纯公益非商用免费 + 商业用途付费授权”**双重许可模式：
+**Qcom VoLTE**（含本仓库内全部自研 C/Java/Python/Web 源代码、编译产物、双端 APK、桌面端/命令行激活工具、机型基带 EFS Profile、ROM 源码集成规则及技术文档）采用**“个人与纯公益非商用免费 + 商业用途付费授权”**双重许可模式：
 
 1. **个人与纯公益非商业使用（免费）**：个人玩家自用救砖、技术研究学习，以及**完全免费公开、不收取任何费用或变相门槛的纯公益第三方社区 ROM 集成**（分发时须完整保留本 `LICENSE`、`COMMERCIAL-LICENSE.md` 及上方 `Required Notice:` 声明），均免费适用下方的 **PolyForm Noncommercial License 1.0.0（PolyForm 非商业许可协议 1.0.0）**。
 2. **商业使用（必须事先取得付费授权）**：任何直接或间接的商业盈利行为**均不在免费授权范围内**，必须事先联系作者取得书面付费商业授权。未经付费授权严禁用于以下场景（包括但不限于）：

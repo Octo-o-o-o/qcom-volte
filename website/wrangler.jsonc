@@ -2,6 +2,7 @@
   "name": "passport-volte-site",
   "compatibility_date": "2025-11-01",
   "main": "./worker.mjs",
+  "workers_dev": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

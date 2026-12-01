@@ -1,9 +1,15 @@
 .guide-hero {
+  --accent: #b4d1ac;
+  --accent-hover: #d0e4c9;
+  --on-accent: #17251b;
+  --muted: #b7c2b7;
   background: var(--dark-section);
   color: var(--on-dark);
   padding: clamp(3.8rem, 8vw, 6.5rem) 0 clamp(3.2rem, 6vw, 5rem);
   border-bottom: 4px solid var(--accent);
 }
+.guide-hero .hero-note { color: var(--muted); }
+.guide-hero .hero-note strong { color: var(--on-dark); }
 .guide-hero h1 {
   max-width: 18ch;
   margin: 0;

@@ -72,14 +72,11 @@ DEVICE_FAMILIES: tuple[dict[str, Any], ...] = (
         "verified_profile_id": "blackberry-passport-wolverine",
         "flash_protocol": "BlackBerry autoloader / emmc + LineageOS 18.1-wseries recovery",
         "recommended_variants": [
-            "SQW100-1 (Standard Global/NA)",
-            "SQW100-2 (wichita AT&T Rounded Edition)",
-            "SQW100-3",
-            "SQW100-4 (oslo Passport Silver Edition)",
-            "Keian (Porsche Design Edition) — all running LineageOS 18.1 Android 11",
+            "SQW100-1 (wolverine — one unit live-verified on LineageOS 18.1 / 19.1, China Unicom 46001)",
         ],
         "blocked_or_risky_variants": [
-            "Phones still running stock BlackBerry 10 OS (QNX 10.3.3): do NOT use qcom32-volte; use sister repo Octo-o-o-o/bb10-volte instead.",
+            "Unverified Passport editions (`oslo` Silver Edition SQW100-4, `wichita` SQW100-2, `keian` Porsche Design, `wseries`, `windermere`) default to read-only (one `oslo` unit completed experimental Unicom 46001 calls on prepared `20251205` ROM via `prepare-oslo-rom`).",
+            "Phones still running stock BlackBerry 10 OS (QNX 10.3.3): do NOT use qcom-volte; use sister repo Octo-o-o-o/bb10-volte instead.",
             "Older Permissive LineageOS 18.1 ROMs with active legacy vendor `imsqmidaemon` (`init.svc.imsqmidaemon=running`): enabling `IMS_enable=01` causes QMI_IMSS/IMSA contention with `rild` and loses cellular signal (`gsm.sim.state=''`). Upgrade to Enforcing `lineage-18.1-20260129-UNOFFICIAL-wseries` first.",
             "Older BB10 `DI.2.0.1` radios or engineering `AAA*` (`AAA594`/`AAA596`/`AAA620`) `NON-HLOS.bin` basebands: flash BlackBerry Android `AAB982` (`.DI.4.0.1-00158-M8974AAAAANAZM-1`) `NON-HLOS.bin` before activating VoLTE.",
         ],
@@ -114,9 +111,9 @@ DEVICE_FAMILIES: tuple[dict[str, Any], ...] = (
     {
         "family_id": "samsung-galaxy-s5-klte",
         "brand": "Samsung",
-        "marketing_names": ["Galaxy S5", "SM-G900F", "SM-G900M", "SM-G900T", "SM-G900W8", "SM-G900I", "SM-G9006V", "SM-G9008V", "SM-G9009D", "SM-G9009W", "SM-G900P", "SCL23", "SC-04F"],
-        "codenames": ["klte", "kltechnduo", "klteduos", "kltedv", "kltekdi", "kltekor", "klteactivexx", "kltespr"],
-        "soc": "Snapdragon 801 (MSM8974AC, 32-bit ARMv7-A)",
+        "marketing_names": ["Galaxy S5", "SM-G900F", "SM-G900M", "SM-G900T", "SM-G900W8", "SM-G900I", "SM-G9006V", "SM-G9008V", "SM-G9009D", "SM-G9009W", "SM-G900P", "SCL23", "SC-04F", "Galaxy Note 3", "Galaxy Note 4"],
+        "codenames": ["klte", "kltechn", "kltechnduo", "klteduos", "kltedv", "kltekdi", "kltekor", "klteactivexx", "kltespr", "hlte", "trlte"],
+        "soc": "Snapdragon 801 / 800 / 805 (MSM8974AC / MSM8974 / APQ8084, 32-bit ARMv7-A)",
         "support_tier": "candidate_port",
         "verified_profile_id": None,
         "flash_protocol": "Download Mode (VolDown+Home+Power) via Heimdall CLI or Odin -> TWRP / Lineage Recovery -> LineageOS 18.1",
@@ -124,7 +121,7 @@ DEVICE_FAMILIES: tuple[dict[str, Any], ...] = (
         "blocked_or_risky_variants": [
             "SM-G900A (AT&T): Permanently locked bootloader — cannot flash custom Android 11.",
             "SM-G900V (Verizon eMMC CID 11): Locked bootloader (only Samsung CID 15 eMMC units can unlock bootloader).",
-            "SM-G900H (k3gxx): Exynos 5422 SoC, NOT Qualcomm — incompatible with qcom32-volte.",
+            "SM-G900H (k3gxx): Exynos 5422 SoC, NOT Qualcomm — incompatible with qcom-volte.",
         ],
         "notes": "Mature official/unofficial LineageOS 18.1 support and complete Samsung IMS baseband firmware. Audit /pdp_profiles/* in read-only mode before creating devices/samsung-s5-klte/profile.json.",
     },
@@ -220,6 +217,32 @@ DEVICE_FAMILIES: tuple[dict[str, Any], ...] = (
         "notes": "Nexus 6 (shamu) shipped with official Android 5.1+ VoLTE modem firmware, making its baseband IMS stack well-populated.",
     },
     {
+        "family_id": "oppo-find7-msm8974",
+        "brand": "OPPO",
+        "marketing_names": ["OPPO Find 7", "Find 7a", "X9007", "X9077", "X9006", "X9076"],
+        "codenames": ["find7", "find7a", "find7s"],
+        "soc": "Snapdragon 801 (MSM8974AB / MSM8974AC, 32-bit ARMv7-A)",
+        "support_tier": "candidate_port",
+        "verified_profile_id": None,
+        "flash_protocol": "Fastboot Mode -> TWRP (unified storage layout) -> LineageOS 18.1",
+        "recommended_variants": ["X9006 / X9076 (International)", "X9007 / X9077"],
+        "blocked_or_risky_variants": [],
+        "notes": "MSM8974 CAF baseline; run read-only 4-Gate audit and decode /pdp_profiles/* before scaffolding a profile.",
+    },
+    {
+        "family_id": "moto-g-lte-msm8926",
+        "brand": "Motorola",
+        "marketing_names": ["Moto G LTE (2014)", "XT1039", "XT1040", "XT1042", "XT1045"],
+        "codenames": ["peregrine"],
+        "soc": "Snapdragon 400 LTE (MSM8926, 32-bit ARMv7-A)",
+        "support_tier": "candidate_port",
+        "verified_profile_id": None,
+        "flash_protocol": "Fastboot Mode -> Motorola unlock token -> TWRP -> LineageOS 18.1",
+        "recommended_variants": ["XT1039 / XT1040 / XT1045"],
+        "blocked_or_risky_variants": [],
+        "notes": "Snapdragon 400 LTE (MSM8926) candidate; verify modem IMS symbols and /pdp_profiles/* read-only first.",
+    },
+    {
         "family_id": "google-nexus-5-hammerhead",
         "brand": "Google / LG",
         "marketing_names": ["Nexus 5", "LG-D820", "LG-D821"],
@@ -244,7 +267,8 @@ def discover_repo_root(explicit: str | None = None) -> Path:
     for candidate in (cur, *cur.parents):
         if (candidate / "project.json").is_file() and (candidate / "devices").is_dir() and (candidate / "cli/volte_ctl.py").is_file():
             return candidate
-    return Path(__file__).resolve().parents[4]
+    parents = Path(__file__).resolve().parents
+    return parents[4] if len(parents) > 4 else cur
 
 
 def sanitize_text(text: str) -> str:
@@ -278,9 +302,18 @@ def load_repo_profiles(repo_root: Path) -> list[dict[str, Any]]:
     return out
 
 
-def match_repo_profile(profiles: list[dict[str, Any]], device: str, model: str, sdk_int: int, *, experimental: bool = False) -> dict[str, Any] | None:
+def match_repo_profile(
+    profiles: list[dict[str, Any]],
+    device: str,
+    model: str,
+    sdk_int: int,
+    *,
+    experimental: bool = False,
+    cpu_abi: str = "",
+) -> dict[str, Any] | None:
     dev_norm = device.strip().lower()
     mod_norm = model.strip().lower()
+    abi_norm = cpu_abi.strip().lower()
     for prof in profiles:
         m = prof.get("match", {})
         if not isinstance(m, dict):
@@ -292,6 +325,9 @@ def match_repo_profile(profiles: list[dict[str, Any]], device: str, model: str, 
             else {int(m.get("android_sdk", 30))}
         )
         if sdk_int not in allowed_sdks:
+            continue
+        req_abi = str(m.get("cpu_abi") or "").strip().lower()
+        if req_abi and abi_norm and abi_norm != req_abi:
             continue
         raw_devs = m.get("experimental_unverified_device_props" if experimental else "ro_product_device_aliases")
         dev_aliases = (
@@ -386,6 +422,11 @@ def detect_specific_variant_blocker(device: str, model: str, platform: str, abi:
             "UNSUPPORTED_HARDWARE_VARIANT",
             "AT&T Galaxy S5 (SM-G900A) has a permanently locked bootloader and cannot run LineageOS 18.1.",
         )
+    if "G900V" in mod_u or dev_l == "kltevzw":
+        return (
+            "UNSUPPORTED_HARDWARE_VARIANT",
+            "Verizon Galaxy S5 (SM-G900V / kltevzw) typically ships with a locked CID-11 bootloader (only Samsung eMMC CID-15 units can unlock to run LineageOS 18.1).",
+        )
     if dev_l == "hammerhead" or mod_u in ("NEXUS 5", "LG-D820", "LG-D821"):
         return (
             "MODEM_LACKS_IMS_ENGINE",
@@ -448,7 +489,7 @@ def decode_pdp_profile_bytes(buf: bytes) -> dict[str, Any]:
     apn_disabled_flag = buf[753]
 
     is_ims_apn = apn_name.lower() == "ims" or prof_name.lower() == "ims" or im_cn_flag == 1
-    if is_ims_apn and im_cn_flag == 1 and req_pcscf_flag == 1 and apn_disabled_flag == 0 and pdp_type_raw in (2, 3):
+    if is_ims_apn and context_valid == 1 and im_cn_flag == 1 and req_pcscf_flag == 1 and apn_disabled_flag == 0 and pdp_type_raw in (2, 3):
         slot_classification = "IMS_READY_SLOT"
     elif is_ims_apn:
         slot_classification = "IMS_CANDIDATE_NEEDS_STAGE6A_FLAGS"
@@ -652,8 +693,8 @@ def classify_device_props(
 
     blocker_code, blocker_reason = detect_specific_variant_blocker(device, model, platform, abi)
     fam = match_catalog_family(device, model, brand)
-    matched_prof = match_repo_profile(profiles, device, model, sdk_int)
-    experimental_prof = match_repo_profile(profiles, device, model, sdk_int, experimental=True)
+    matched_prof = match_repo_profile(profiles, device, model, sdk_int, cpu_abi=abi)
+    experimental_prof = match_repo_profile(profiles, device, model, sdk_int, experimental=True, cpu_abi=abi)
     rom_sig = assess_rom_signature(build_tags, build_display)
 
     warnings: list[str] = []
@@ -662,7 +703,7 @@ def classify_device_props(
     if not rom_sig["prebuilt_apk_compatible"] and sdk_int in SUPPORTED_ANDROID_SDKS:
         warnings.append(rom_sig["summary"])
     if selinux == "Permissive":
-        warnings.append("Kernel SELinux is Permissive; Qcom32 VoLTE natively supports Enforcing and never lowers SELinux.")
+        warnings.append("Kernel SELinux is Permissive; Qcom VoLTE natively supports Enforcing and never lowers SELinux.")
     if sdk_int >= 31 and sdk_int in SUPPORTED_ANDROID_SDKS:
         warnings.append(
             "Android 12 (API 31/32, LineageOS 19.1): live calls verified on one wolverine unit with ROM-bundled `com.passport.volte`; "
@@ -684,7 +725,7 @@ def classify_device_props(
         flash_hint = fam["flash_protocol"] if fam else "Unlock bootloader -> Flash TWRP/Recovery -> Flash LineageOS 18.1 / 19.1 (Android 11 / 12, API 30-32)"
         return {
             "route": "NEEDS_ANDROID11_ROM_FIRST",
-            "reason": f"Connected phone is running Android SDK {sdk_int} ({build_display or 'unsupported-sdk'}), whereas `qcom32-volte` targets Android 11 / 12 (LineageOS 18.1 / 19.1, API 30-32).",
+            "reason": f"Connected phone is running Android SDK {sdk_int} ({build_display or 'unsupported-sdk'}), whereas `qcom-volte` targets Android 11 / 12 (LineageOS 18.1 / 19.1, API 30-32).",
             "matched_profile": None,
             "catalog_family": fam["family_id"] if fam else None,
             "flash_protocol_hint": flash_hint,
@@ -692,6 +733,25 @@ def classify_device_props(
             "warnings": warnings,
             "recommended_commands": [
                 "python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py catalog"
+            ],
+        }
+
+    is_priv_hw = (fam is not None and fam.get("family_id") == "blackberry-priv") or device.lower() == "venice"
+    if is_priv_hw and matched_prof is None:
+        flash_hint = fam["flash_protocol"] if fam else "eMMC hardware unlock + LineageOS 18.1 (Android 11, API 30) + AAQ289 MPSS.BO.2.6 modem"
+        return {
+            "route": "NEEDS_ANDROID11_ROM_FIRST",
+            "reason": (
+                f"BlackBerry Priv (`venice` / `MSM8992`) is verified on Android 11 (LineageOS 18.1, API 30) only; "
+                f"detected Android SDK {sdk_int} ({build_display or 'unsupported-sdk'})."
+            ),
+            "matched_profile": None,
+            "catalog_family": fam["family_id"] if fam else "blackberry-priv",
+            "flash_protocol_hint": flash_hint,
+            "rom_signature": rom_sig,
+            "warnings": warnings,
+            "recommended_commands": [
+                "python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py catalog --query venice"
             ],
         }
 
@@ -710,8 +770,11 @@ def classify_device_props(
                 "recommended_commands": ["python3 cli/volte_ctl.py rollback"],
             }
         legacy_hits = assess_legacy_ims_daemon_conflict(props)
+        exp_cmds = ["python3 cli/volte_ctl.py status", "python3 cli/volte_ctl.py inspect-device"]
         if legacy_hits:
             warnings.append("Deployment preflight blocks conflicting legacy IMS daemons: " + ", ".join(legacy_hits))
+            if device.lower() == "oslo":
+                exp_cmds.append("python3 cli/volte_ctl.py --serial <adb-serial> prepare-oslo-rom")
         unrooted_without_fw = bool(adb_uid and adb_uid != "0" and "firmware_build_id" not in props)
         if "gsm.version.baseband" in props or "firmware_build_id" in props:
             bb_ok, bb_msg = assess_passport_baseband(
@@ -728,10 +791,11 @@ def classify_device_props(
             "catalog_family": fam["family_id"] if fam else None,
             "rom_signature": rom_sig,
             "warnings": warnings,
-            "recommended_commands": ["python3 cli/volte_ctl.py status", "python3 cli/volte_ctl.py inspect-device"],
+            "recommended_commands": exp_cmds,
         }
 
     if matched_prof is not None and matched_prof.get("status") == "verified":
+        is_priv_prof = matched_prof["profile_id"] == "blackberry-priv-venice"
         rom_bundled_list = gates.get("rom_bundled_ims_packages") if isinstance(gates.get("rom_bundled_ims_packages"), list) else []
         rom_disabled_list = gates.get("rom_bundled_ims_disabled_packages") if isinstance(gates.get("rom_bundled_ims_disabled_packages"), list) else []
         rom_bundled_present = bool(rom_bundled_list) or props.get("rom_bundled_ims_present") == "true"
@@ -764,16 +828,20 @@ def classify_device_props(
                 "warnings": warnings,
                 "recommended_commands": rec_cmds,
             }
-        ims_installed = bool(gates.get("ims_package_installed") or props.get("ims_package_installed") == "true" or rom_bundled_present)
+        ims_installed = bool(gates.get("ims_package_installed") or props.get("ims_package_installed") == "true")
         airplane_on = (props.get("airplane_mode") or "").strip() == "1"
         legacy_hits = assess_legacy_ims_daemon_conflict(props)
         if sim_state == "" and not airplane_on and ims_installed:
+            cause_detail = (
+                "Check LineageOS 18.1 and stock `AAQ289` (`MPSS.BO.2.6`) baseband before trying again; consider symmetric `python3 cli/volte_ctl.py rollback`."
+                if is_priv_prof
+                else "This happens when VoLTE EFS was provisioned on an older Permissive ROM with `imsqmidaemon` or a non-`AAB982` (`AAA*` / `DI.2.0.1`) baseband. Consider fixed `python3 cli/volte_ctl.py rollback`."
+            )
             return {
                 "route": "POST_DEPLOY_RADIO_LOSS_NEEDS_ROLLBACK",
                 "reason": (
                     f"Verified profile `{matched_prof['profile_id']}` has an IMS service installed, but cellular radio/SIM is unavailable "
-                    "(`gsm.sim.state=''`). This happens when VoLTE EFS was provisioned on an older Permissive ROM with `imsqmidaemon` or "
-                    "a non-`AAB982` (`AAA*` / `DI.2.0.1`) baseband. Consider fixed `python3 cli/volte_ctl.py rollback`; original EFS values and signal recovery are not guaranteed."
+                    f"(`gsm.sim.state=''`). {cause_detail} Original EFS values and signal recovery are not guaranteed."
                 ),
                 "matched_profile": matched_prof["profile_id"],
                 "catalog_family": fam["family_id"] if fam else None,
@@ -783,37 +851,31 @@ def classify_device_props(
                     "python3 cli/volte_ctl.py rollback",
                 ],
             }
-        if rom_bundled_present:
-            pkg_desc = ", ".join(rom_bundled_list) if rom_bundled_list else ", ".join(ROM_BUNDLED_IMS_PKGS)
-            rec_cmds = [
-                "python3 cli/volte_ctl.py status",
-                "python3 cli/volte_ctl.py deploy --efs-only",
-            ]
-            if rom_sig["prebuilt_apk_compatible"]:
-                rec_cmds.append("python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims")
-                rec_cmds.append("python3 cli/volte_ctl.py upgrade-apk --replace-rom-bundled-ims --reboot")
-            rec_cmds.append("python3 cli/volte_ctl.py install-manager")
+        voice_oos = (props.get("service_voice_state") or "").strip().upper() == "OUT_OF_SERVICE"
+        data_oos = (props.get("service_data_state") or "").strip().upper() == "OUT_OF_SERVICE"
+        if (
+            not is_priv_prof
+            and "LOADED" in sim_state
+            and not airplane_on
+            and voice_oos
+            and data_oos
+            and not (props.get("gsm.version.baseband") or "").strip()
+        ):
             return {
-                "route": "ROM_BUNDLED_IMS_CONFLICT_GUARD",
+                "route": "PASSPORT_RADIO_STARTUP_UNAVAILABLE",
                 "reason": (
-                    f"ROM already bundles an active fork of Qcom32VolteIms ({pkg_desc}). "
-                    "Default standalone `deploy` / `upgrade-apk` remain blocked to prevent dual-IMS `rild_ims0` contention. "
-                    "Use `deploy --efs-only` to enable modem VoLTE and reuse the built-in IMS (works on release-keys too), "
-                    "or use `deploy --replace-rom-bundled-ims` / `upgrade-apk --replace-rom-bundled-ims --reboot` to non-destructively "
-                    "pause the ROM-bundled IMS and switch to official `org.octolab.qcom32ims` (requires test-keys; switch back anytime with zero EFS writes via `restore-rom-ims`)."
+                    "SIM is loaded, but voice and data are OUT_OF_SERVICE and runtime `gsm.version.baseband` is blank. "
+                    "Inspect modem operating mode (e.g. factory test mode) and firmware provenance read-only before any EFS write."
                 ),
                 "matched_profile": matched_prof["profile_id"],
                 "catalog_family": fam["family_id"] if fam else None,
                 "rom_signature": rom_sig,
                 "warnings": warnings,
-                "recommended_commands": rec_cmds,
+                "recommended_commands": [
+                    "python3 cli/volte_ctl.py inspect-device",
+                ],
             }
-        if ims_sys_preinstalled and not rom_sig["prebuilt_apk_compatible"]:
-            warnings.append(
-                "ROM natively integrates official `org.octolab.qcom32ims` signed with its own platform key (`release-keys`). "
-                "Use `python3 cli/volte_ctl.py deploy --efs-only` to enable modem VoLTE without replacing the ROM's built-in official APK."
-            )
-        if legacy_hits and matched_prof["profile_id"] != "blackberry-priv-venice":
+        if legacy_hits and not is_priv_prof:
             return {
                 "route": "NEEDS_ROM_UPGRADE_LEGACY_IMS_DAEMON",
                 "reason": (
@@ -830,9 +892,7 @@ def classify_device_props(
                 ],
             }
         unrooted_without_fw = bool(adb_uid and adb_uid != "0" and "firmware_build_id" not in props)
-        if matched_prof["profile_id"] == "blackberry-priv-venice" and (
-            "gsm.version.baseband" in props or "firmware_build_id" in props
-        ):
+        if is_priv_prof and ("gsm.version.baseband" in props or "firmware_build_id" in props):
             bb_ok, bb_msg = assess_priv_baseband(
                 props.get("gsm.version.baseband", ""),
                 props.get("firmware_build_id", ""),
@@ -890,6 +950,36 @@ def classify_device_props(
                     "python3 cli/volte_ctl.py status",
                 ],
             }
+        if rom_bundled_present:
+            pkg_desc = ", ".join(rom_bundled_list) if rom_bundled_list else ", ".join(ROM_BUNDLED_IMS_PKGS)
+            rec_cmds = [
+                "python3 cli/volte_ctl.py status",
+                "python3 cli/volte_ctl.py deploy --efs-only",
+            ]
+            if rom_sig["prebuilt_apk_compatible"]:
+                rec_cmds.append("python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims")
+                rec_cmds.append("python3 cli/volte_ctl.py upgrade-apk --replace-rom-bundled-ims --reboot")
+            rec_cmds.append("python3 cli/volte_ctl.py install-manager")
+            return {
+                "route": "ROM_BUNDLED_IMS_CONFLICT_GUARD",
+                "reason": (
+                    f"ROM already bundles an active fork of Qcom32VolteIms ({pkg_desc}). "
+                    "Default standalone `deploy` / `upgrade-apk` remain blocked to prevent dual-IMS `rild_ims0` contention. "
+                    "Use `deploy --efs-only` to enable modem VoLTE and reuse the built-in IMS (works on release-keys too), "
+                    "or use `deploy --replace-rom-bundled-ims` / `upgrade-apk --replace-rom-bundled-ims --reboot` to non-destructively "
+                    "pause the ROM-bundled IMS and switch to official `org.octolab.qcom32ims` (requires test-keys; switch back anytime with zero EFS writes via `restore-rom-ims`)."
+                ),
+                "matched_profile": matched_prof["profile_id"],
+                "catalog_family": fam["family_id"] if fam else None,
+                "rom_signature": rom_sig,
+                "warnings": warnings,
+                "recommended_commands": rec_cmds,
+            }
+        if ims_sys_preinstalled and not rom_sig["prebuilt_apk_compatible"]:
+            warnings.append(
+                "ROM natively integrates official `org.octolab.qcom32ims` signed with its own platform key (`release-keys`). "
+                "Use `python3 cli/volte_ctl.py deploy --efs-only` to enable modem VoLTE without replacing the ROM's built-in official APK."
+            )
         if adb_uid and adb_uid != "0" and gates.get("adb_root_available") is False:
             return {
                 "route": "NEEDS_ROOTED_DEBUGGING",
@@ -908,6 +998,13 @@ def classify_device_props(
             if (ims_sys_preinstalled and not rom_sig["prebuilt_apk_compatible"])
             else "python3 cli/volte_ctl.py deploy"
         )
+        rec_cmds = [
+            "python3 cli/volte_ctl.py self-test",
+            rec_deploy_cmd,
+            "python3 cli/volte_ctl.py install-manager",
+        ]
+        if rom_disabled_list:
+            rec_cmds.append("python3 cli/volte_ctl.py restore-rom-ims")
         return {
             "route": "VERIFIED_PROFILE_READY",
             "reason": f"Verified profile `{matched_prof['profile_id']}` matched on Android {props.get('ro.build.version.release') or '11/12'} with SIM LOADED. Modem provisioning is available after an independent off-device EFS backup; inspection logs cannot restore original bytes.",
@@ -915,23 +1012,25 @@ def classify_device_props(
             "catalog_family": fam["family_id"] if fam else None,
             "rom_signature": rom_sig,
             "warnings": warnings,
-            "recommended_commands": [
-                "python3 cli/volte_ctl.py self-test",
-                rec_deploy_cmd,
-                "python3 cli/volte_ctl.py install-manager",
-            ],
+            "recommended_commands": rec_cmds,
         }
 
-    if gates.get("modem_ims_symbols_checked") is True and gates.get("modem_has_ims_symbols") is False:
+    if abi.lower().startswith("arm64"):
         return {
-            "route": "MODEM_LACKS_IMS_ENGINE",
-            "reason": "Read-only scan of `/firmware/image/modem*` did NOT find `qp_ims_reg_config` / `qipcall` symbols; this baseband firmware build lacks Hexagon VoLTE support.",
-            "matched_profile": matched_prof["profile_id"] if matched_prof else None,
+            "route": "UNSUPPORTED_64BIT_PLATFORM",
+            "reason": f"Device ABI is 64-bit ({abi!r}, platform={platform!r}) without a verified 64-bit profile. Stay read-only.",
+            "matched_profile": None,
             "catalog_family": fam["family_id"] if fam else None,
             "rom_signature": rom_sig,
             "warnings": warnings,
             "recommended_commands": [],
         }
+
+    if gates.get("modem_ims_symbols_checked") is True and gates.get("modem_has_ims_symbols") is False:
+        warnings.append(
+            "Plain-string scan of `/firmware/{IMAGE/MODEM*,image/modem*}` did not match `qp_ims_reg_config` or `qipcall`. "
+            "On Q6ZIP-compressed modems (such as Passport AAB982), symbols live inside compressed segments; verify decompressed modem ELF before ruling out IMS."
+        )
 
     plat_ok = (not platform) or (platform.lower() in SUPPORTED_32BIT_PLATFORMS)
     if not plat_ok:
@@ -940,7 +1039,7 @@ def classify_device_props(
     return {
         "route": "CANDIDATE_MSM8974_PORTING",
         "reason": (
-            f"32-bit Qualcomm Android 11 device ({model!r} / `{device}`, platform `{platform or 'unknown'}`) has no verified `devices/*/profile.json` yet. "
+            f"32-bit Qualcomm Android 11 / 12 device ({model!r} / `{device}`, platform `{platform or 'unknown'}`) has no verified `devices/*/profile.json` yet. "
             "NEVER write Passport's `/pdp_profiles/profile4` blindly — follow the 4-Gate Read-Only Porting Workflow in `.agents/skills/qcom-volte/references/PORTING_AND_EFS_SAFETY.md`."
         ),
         "matched_profile": matched_prof["profile_id"] if matched_prof else None,
@@ -968,27 +1067,65 @@ def resolve_tool_optional(explicit: str | None, tool_name: str, repo_root: Path)
     return hit
 
 
+def _early_inspect_result(
+    *,
+    connected: bool,
+    transport: str | None,
+    route: str,
+    reason: str,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "connected": connected,
+        "transport": transport,
+        "route": route,
+        "reason": reason,
+        "decision": {
+            "route": route,
+            "reason": reason,
+            "matched_profile": None,
+            "catalog_family": None,
+            "warnings": [],
+            "recommended_commands": [],
+        },
+    }
+    if extra:
+        out.update(extra)
+    return out
+
+
 def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | None) -> dict[str, Any]:
     profiles = load_repo_profiles(repo_root)
     adb_bin = resolve_tool_optional(adb_explicit, "adb", repo_root)
     fastboot_bin = resolve_tool_optional(None, "fastboot", repo_root)
 
     if not adb_bin:
-        return {
-            "connected": False,
-            "transport": None,
-            "error": "Could not find `adb` in PATH or bundled platform-tools. Install Android platform-tools or pass --adb.",
-        }
+        return _early_inspect_result(
+            connected=False,
+            transport=None,
+            route="ADB_NOT_FOUND",
+            reason="Could not find `adb` in PATH or bundled platform-tools. Install Android platform-tools or pass --adb.",
+            extra={"error": "Could not find `adb` in PATH or bundled platform-tools. Install Android platform-tools or pass --adb."},
+        )
 
-    dev_proc = subprocess.run(
-        [adb_bin, "devices", "-l"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=15,
-        **subprocess_no_window_kwargs(),
-    )
+    try:
+        dev_proc = subprocess.run(
+            [adb_bin, "devices", "-l"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            **subprocess_no_window_kwargs(),
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return _early_inspect_result(
+            connected=False,
+            transport="adb",
+            route="ADB_EXECUTION_ERROR",
+            reason=f"Failed to query `adb devices -l`: {sanitize_text(str(exc))}",
+            extra={"error": sanitize_text(str(exc))},
+        )
     adb_lines = [
         ln.strip()
         for ln in dev_proc.stdout.splitlines()
@@ -1003,31 +1140,34 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
     if not parsed_adb:
         fb_devices: list[str] = []
         if fastboot_bin:
-            fb_proc = subprocess.run(
-                [fastboot_bin, "devices"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=10,
-                **subprocess_no_window_kwargs(),
-            )
-            fb_devices = [sanitize_text(ln.strip()) for ln in fb_proc.stdout.splitlines() if ln.strip()]
+            try:
+                fb_proc = subprocess.run(
+                    [fastboot_bin, "devices"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                    **subprocess_no_window_kwargs(),
+                )
+                fb_devices = [sanitize_text(ln.strip()) for ln in fb_proc.stdout.splitlines() if ln.strip()]
+            except (subprocess.TimeoutExpired, OSError):
+                fb_devices = []
         if fb_devices:
-            return {
-                "connected": True,
-                "transport": "fastboot",
-                "fastboot_devices": fb_devices,
-                "route": "IN_FASTBOOT_BOOTLOADER_MODE",
-                "reason": "Device is currently in Fastboot/Bootloader mode rather than booted Android OS. Check unlock state (`fastboot oem device-info` or `fastboot getvar all`) before flashing TWRP / LineageOS 18.1.",
-            }
-        return {
-            "connected": False,
-            "transport": None,
-            "route": "NO_USB_DEVICE_DETECTED",
-            "reason": "No ADB or Fastboot device detected. Ensure USB data cable is connected and USB debugging (or Fastboot/Download mode) is enabled.",
-            "verified_profiles_in_repo": [p["profile_id"] for p in profiles if p.get("status") == "verified"],
-        }
+            return _early_inspect_result(
+                connected=True,
+                transport="fastboot",
+                route="IN_FASTBOOT_BOOTLOADER_MODE",
+                reason="Device is currently in Fastboot/Bootloader mode rather than booted Android OS. Check unlock state (`fastboot oem device-info` or `fastboot getvar all`) before flashing TWRP / LineageOS 18.1.",
+                extra={"fastboot_devices": fb_devices},
+            )
+        return _early_inspect_result(
+            connected=False,
+            transport=None,
+            route="NO_USB_DEVICE_DETECTED",
+            reason="No ADB or Fastboot device detected. Ensure USB data cable is connected and USB debugging (or Fastboot/Download mode) is enabled.",
+            extra={"verified_profiles_in_repo": [p["profile_id"] for p in profiles if p.get("status") == "verified"]},
+        )
 
     chosen = None
     if serial:
@@ -1036,36 +1176,46 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
                 chosen = item
                 break
         if chosen is None:
-            return {"connected": False, "error": f"Requested serial {sanitize_text(serial)!r} not found among connected ADB devices."}
+            msg = f"Requested serial {sanitize_text(serial)!r} not found among connected ADB devices."
+            return _early_inspect_result(
+                connected=False,
+                transport="adb",
+                route="ADB_SERIAL_NOT_FOUND",
+                reason=msg,
+                extra={"error": msg},
+            )
     else:
         chosen = parsed_adb[0]
 
     if chosen["state"] != "device":
-        return {
-            "connected": True,
-            "transport": "adb",
-            "adb_state": chosen["state"],
-            "route": "ADB_NOT_AUTHORIZED_OR_RECOVERY",
-            "reason": (
+        return _early_inspect_result(
+            connected=True,
+            transport="adb",
+            route="ADB_NOT_AUTHORIZED_OR_RECOVERY",
+            reason=(
                 f"Device is in ADB state `{chosen['state']}` ({chosen['detail']}). "
                 "If `unauthorized`, ask the user to tap 'Allow USB debugging' on the phone screen; "
                 "if `recovery` or `sideload`, complete LineageOS 18.1 flashing first and boot into Android."
             ),
-        }
+            extra={"adb_state": chosen["state"]},
+        )
 
     base_cmd = [adb_bin, "-s", chosen["raw_serial"]]
 
     def sh(cmd: str, timeout: int = 20) -> str:
-        p = subprocess.run(
-            [*base_cmd, "shell", cmd],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            **subprocess_no_window_kwargs(),
-        )
-        return p.stdout.strip()
+        try:
+            p = subprocess.run(
+                [*base_cmd, "shell", cmd],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                **subprocess_no_window_kwargs(),
+            )
+            return p.stdout.strip()
+        except (subprocess.TimeoutExpired, OSError):
+            return ""
 
     prop_keys = (
         "ro.product.brand",
@@ -1096,6 +1246,11 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
     props["airplane_mode"] = sanitize_text(sh("settings get global airplane_mode_on 2>/dev/null || true"))
     props["selinux"] = sanitize_text(sh("getenforce"))
     props["adb_uid"] = sanitize_text(sh("id -u"))
+    ro_debuggable = sanitize_text(sh("getprop ro.debuggable"))
+    adb_root_prop = sanitize_text(sh("getprop persist.sys.root_access"))
+    adb_root_available: bool | None = True if props["adb_uid"] == "0" else (False if ro_debuggable == "0" else None)
+    if adb_root_prop == "0":
+        adb_root_available = False
     if props["adb_uid"] == "0":
         fw_txt = sanitize_text(
             sh(
@@ -1106,9 +1261,10 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
         fw_id = extract_firmware_build_id(fw_txt)
         props["firmware_build_id"] = fw_id
     ims_pm = sh("pm path org.octolab.qcom32ims 2>/dev/null || true")
+    official_ims_installed = any(ln.strip().startswith("package:") for ln in ims_pm.splitlines())
     rom_bundled_installed: list[str] = []
     for rpkg in ROM_BUNDLED_IMS_PKGS:
-        if sh(f"pm path {rpkg} 2>/dev/null || true").startswith("package:"):
+        if any(ln.strip().startswith("package:") for ln in sh(f"pm path {rpkg} 2>/dev/null || true").splitlines()):
             rom_bundled_installed.append(rpkg)
     disabled_pkgs: set[str] = set()
     if rom_bundled_installed:
@@ -1128,53 +1284,94 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
     modem_has_syms = False
     if props["adb_uid"] == "0":
         sym_out = sh(
-            "grep -a -l 'qp_ims_reg_config' /firmware/image/modem* /vendor/firmware_mnt/image/modem* 2>/dev/null | head -n 3 || true",
+            "grep -a -l -E 'qp_ims_reg_config|qipcall' "
+            "/firmware/IMAGE/MODEM* /firmware/image/modem* "
+            "/vendor/firmware_mnt/IMAGE/MODEM* /vendor/firmware_mnt/image/modem* 2>/dev/null | head -n 3 || true",
             timeout=25,
         )
         if sym_out:
             modem_checked = True
             modem_has_syms = True
         else:
-            modem_files = sh("ls /firmware/image/modem* /vendor/firmware_mnt/image/modem* 2>/dev/null || true")
+            modem_files = sh(
+                "ls /firmware/IMAGE/MODEM* /firmware/image/modem* "
+                "/vendor/firmware_mnt/IMAGE/MODEM* /vendor/firmware_mnt/image/modem* 2>/dev/null || true"
+            )
             if modem_files:
                 modem_checked = True
                 modem_has_syms = False
 
+    active_pkg: str | None = None
     svc_dump = sh("dumpsys activity service org.octolab.qcom32ims/.Qcom32VolteImsService --qmi-probe 2>/dev/null || true", timeout=25)
-    provider_dump = ""
-    if "QCOM32_VOLTE_IMS_V1" not in svc_dump:
+    if "QCOM32_VOLTE_IMS_V1" in svc_dump or "PASSPORT_VOLTE_IMS_V1" in svc_dump:
+        active_pkg = "org.octolab.qcom32ims"
+    else:
         for rpkg in rom_bundled_pkgs:
             cand_dump = sh(f"dumpsys activity service {rpkg} --qmi-probe 2>/dev/null || true", timeout=25)
             if "QCOM32_VOLTE_IMS_V1" in cand_dump or "PASSPORT_VOLTE_IMS_V1" in cand_dump:
                 svc_dump = cand_dump
+                active_pkg = rpkg
                 break
-    if '"reg_status":2' not in svc_dump.replace(" ", ""):
-        for cand_pkg in ["org.octolab.qcom32ims", *rom_bundled_pkgs]:
+
+    def _grab_int(raw: str, key: str) -> int | None:
+        m_json = re.search(rf'"{re.escape(key)}"\s*:\s*(-?\d+)', raw)
+        if m_json:
+            return int(m_json.group(1))
+        m_kv = re.search(rf"\b{re.escape(key)}=(-?\d+)", raw)
+        return int(m_kv.group(1)) if m_kv else None
+
+    provider_dump = ""
+    if _grab_int(svc_dump, "reg_status") is None:
+        provider_candidates = [active_pkg] if active_pkg else ["org.octolab.qcom32ims", *rom_bundled_pkgs]
+        for cand_pkg in provider_candidates:
             p_out = sh(f"content call --uri content://{cand_pkg}.status --method get_status 2>/dev/null || true", timeout=20)
-            if "Bundle[{" in p_out and "ril_connected=" in p_out:
+            if "Bundle[{" in p_out and any(tok in p_out for tok in ("ril_connected=", "volte_healthy=", "published_framework_reg=")):
                 provider_dump = p_out
+                if active_pkg is None:
+                    active_pkg = cand_pkg
                 break
+
     tel_dbg = sh("dumpsys activity service com.android.phone/.TelephonyDebugService 2>/dev/null || true", timeout=25)
+    combined_qmi_src = svc_dump + "\n" + provider_dump
+    qmi_pdp = _grab_int(combined_qmi_src, "pdp_connected")
+    qmi_reg = _grab_int(combined_qmi_src, "reg_status")
+    qmi_voip = _grab_int(combined_qmi_src, "voip")
+    qmi_voip_rat = _grab_int(combined_qmi_src, "voip_rat")
+    pub_reg = _grab_int(svc_dump, "publishedFrameworkReg")
+    if pub_reg is None:
+        pub_reg = _grab_int(provider_dump, "published_framework_reg")
+    svc_present = ("QCOM32_VOLTE_IMS_V1" in svc_dump or "PASSPORT_VOLTE_IMS_V1" in svc_dump) or bool(provider_dump)
+    ril_conn = ("rilConnected=true" in svc_dump) or bool(re.search(r"\bril_connected=true\b", provider_dump))
+    voice_rdy = ("voiceImsReady=true" in svc_dump) or bool(re.search(r"\bvoice_ims_ready=true\b", provider_dump))
+
     volte_healthy = (
-        (
-            "QCOM32_VOLTE_IMS_V1" in svc_dump
-            and "rilConnected=true" in svc_dump
-            and "voiceImsReady=true" in svc_dump
-            and '"reg_status":2' in svc_dump.replace(" ", "")
-        )
-        or (
-            "ril_connected=true" in provider_dump
-            and "voice_ims_ready=true" in provider_dump
-            and "reg_status=2" in provider_dump
-            and "voip=2" in provider_dump
-        )
-    ) and "mImsRegistered=true" in tel_dbg
+        svc_present
+        and ril_conn
+        and voice_rdy
+        and pub_reg == 1
+        and qmi_pdp == 1
+        and qmi_reg == 2
+        and qmi_voip == 2
+        and qmi_voip_rat == 1
+        and "mImsRegistered=true" in tel_dbg
+    )
 
     ims_sys_preinstalled = any(
         ln.strip().startswith("package:")
         and any(ln.strip()[len("package:"):].strip().startswith(pref) for pref in ("/system/", "/system_ext/", "/product/", "/vendor/"))
         for ln in ims_pm.splitlines()
     )
+    if rom_bundled_pkgs:
+        ims_install_kind = "rom_bundled_fork"
+    elif ims_sys_preinstalled:
+        ims_install_kind = "rom_official_system"
+    elif official_ims_installed and rom_bundled_disabled:
+        ims_install_kind = "official_replaced_fork"
+    elif official_ims_installed:
+        ims_install_kind = "standalone_official"
+    else:
+        ims_install_kind = "none"
+
     gates = {
         "rild_ims0_socket_present": "rild_ims0" in rild_sock_out and "No such file" not in rild_sock_out,
         "dev_diag_present": "/dev/diag" in diag_node_out and "No such file" not in diag_node_out,
@@ -1182,8 +1379,11 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
         "modem_ims_symbols_checked": modem_checked,
         "modem_has_ims_symbols": modem_has_syms if modem_checked else None,
         "adb_root_currently_uid0": props["adb_uid"] == "0",
-        "ims_package_installed": bool(ims_pm),
+        "adb_root_available": adb_root_available,
+        "ims_package_installed": official_ims_installed,
         "ims_system_preinstalled": ims_sys_preinstalled,
+        "ims_install_kind": ims_install_kind,
+        "active_ims_package": active_pkg,
         "rom_bundled_ims_packages": rom_bundled_pkgs,
         "rom_bundled_ims_installed_packages": rom_bundled_installed,
         "rom_bundled_ims_disabled_packages": rom_bundled_disabled,
@@ -1569,7 +1769,68 @@ def cmd_self_test(repo_root: Path) -> int:
     assert d_priv_bad_fw["route"] == "NEEDS_COMPATIBLE_BASEBAND"
     assert len(search_catalog("venice")) == 1
 
-    print(json.dumps({"self_test": "PASS", "assertions": 67, "catalog_families": len(DEVICE_FAMILIES)}, indent=2))
+    # 13. v2.0.4-r1 regressions: Priv SDK 31/32 routing, preflight order before ROM-bundled guard,
+    #     non-deployed bundled ROM radio-loss guard, Priv radio-loss wording, context_valid==0, Q6ZIP soft warning,
+    #     and unified early-inspect decision schema
+    d_priv_a12 = classify_device_props({**priv_props, "ro.build.version.sdk": "32"}, profiles)
+    assert d_priv_a12["route"] == "NEEDS_ANDROID11_ROM_FIRST", d_priv_a12
+    d_a12_bad_bb_bundled = classify_device_props(
+        {**a12_props, "gsm.version.baseband": "MPSS.DI.2.0.1.c1.16-M8974AAAAANPZM-1"},
+        profiles,
+        gates={"rom_bundled_ims_packages": ["com.passport.volte"]},
+        volte_healthy=False,
+    )
+    assert d_a12_bad_bb_bundled["route"] == "NEEDS_COMPATIBLE_BASEBAND", d_a12_bad_bb_bundled
+    d_a12_nosim_bundled = classify_device_props(
+        {**a12_props, "gsm.sim.state": ""},
+        profiles,
+        gates={"rom_bundled_ims_packages": ["com.passport.volte"], "ims_package_installed": False},
+        volte_healthy=False,
+    )
+    assert d_a12_nosim_bundled["route"] == "NEEDS_SIM_OR_LTE", d_a12_nosim_bundled
+    d_priv_loss = classify_device_props(
+        {**priv_props, "gsm.sim.state": ""},
+        profiles,
+        gates={"ims_package_installed": True},
+        volte_healthy=False,
+    )
+    assert d_priv_loss["route"] == "POST_DEPLOY_RADIO_LOSS_NEEDS_ROLLBACK"
+    assert "AAQ289" in d_priv_loss["reason"] and "AAB982" not in d_priv_loss["reason"]
+    d_pp_startup = classify_device_props(
+        {
+            "ro.product.device": "wolverine",
+            "ro.product.model": "Passport",
+            "ro.build.version.sdk": "30",
+            "gsm.sim.state": "LOADED",
+            "gsm.version.baseband": "",
+            "service_voice_state": "OUT_OF_SERVICE",
+            "service_data_state": "OUT_OF_SERVICE",
+        },
+        profiles,
+    )
+    assert d_pp_startup["route"] == "PASSPORT_RADIO_STARTUP_UNAVAILABLE"
+    fake_ims_invalid_ctx = bytearray(fake_ims)
+    fake_ims_invalid_ctx[34] = 0
+    assert decode_pdp_profile_bytes(bytes(fake_ims_invalid_ctx))["slot_classification"] == "IMS_CANDIDATE_NEEDS_STAGE6A_FLAGS"
+    d_s5_q6zip = classify_device_props(
+        {
+            "ro.product.brand": "samsung",
+            "ro.product.device": "klte",
+            "ro.product.model": "SM-G900F",
+            "ro.board.platform": "msm8974",
+            "ro.product.cpu.abi": "armeabi-v7a",
+            "ro.build.version.sdk": "30",
+        },
+        profiles,
+        gates={"modem_ims_symbols_checked": True, "modem_has_ims_symbols": False},
+    )
+    assert d_s5_q6zip["route"] == "CANDIDATE_MSM8974_PORTING"
+    assert any("Q6ZIP" in w for w in d_s5_q6zip["warnings"])
+    assert classify_device_props({"ro.product.device": "kltevzw", "ro.product.model": "SM-G900V", "ro.build.version.sdk": "30"}, profiles)["route"] == "UNSUPPORTED_HARDWARE_VARIANT"
+    early = _early_inspect_result(connected=False, transport=None, route="NO_USB_DEVICE_DETECTED", reason="none")
+    assert early["decision"]["route"] == "NO_USB_DEVICE_DETECTED"
+
+    print(json.dumps({"self_test": "PASS", "assertions": 79, "catalog_families": len(DEVICE_FAMILIES)}, indent=2))
     return 0
 
 
@@ -1618,13 +1879,18 @@ def build_scaffold_profile(
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--repo-root", default=None, help="Optional override path to qcom32-volte repository root")
+    ap.add_argument("--repo-root", default=None, help="Optional override path to qcom-volte repository root")
     sub = ap.add_subparsers(dest="subcmd", required=True)
 
     sub.add_parser("self-test", help="Run offline deterministic unit tests for device routing, PDP decoding, and profile validation")
 
-    p_cat = sub.add_parser("catalog", help="List supported/candidate 32-bit Qualcomm families, recommended variants, and hardware blockers")
+    p_cat = sub.add_parser("catalog", help="List supported/candidate legacy Qualcomm families, recommended variants, and hardware blockers")
     p_cat.add_argument("--query", default=None, help="Filter by model, codename, or brand (e.g. klte, G900F, cancro, d855, bacon)")
 
     p_ins = sub.add_parser("inspect", help="Read-only USB/ADB/Fastboot inspection and automatic workflow routing for connected phone")
@@ -1691,8 +1957,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if any_err else 0
 
     if args.subcmd == "scaffold-profile":
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)+", args.profile_id.strip()):
+            raise ValueError(f"Invalid --profile-id {args.profile_id!r}: expected lowercase kebab-case (e.g. samsung-s5-klte)")
         draft = build_scaffold_profile(
-            args.profile_id,
+            args.profile_id.strip(),
             args.device,
             args.model_contains,
             args.display_name,

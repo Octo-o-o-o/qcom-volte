@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Export the standalone public source-available Git repository bundle AND package v2.0.3-r1 release assets
+"""Export the standalone public source-available Git repository bundle AND package v2.0.4-r1 release assets
 for `qcom-volte` (formerly `qcom32-volte`, now supporting Multi-ABI 32-bit + 64-bit legacy Qualcomm platforms).
 
 Outputs:
   1. `dist/qcom-volte-opensource/` — Clean public Git repository tree (zero research clutter, zero keys, zero PII)
-  2. `dist/release-v2.0.3-r1/` (when built artifacts exist under `build/release/` & `build/windows/`):
-       - `qcom-volte-2.0.3-r1-windows-x64.exe` (+ `.sha256`)
-       - `QcomVolteManager-2.0.3-r1.apk` (+ `.sha256`)
-       - `QcomVolteIms-2.13-r1-platform.apk` (+ `.sha256`)
-       - `qcom-volte-2.0.3-r1-portable.zip` (+ `.sha256`)
-       - `qcom-volte-2.0.3-r1-source.zip` (+ `.sha256`)
+  2. `dist/release-v2.0.4-r1/` (when built artifacts exist under `build/release/` & `build/windows/`):
+       - `qcom-volte-2.0.4-r1-windows-x64.exe` (+ `.sha256`)
+       - `QcomVolteManager-2.0.4-r1.apk` (+ `.sha256`)
+       - `QcomVolteIms-2.14-r1-platform.apk` (+ `.sha256`)
+       - `qcom-volte-2.0.4-r1-portable.zip` (+ `.sha256`)
+       - `qcom-volte-2.0.4-r1-source.zip` (+ `.sha256`)
        - `SHA256SUMS.txt`
 """
 from __future__ import annotations
@@ -164,8 +164,14 @@ def main() -> int:
     # Never publish stale agent instructions that label unverified editions as verified.
     helper = (REPO_ROOT / ".agents/skills/qcom-volte/scripts/ai_device_helper.py").read_text(encoding="utf-8")
     skill = (REPO_ROOT / ".agents/skills/qcom-volte/SKILL.md").read_text(encoding="utf-8")
+    claude_skill = (REPO_ROOT / ".claude/skills/qcom-volte/SKILL.md").read_text(encoding="utf-8")
     if "EXPERIMENTAL_UNVERIFIED_EDITION" not in helper or "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE" not in skill:
         raise RuntimeError("Export blocked: update the read-only .agents skill and helper for unverified Passport editions first.")
+    if "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE" not in claude_skill:
+        raise RuntimeError("Export blocked: .claude/skills/qcom-volte/SKILL.md missing unverified edition guard.")
+    normalized_claude_skill = claude_skill.replace("(../../../.agents/skills/qcom-volte/", "(./")
+    if skill != normalized_claude_skill:
+        raise RuntimeError("Export blocked: .claude/skills/qcom-volte/SKILL.md is out of sync with .agents/skills/qcom-volte/SKILL.md.")
 
     proj = json.loads((REPO_ROOT / "project.json").read_text(encoding="utf-8"))
     pkg_slug = proj.get("name") or "qcom-volte"

@@ -65,10 +65,13 @@ public final class VolteNotificationManager {
         WORKER.execute(() -> {
             synchronized (STATE_LOCK) {
                 try {
+                    if (CarrierConfigBootstrapReceiver.isBootstrapDisabled(appCtx)) {
+                        return;
+                    }
                     VolteStatusNotificationLogic.SessionState cur = loadState(appCtx);
                     VolteStatusNotificationLogic.Decision dec =
                             VolteStatusNotificationLogic.onSimAbsent(
-                                    cur, readBootToken(), SystemClock.elapsedRealtime());
+                                    cur, readBootToken(appCtx), SystemClock.elapsedRealtime());
                     saveState(appCtx, dec.nextState);
                     applyDecision(appCtx, dec, "sim_absent");
                 } catch (Exception ex) {
@@ -86,7 +89,7 @@ public final class VolteNotificationManager {
                 boolean en = isEnglishLocale();
                 VolteStatusNotificationLogic.SessionState cur = loadState(appCtx);
                 VolteStatusNotificationLogic.Decision dec =
-                        VolteStatusNotificationLogic.markRebootRequired(cur, readBootToken(), en);
+                        VolteStatusNotificationLogic.markRebootRequired(cur, readBootToken(appCtx), en);
                 saveState(appCtx, dec.nextState);
                 applyDecision(appCtx, dec, "mark_reboot_required");
                 return lastSummary;
@@ -124,9 +127,12 @@ public final class VolteNotificationManager {
         WORKER.execute(() -> {
             synchronized (STATE_LOCK) {
                 try {
+                    if (CarrierConfigBootstrapReceiver.isBootstrapDisabled(appCtx)) {
+                        return;
+                    }
                     VolteStatusNotificationLogic.SessionState cur = loadState(appCtx);
                     VolteStatusNotificationLogic.SessionState next =
-                            VolteStatusNotificationLogic.onPackageReplaced(cur, readBootToken());
+                            VolteStatusNotificationLogic.onPackageReplaced(cur, readBootToken(appCtx));
                     saveState(appCtx, next);
                 } catch (Exception ex) {
                     Log.w(TAG, "onPackageReplaced err=" + ex.getClass().getSimpleName());
@@ -145,47 +151,53 @@ public final class VolteNotificationManager {
     public static String evaluateSynchronously(Context context, String trigger, boolean settleWindowElapsed) {
         if (context == null) return "null_context";
         Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
-        synchronized (STATE_LOCK) {
+        try {
+            // Gather potentially slow QMI subprocess + TelephonyManager snapshot OUTSIDE STATE_LOCK
+            // so cancelAllAndReset() and markRebootRequiredAndNotify() never stall behind a QMI probe.
+            String bootToken = readBootToken(appCtx);
+            boolean bootstrapDisabled = CarrierConfigBootstrapReceiver.isBootstrapDisabled(appCtx);
+
+            int simState = TelephonyManager.SIM_STATE_UNKNOWN;
             try {
-                String bootToken = readBootToken();
-                boolean bootstrapDisabled = CarrierConfigBootstrapReceiver.isBootstrapDisabled(appCtx);
-
-                int simState = TelephonyManager.SIM_STATE_UNKNOWN;
-                try {
-                    TelephonyManager tm = appCtx.getSystemService(TelephonyManager.class);
-                    if (tm != null) {
-                        simState = tm.getSimState();
-                    }
-                } catch (Exception ignored) { }
-                boolean airplaneMode = false;
-                try {
-                    airplaneMode = Settings.Global.getInt(
-                            appCtx.getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
-                } catch (Exception ignored) { }
-                boolean simAbsent = (simState == TelephonyManager.SIM_STATE_ABSENT);
-                boolean simReady = (simState == TelephonyManager.SIM_STATE_READY);
-
-                Bundle status = Qcom32VolteImsService.buildSanitizedStatusBundle(appCtx);
-                String simOp = status.getString("sim_operator", "");
-                String rawSimState = status.getString("sim_state", "");
-                if (!simOp.isEmpty()) {
-                    simReady = true;
+                TelephonyManager tm = appCtx.getSystemService(TelephonyManager.class);
+                if (tm != null) {
+                    simState = tm.getSimState();
                 }
-                boolean radioUnavailable = !airplaneMode
-                        && !simAbsent
-                        && !simReady
-                        && simOp.isEmpty()
-                        && rawSimState.trim().isEmpty()
-                        && simState == TelephonyManager.SIM_STATE_UNKNOWN;
-                String netType = status.getString("network_type", "");
-                boolean imsHealthy = status.getBoolean("volte_healthy", false)
-                        || (status.getBoolean("voice_ims_ready", false)
-                                && status.getInt("published_framework_reg", -1) == RilImsWire.REG_STATE_REGISTERED);
-                int qmiTestMode = status.getInt("test_mode", -1);
+            } catch (Exception ignored) { }
+            boolean airplaneMode = false;
+            try {
+                airplaneMode = Settings.Global.getInt(
+                        appCtx.getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0;
+            } catch (Exception ignored) { }
+            boolean simAbsent = (simState == TelephonyManager.SIM_STATE_ABSENT);
+            boolean simReady = (simState == TelephonyManager.SIM_STATE_READY);
 
+            Bundle status = bootstrapDisabled
+                    ? new Bundle()
+                    : Qcom32VolteImsService.buildSanitizedStatusBundle(appCtx);
+            String simOp = status.getString("sim_operator", "");
+            String rawSimState = status.getString("sim_state", "");
+            if (!simOp.isEmpty()) {
+                simReady = true;
+            }
+            boolean radioUnavailable = !airplaneMode
+                    && !simAbsent
+                    && !simReady
+                    && simOp.isEmpty()
+                    && rawSimState.trim().isEmpty()
+                    && simState == TelephonyManager.SIM_STATE_UNKNOWN;
+            String netType = status.getString("network_type", "");
+            boolean imsHealthy = status.getBoolean("volte_healthy", false)
+                    || (status.getBoolean("voice_ims_ready", false)
+                            && status.getInt("published_framework_reg", -1) == RilImsWire.REG_STATE_REGISTERED);
+            int qmiTestMode = status.getInt("test_mode", -1);
+            boolean qmiProbeAvailable = status.getBoolean("qmi_probe_available", false);
+
+            synchronized (STATE_LOCK) {
+                boolean latestDisabled = CarrierConfigBootstrapReceiver.isBootstrapDisabled(appCtx);
                 VolteStatusNotificationLogic.EvalInput input = new VolteStatusNotificationLogic.EvalInput(
                         bootToken,
-                        bootstrapDisabled,
+                        bootstrapDisabled || latestDisabled,
                         simAbsent,
                         simReady,
                         simOp,
@@ -196,7 +208,8 @@ public final class VolteNotificationManager {
                         qmiTestMode,
                         isEnglishLocale(),
                         SystemClock.elapsedRealtime(),
-                        radioUnavailable);
+                        radioUnavailable,
+                        qmiProbeAvailable);
 
                 VolteStatusNotificationLogic.SessionState cur = loadState(appCtx);
                 if (trigger != null
@@ -208,11 +221,11 @@ public final class VolteNotificationManager {
                 saveState(appCtx, dec.nextState);
                 applyDecision(appCtx, dec, trigger);
                 return lastSummary;
-            } catch (Exception ex) {
-                lastSummary = trigger + ":err=" + ex.getClass().getSimpleName();
-                Log.w(TAG, lastSummary);
-                return lastSummary;
             }
+        } catch (Exception ex) {
+            lastSummary = trigger + ":err=" + ex.getClass().getSimpleName();
+            Log.w(TAG, lastSummary);
+            return lastSummary;
         }
     }
 
@@ -321,7 +334,7 @@ public final class VolteNotificationManager {
         return lang == null || !lang.toLowerCase(Locale.ROOT).startsWith("zh");
     }
 
-    static String readBootToken() {
+    static String readBootToken(Context context) {
         try (InputStream in = new FileInputStream("/proc/sys/kernel/random/boot_id")) {
             byte[] buf = new byte[64];
             int n = in.read(buf);
@@ -332,6 +345,15 @@ public final class VolteNotificationManager {
                 }
             }
         } catch (Exception ignored) { }
+        if (context != null) {
+            try {
+                int bootCount = Settings.Global.getInt(
+                        context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+                if (bootCount >= 0) {
+                    return "boot_count_" + bootCount;
+                }
+            } catch (Exception ignored) { }
+        }
         long bootEpochBucket = (System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 15000L;
         return "epoch_" + bootEpochBucket;
     }

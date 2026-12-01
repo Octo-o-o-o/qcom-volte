@@ -113,12 +113,13 @@ public final class VolteBootstrapService extends Service {
             stopSelf();
             return;
         }
-        CarrierConfigBootstrapReceiver.applyOverrideIfNeeded(this, why, false);
-        if (Qcom32VolteImsService.isFeatureBound()
-                && CarrierConfigBootstrapReceiver.isLastApplyComplete()) {
-            handler.removeCallbacks(retryRunnable);
-            stopSelf();
-        }
+        CarrierConfigBootstrapReceiver.applyOverrideAsync(this, why, false, () -> handler.post(() -> {
+            if (Qcom32VolteImsService.isFeatureBound()
+                    && CarrierConfigBootstrapReceiver.isLastApplyComplete()) {
+                handler.removeCallbacks(retryRunnable);
+                stopSelf();
+            }
+        }));
     }
 
     @Override

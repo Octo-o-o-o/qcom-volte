@@ -34,4 +34,4 @@ jobs:
           python3 .agents/skills/qcom-volte/scripts/ai_device_helper.py validate-profile
       - name: Build & Test Official Website
         working-directory: website
-        run: npm test
+        run: npm run check && npm test

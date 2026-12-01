@@ -86,6 +86,8 @@ public final class CallStateEngine {
         private volatile boolean locallyTerminating;
         private volatile boolean locallyRejected;
         private volatile boolean cancelPendingOnBind;
+        private volatile boolean pendingHoldRequest;
+        private volatile boolean pendingResumeRequest;
         private volatile boolean frameworkStartSignaled;
         private volatile int rejectVendorCause = RilImsWire.CALL_FAIL_USER_REJECT;
         private volatile boolean terminalNotified;
@@ -262,8 +264,9 @@ public final class CallStateEngine {
         }
 
         public void terminate(int imsReason) {
-            if (isTerminatedOrInvalid() || locallyRejected) return;
+            if (isTerminatedOrInvalid() || locallyRejected || locallyTerminating) return;
             long nowMono = monotonicTimeMs();
+            int prevState = sessionState;
             locallyTerminating = true;
             if (terminatingAtMonoMs == 0L) {
                 terminatingAtMonoMs = nowMono;
@@ -279,6 +282,13 @@ public final class CallStateEngine {
                                 this, RilImsWire.IMS_REASON_USER_TERMINATED, resp.error, "hangup_disconnected");
                     }
                 });
+            } else if (prevState == SESSION_STATE_IDLE) {
+                // Session was never started via startOutgoing(); never emit REQ_8 onto unrelated active calls.
+                synchronized (lock) {
+                    pendingMoSessions.remove(this);
+                }
+                notifyStartFailedOnce(
+                        this, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "terminated_before_start");
             } else {
                 cancelPendingOnBind = true;
                 recentCancelledMoMonoMs = nowMono;
@@ -301,11 +311,24 @@ public final class CallStateEngine {
                 }
                 return;
             }
+            Integer ds = lastDriverState;
+            if (ds != null && ds == RilImsWire.CALL_STATE_HOLDING) {
+                SessionCallbacks cb = callbacks;
+                if (cb != null) {
+                    cb.onHeld();
+                }
+                return;
+            }
+            pendingHoldRequest = true;
+            pendingResumeRequest = false;
             rilClient.sendHold(idx, resp -> {
-                if (resp.error != 0 && !isTerminatedOrInvalid()) {
-                    SessionCallbacks cb = callbacks;
-                    if (cb != null) {
-                        cb.onHoldFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, resp.error, "hold_ril_err");
+                if (resp.error != 0) {
+                    pendingHoldRequest = false;
+                    if (!isTerminatedOrInvalid()) {
+                        SessionCallbacks cb = callbacks;
+                        if (cb != null) {
+                            cb.onHoldFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, resp.error, "hold_ril_err");
+                        }
                     }
                 }
             });
@@ -313,18 +336,31 @@ public final class CallStateEngine {
 
         public void resume() {
             int idx = callIndex;
-            if (idx <= 0 || isTerminatedOrInvalid()) {
+            if (idx <= 0 || isTerminatedOrInvalid() || sessionState != SESSION_STATE_ESTABLISHED) {
                 SessionCallbacks cb = callbacks;
                 if (cb != null && !isTerminatedOrInvalid()) {
-                    cb.onResumeFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, 0, "no_call_index");
+                    cb.onResumeFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, 0, "not_established");
                 }
                 return;
             }
+            Integer ds = lastDriverState;
+            if (ds != null && ds == RilImsWire.CALL_STATE_ACTIVE) {
+                SessionCallbacks cb = callbacks;
+                if (cb != null) {
+                    cb.onResumed();
+                }
+                return;
+            }
+            pendingResumeRequest = true;
+            pendingHoldRequest = false;
             rilClient.sendResume(idx, resp -> {
-                if (resp.error != 0 && !isTerminatedOrInvalid()) {
-                    SessionCallbacks cb = callbacks;
-                    if (cb != null) {
-                        cb.onResumeFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, resp.error, "resume_ril_err");
+                if (resp.error != 0) {
+                    pendingResumeRequest = false;
+                    if (!isTerminatedOrInvalid()) {
+                        SessionCallbacks cb = callbacks;
+                        if (cb != null) {
+                            cb.onResumeFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, resp.error, "resume_ril_err");
+                        }
                     }
                 }
             });
@@ -464,7 +500,17 @@ public final class CallStateEngine {
             if (raw == null) continue;
             String clean = RilImsWire.normalizeDialAddress(raw);
             if (clean.isEmpty()) return PROCESS_CALL_CSFB;
-            if (KNOWN_EMERGENCY_NUMBERS.contains(clean)) {
+            String emergencyCandidate = clean;
+            if (clean.regionMatches(true, 0, "sip:", 0, 4) || clean.regionMatches(true, 0, "sips:", 0, 5)) {
+                int start = clean.indexOf(':') + 1;
+                int at = clean.indexOf('@', start);
+                int semi = clean.indexOf(';', start);
+                int end = clean.length();
+                if (at >= 0 && at < end) end = at;
+                if (semi >= 0 && semi < end) end = semi;
+                emergencyCandidate = clean.substring(start, end).trim();
+            }
+            if (KNOWN_EMERGENCY_NUMBERS.contains(emergencyCandidate)) {
                 return PROCESS_CALL_CSFB;
             }
             // Route USSD / supplementary service MMI strings over CSFB since getUt() is null
@@ -639,10 +685,14 @@ public final class CallStateEngine {
         SessionCallbacks cb = target.callbacks;
         if (cb == null) return;
         cb.onSuppServiceReceived(info);
-        if (info.code == 2) {
-            cb.onHoldReceived();
-        } else if (info.code == 3) {
-            cb.onResumeReceived();
+        // Per 3GPP TS 27.007, codes 2 (remote hold) and 3 (remote retrieve) apply ONLY to MT (+CSSU, type == 1).
+        // Under MO (+CSSI, type == 0), code 2 is CALL_IS_WAITING and code 3 is CUG_CALL.
+        if (info.notificationType == 1) {
+            if (info.code == 2) {
+                cb.onHoldReceived();
+            } else if (info.code == 3) {
+                cb.onResumeReceived();
+            }
         }
     }
 
@@ -660,7 +710,7 @@ public final class CallStateEngine {
 
             synchronized (lock) {
                 session = boundSessions.get(dc.index);
-                if (session != null && isReplacedSessionForDriverCall(session, dc)) {
+                if (session != null && isReplacedSessionForDriverCall(session, dc, !pendingMoSessions.isEmpty())) {
                     boundSessions.remove(dc.index, session);
                     if (!session.isTerminatedOrInvalid()) {
                         replacedSessions.add(session);
@@ -717,7 +767,7 @@ public final class CallStateEngine {
                 }
                 if ((!session.locallyRejected && !session.locallyTerminating)
                         || dc.state == RilImsWire.CALL_STATE_END) {
-                    applyDriverCallTransition(session, dc);
+                    applyDriverCallTransition(session, dc, authoritativeSolicited);
                 }
             }
         }
@@ -762,7 +812,8 @@ public final class CallStateEngine {
         }
     }
 
-    private static boolean isReplacedSessionForDriverCall(SessionHandle session, RilImsWire.DriverCall dc) {
+    private static boolean isReplacedSessionForDriverCall(
+            SessionHandle session, RilImsWire.DriverCall dc, boolean hasPendingMo) {
         if (session.isTerminatedOrInvalid()) {
             return true;
         }
@@ -781,6 +832,23 @@ public final class CallStateEngine {
             if (session.locallyTerminating && !session.peerNumber.isEmpty() && !dc.number.isEmpty()
                     && !session.peerNumber.equals(dc.number)) {
                 return true;
+            }
+        }
+        if (!dc.isMt && dc.state == RilImsWire.CALL_STATE_DIALING) {
+            Integer prevState = session.lastDriverState;
+            if (prevState != null && (prevState == RilImsWire.CALL_STATE_ACTIVE
+                    || prevState == RilImsWire.CALL_STATE_HOLDING
+                    || prevState == RilImsWire.CALL_STATE_ALERTING)) {
+                return true;
+            }
+            if (session.locallyTerminating) {
+                if (hasPendingMo) {
+                    return true;
+                }
+                if (!session.peerNumber.isEmpty() && !dc.number.isEmpty()
+                        && !session.peerNumber.equals(dc.number)) {
+                    return true;
+                }
             }
         }
         return false;
@@ -813,16 +881,20 @@ public final class CallStateEngine {
         s.driverMetadataApplied = true;
     }
 
-    private void applyDriverCallTransition(SessionHandle s, RilImsWire.DriverCall dc) {
+    private void applyDriverCallTransition(SessionHandle s, RilImsWire.DriverCall dc, boolean authoritativeSolicited) {
         Integer prev = s.lastDriverState;
         boolean prevMpty = s.isMpty;
         applyDriverCallMetadata(s, dc);
         s.isMpty = dc.isMpty;
         s.lastDriverState = dc.state;
 
-        int audioDir = (!s.isMt && dc.state == RilImsWire.CALL_STATE_ALERTING && s.playLocalRingback)
-                ? RilImsWire.DIRECTION_INACTIVE
-                : RilImsWire.DIRECTION_SEND_RECEIVE;
+        int audioDir;
+        if (dc.state == RilImsWire.CALL_STATE_HOLDING
+                || (!s.isMt && dc.state == RilImsWire.CALL_STATE_ALERTING && s.playLocalRingback)) {
+            audioDir = RilImsWire.DIRECTION_INACTIVE;
+        } else {
+            audioDir = RilImsWire.DIRECTION_SEND_RECEIVE;
+        }
 
         switch (dc.state) {
             case RilImsWire.CALL_STATE_DIALING:
@@ -874,19 +946,29 @@ public final class CallStateEngine {
                 break;
             }
             case RilImsWire.CALL_STATE_ACTIVE: {
+                s.pendingResumeRequest = false;
                 if (cb != null) {
                     if (prev != null && prev == RilImsWire.CALL_STATE_HOLDING) {
                         cb.onResumed();
                     } else if (prev == null || prev != RilImsWire.CALL_STATE_ACTIVE) {
                         s.frameworkStartSignaled = true;
                         cb.onInitiated(s.audioQuality);
+                    } else if (authoritativeSolicited && s.pendingHoldRequest) {
+                        s.pendingHoldRequest = false;
+                        cb.onHoldFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, 0, "hold_no_transition");
                     }
                 }
                 break;
             }
             case RilImsWire.CALL_STATE_HOLDING: {
-                if ((prev == null || prev != RilImsWire.CALL_STATE_HOLDING) && cb != null) {
-                    cb.onHeld();
+                s.pendingHoldRequest = false;
+                if (cb != null) {
+                    if (prev == null || prev != RilImsWire.CALL_STATE_HOLDING) {
+                        cb.onHeld();
+                    } else if (authoritativeSolicited && s.pendingResumeRequest) {
+                        s.pendingResumeRequest = false;
+                        cb.onResumeFailed(RilImsWire.IMS_REASON_LOCAL_INTERNAL_ERROR, 0, "resume_no_transition");
+                    }
                 }
                 break;
             }

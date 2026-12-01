@@ -15,9 +15,13 @@ import android.telephony.TelephonyManager;
 import android.telephony.ims.ImsMmTelManager;
 import android.util.Log;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -44,9 +48,34 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
     private static final String PROP_FALLBACK_MODE = "persist.radio.fallbackmode";
     private static final String KEY_ROLLBACK_DISABLED = "rollback_disabled";
     private static final AtomicBoolean RADIO_CYCLE_IN_FLIGHT = new AtomicBoolean(false);
+    private static final ExecutorService BG_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "qcom-volte-bootstrap");
+        t.setDaemon(true);
+        return t;
+    });
 
     private static volatile String lastBootstrapSummary = "never";
     private static volatile boolean lastApplyComplete;
+
+    static void applyOverrideAsync(
+            Context context, final String trigger, final boolean force, final Runnable onDone) {
+        if (context == null) {
+            if (onDone != null) onDone.run();
+            return;
+        }
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        BG_EXECUTOR.execute(() -> {
+            try {
+                applyOverrideIfNeeded(appCtx, trigger, force);
+            } finally {
+                if (onDone != null) {
+                    try {
+                        onDone.run();
+                    } catch (Throwable ignored) { }
+                }
+            }
+        });
+    }
 
     static String getLastBootstrapSummary() {
         return lastBootstrapSummary;
@@ -81,7 +110,7 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
         if (context == null || intent == null) {
             return;
         }
-        String action = intent.getAction();
+        final String action = intent.getAction();
         if (!VolteStatusNotificationLogic.isAllowedBootstrapBroadcastAction(action)) {
             Log.w(TAG, "ignoring non-whitelisted broadcast action=" + action);
             return;
@@ -89,38 +118,62 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
         if (isBootstrapDisabled(context)) {
             return;
         }
-        if ("android.intent.action.MY_PACKAGE_REPLACED".equals(action)) {
-            applyOverrideIfNeeded(context, "rx:MY_PACKAGE_REPLACED", false);
-            VolteNotificationManager.onPackageReplacedAsync(context);
-            Qcom32VolteImsService.schedulePostEventNotificationSettle("rx:MY_PACKAGE_REPLACED");
-            if (!Qcom32VolteImsService.isFeatureBound()) {
-                startBootstrapWatcherQuietly(context);
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        if ("android.intent.action.SIM_STATE_CHANGED".equals(action)) {
+            final String ss = intent.getStringExtra("ss");
+            if ("ABSENT".equals(ss)) {
+                VolteNotificationManager.onSimAbsentAsync(appCtx);
+                return;
             }
+            if (!"LOADED".equals(ss) && !"READY".equals(ss) && !"IMSI".equals(ss)) {
+                return;
+            }
+            final PendingResult pending = goAsync();
+            BG_EXECUTOR.execute(() -> {
+                try {
+                    applyOverrideIfNeeded(appCtx, "rx:SIM_" + ss, false);
+                    startBootstrapWatcherQuietly(appCtx);
+                    Qcom32VolteImsService.schedulePostEventNotificationSettle("sim_" + ss);
+                } finally {
+                    if (pending != null) pending.finish();
+                }
+            });
             return;
         }
-        if ("android.intent.action.SIM_STATE_CHANGED".equals(action)) {
-            String ss = intent != null ? intent.getStringExtra("ss") : null;
-            if ("ABSENT".equals(ss)) {
-                VolteNotificationManager.onSimAbsentAsync(context);
-                return;
+        if ("android.intent.action.MY_PACKAGE_REPLACED".equals(action)) {
+            final PendingResult pending = goAsync();
+            BG_EXECUTOR.execute(() -> {
+                try {
+                    // Force refresh on package upgrade so newly added safety CarrierConfig keys take effect.
+                    applyOverrideIfNeeded(appCtx, "rx:MY_PACKAGE_REPLACED", true);
+                    VolteNotificationManager.onPackageReplacedAsync(appCtx);
+                    Qcom32VolteImsService.schedulePostEventNotificationSettle("rx:MY_PACKAGE_REPLACED");
+                    if (!Qcom32VolteImsService.isFeatureBound()) {
+                        startBootstrapWatcherQuietly(appCtx);
+                    }
+                } finally {
+                    if (pending != null) pending.finish();
+                }
+            });
+            return;
+        }
+        final PendingResult pending = goAsync();
+        BG_EXECUTOR.execute(() -> {
+            try {
+                applyOverrideIfNeeded(appCtx, "rx:" + action, false);
+                if ("android.intent.action.BOOT_COMPLETED".equals(action)
+                        || "android.intent.action.USER_UNLOCKED".equals(action)
+                        || "android.telephony.action.DEFAULT_SUBSCRIPTION_CHANGED".equals(action)) {
+                    VolteNotificationManager.evaluateNowAsync(appCtx, "rx:" + action, false);
+                    Qcom32VolteImsService.schedulePostEventNotificationSettle("rx:" + action);
+                }
+                if (!Qcom32VolteImsService.isFeatureBound()) {
+                    startBootstrapWatcherQuietly(appCtx);
+                }
+            } finally {
+                if (pending != null) pending.finish();
             }
-            if ("LOADED".equals(ss) || "READY".equals(ss) || "IMSI".equals(ss)) {
-                applyOverrideIfNeeded(context, "rx:SIM_" + ss, false);
-                startBootstrapWatcherQuietly(context);
-                Qcom32VolteImsService.schedulePostEventNotificationSettle("sim_" + ss);
-                return;
-            }
-        }
-        applyOverrideIfNeeded(context, "rx:" + action, false);
-        if ("android.intent.action.BOOT_COMPLETED".equals(action)
-                || "android.intent.action.USER_UNLOCKED".equals(action)
-                || "android.telephony.action.DEFAULT_SUBSCRIPTION_CHANGED".equals(action)) {
-            VolteNotificationManager.evaluateNowAsync(context, "rx:" + action, false);
-            Qcom32VolteImsService.schedulePostEventNotificationSettle("rx:" + action);
-        }
-        if (!Qcom32VolteImsService.isFeatureBound()) {
-            startBootstrapWatcherQuietly(context);
-        }
+        });
     }
 
     static String adminEnableAndApply(Context context) {
@@ -145,10 +198,21 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
     }
 
     private static void flushFilesystemQuietly() {
+        java.lang.Process p = null;
         try {
-            java.lang.Process p = new ProcessBuilder("/system/bin/sync").start();
-            p.waitFor(3, TimeUnit.SECONDS);
-        } catch (Throwable ignored) { }
+            p = new ProcessBuilder("/system/bin/sync").start();
+            if (!p.waitFor(3, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (p != null) {
+                try { p.getInputStream().close(); } catch (Throwable ignored) { }
+                try { p.getErrorStream().close(); } catch (Throwable ignored) { }
+                try { p.getOutputStream().close(); } catch (Throwable ignored) { }
+                if (p.isAlive()) p.destroyForcibly();
+            }
+        }
     }
 
     private static final String DEFAULT_PLATFORM_CARRIER_CONFIG_PKG = "com.android.carrierconfig";
@@ -253,16 +317,34 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
 
             PersistableBundle xmlBundle = new PersistableBundle(override);
             xmlBundle.putString(CARRIER_CONFIG_PKG_VERSION_KEY, pkgVer);
-            try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                xmlBundle.writeToStream(fos);
-                fos.flush();
-                try {
-                    fos.getFD().sync();
-                } catch (Throwable ignored) { }
+            try {
+                try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                    xmlBundle.writeToStream(fos);
+                    fos.flush();
+                    try {
+                        fos.getFD().sync();
+                    } catch (Throwable ignored) { }
+                }
+                if (!tmp.renameTo(target)) {
+                    tmp.delete();
+                    return "XML_RENAME_FAIL";
+                }
+            } catch (Throwable writeEx) {
+                try { tmp.delete(); } catch (Throwable ignored) { }
+                throw writeEx;
             }
-            if (!tmp.renameTo(target)) {
-                tmp.delete();
-                return "XML_RENAME_FAIL";
+            if (specificCarrierId >= 0) {
+                // Remove stale early-boot -1 (or old carrier-id) override XML for the same ICCID.
+                String iccidPrefix = "carrierconfig-" + platformPkg + "-override-" + iccid + "-";
+                File[] existing = dir.listFiles();
+                if (existing != null) {
+                    for (File f : existing) {
+                        String n = f.getName();
+                        if (n.startsWith(iccidPrefix) && n.endsWith(".xml") && !n.equals(fileName)) {
+                            f.delete();
+                        }
+                    }
+                }
             }
             boolean reloaded = triggerCarrierConfigReload(ccm, phoneId);
             return reloaded ? "XML_PERSISTED_OK" : "XML_PERSISTED_NO_RELOAD";
@@ -272,7 +354,23 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
         }
     }
 
-    private static int clearPersistentOverrideXmlFallback(CarrierConfigManager ccm, int[] subs) {
+    private static boolean fileReferencesOurPackage(File f) {
+        if (f == null || !f.isFile() || f.length() > 65536L) return false;
+        try (FileInputStream fis = new FileInputStream(f)) {
+            byte[] buf = new byte[(int) f.length()];
+            int off = 0;
+            int n;
+            while (off < buf.length && (n = fis.read(buf, off, buf.length - off)) > 0) {
+                off += n;
+            }
+            String text = new String(buf, 0, off, StandardCharsets.UTF_8);
+            return text.contains(PACKAGE_NAME);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static int clearOwnedOverrideXmlFiles(boolean deleteAllOverrides) {
         int deleted = 0;
         try {
             File dir = new File(PHONE_FILES_DIR);
@@ -280,7 +378,10 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
             if (files != null) {
                 for (File f : files) {
                     String n = f.getName();
-                    if (n.startsWith("carrierconfig-") && n.contains("-override-") && n.endsWith(".xml")) {
+                    boolean isOverrideXml = n.startsWith("carrierconfig-") && n.contains("-override-")
+                            && (n.endsWith(".xml") || n.endsWith(".xml.tmp"));
+                    if (!isOverrideXml) continue;
+                    if (deleteAllOverrides || fileReferencesOurPackage(f)) {
                         if (f.delete()) {
                             deleted++;
                         }
@@ -288,6 +389,11 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                 }
             }
         } catch (Throwable ignored) { }
+        return deleted;
+    }
+
+    private static int clearPersistentOverrideXmlFallback(CarrierConfigManager ccm, int[] subs) {
+        int deleted = clearOwnedOverrideXmlFiles(true);
         flushFilesystemQuietly();
         boolean triggeredAny = false;
         if (subs != null) {
@@ -316,7 +422,14 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                 CarrierConfigManager.KEY_CARRIER_VOLTE_PROVISIONED_BOOL, false);
         boolean defOn = bundle.getBoolean(
                 CarrierConfigManager.KEY_ENHANCED_4G_LTE_ON_BY_DEFAULT_BOOL, false);
-        return PACKAGE_NAME.equals(mmtelPkg) && avail && prov && defOn;
+        boolean emergImsFirst = bundle.getBoolean(
+                CarrierConfigManager.KEY_CARRIER_USE_IMS_FIRST_FOR_EMERGENCY_BOOL, true);
+        boolean vtAvail = bundle.getBoolean(
+                CarrierConfigManager.KEY_CARRIER_VT_AVAILABLE_BOOL, true);
+        boolean wfcAvail = bundle.getBoolean(
+                CarrierConfigManager.KEY_CARRIER_WFC_IMS_AVAILABLE_BOOL, true);
+        return PACKAGE_NAME.equals(mmtelPkg) && avail && prov && defOn
+                && !emergImsFirst && !vtAvail && !wfcAvail;
     }
 
     static synchronized String applyOverrideIfNeeded(Context context, String trigger, boolean force) {
@@ -366,17 +479,22 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                 if (!alreadyApplied) {
                     PersistableBundle override = buildVolteOverrideBundle();
                     String persistTag;
+                    boolean persistSucceeded;
                     if (overrideApiSafe) {
                         // Persist -override XML inside com.android.phone so CarrierConfigLoader
                         // restores it automatically on every boot when SIM reaches SIM_STATE_LOADED.
                         ccm.overrideConfig(subId, override, true);
                         persistTag = "PERSISTED_OK";
+                        persistSucceeded = true;
                     } else {
                         persistTag = applyPersistentOverrideXmlFallback(context, ccm, sm, subId, override);
+                        persistSucceeded = persistTag.startsWith("XML_PERSISTED_");
                     }
-                    wrotePersistent = true;
-                    boolean readbackOk = isVolteOverridePresent(ccm.getConfigForSubId(subId));
-                    if (!readbackOk) {
+                    if (persistSucceeded) {
+                        wrotePersistent = true;
+                    }
+                    boolean readbackOk = persistSucceeded && isVolteOverridePresent(ccm.getConfigForSubId(subId));
+                    if (persistSucceeded && !readbackOk) {
                         int maxAttempts = overrideApiSafe ? 10 : 25;
                         for (int attempt = 0; attempt < maxAttempts && !readbackOk; attempt++) {
                             try {
@@ -445,8 +563,10 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                         ccm.overrideConfig(subId, null, true);
                     }
                 }
+                // Also remove any orphaned org.octolab.qcom32ims override XMLs from swapped-out/absent SIMs.
+                int extraXml = clearOwnedOverrideXmlFiles(false);
                 flushFilesystemQuietly();
-                lastBootstrapSummary = trigger + ":cleared=" + subs.length;
+                lastBootstrapSummary = trigger + ":cleared=" + subs.length + ",orphan_xml=" + extraXml;
             } else {
                 int del = clearPersistentOverrideXmlFallback(ccm, subs);
                 lastBootstrapSummary = trigger + ":xml_cleared=" + del;
@@ -522,10 +642,21 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
             Log.w(TAG, "SystemProperties.set(" + PROP_FALLBACK_MODE + ") err=" + ex.getClass().getSimpleName());
         }
         if (!desired.equals(getSystemProperty(PROP_FALLBACK_MODE, "").trim())) {
+            java.lang.Process p = null;
             try {
-                java.lang.Process p = new ProcessBuilder("/system/bin/setprop", PROP_FALLBACK_MODE, desired).start();
-                p.waitFor(2, TimeUnit.SECONDS);
-            } catch (Throwable ignored) { }
+                p = new ProcessBuilder("/system/bin/setprop", PROP_FALLBACK_MODE, desired).start();
+                if (!p.waitFor(2, TimeUnit.SECONDS)) {
+                    p.destroyForcibly();
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (p != null) {
+                    try { p.getInputStream().close(); } catch (Throwable ignored) { }
+                    try { p.getErrorStream().close(); } catch (Throwable ignored) { }
+                    try { p.getOutputStream().close(); } catch (Throwable ignored) { }
+                    if (p.isAlive()) p.destroyForcibly();
+                }
+            }
         }
         return desired.equals(getSystemProperty(PROP_FALLBACK_MODE, "").trim());
     }
@@ -534,9 +665,15 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
         if (context == null || !RADIO_CYCLE_IN_FLIGHT.compareAndSet(false, true)) {
             return;
         }
-        final Context appCtx = context.getApplicationContext();
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         Thread t = new Thread(() -> {
             try {
+                try {
+                    if (Settings.Global.getInt(appCtx.getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0) {
+                        Log.i(TAG, "skip radio reload (" + reason + "): airplane mode on");
+                        return;
+                    }
+                } catch (Throwable ignored) { }
                 TelephonyManager tm = appCtx.getSystemService(TelephonyManager.class);
                 if (tm == null || tm.getCallState() != TelephonyManager.CALL_STATE_IDLE) {
                     Log.i(TAG, "skip radio reload (" + reason + "): call not idle");
@@ -545,8 +682,12 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                 TelephonyManager tmSub = tm.createForSubscriptionId(subId);
                 Method setPower = TelephonyManager.class.getMethod("setRadioPower", boolean.class);
                 Object offRes = setPower.invoke(tmSub, Boolean.FALSE);
-                Thread.sleep(1000L);
-                Object onRes = setPower.invoke(tmSub, Boolean.TRUE);
+                Object onRes = null;
+                try {
+                    Thread.sleep(1000L);
+                } finally {
+                    onRes = setPower.invoke(tmSub, Boolean.TRUE);
+                }
                 Log.i(TAG, "radio power reloaded fallbackmode (" + reason + ") off=" + offRes + " on=" + onRes);
                 Qcom32VolteImsService.schedulePostEventNotificationSettle("radio_reload_" + reason);
             } catch (Throwable ex) {
@@ -588,36 +729,52 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                         KEY_ORIG_GLOBAL_NET_MODE,
                         VolteStatusNotificationLogic.NETWORK_MODE_LTE_CDMA_EVDO_GSM_WCDMA);
                 if (prefs.contains(KEY_ORIG_GLOBAL_NET_MODE) && cr != null) {
-                    Settings.Global.putInt(cr, "preferred_network_mode", origMode);
+                    try {
+                        Settings.Global.putInt(cr, "preferred_network_mode", origMode);
+                    } catch (Exception ignored) { }
                     ed.remove(KEY_ORIG_GLOBAL_NET_MODE);
                     prefsChanged = true;
                 }
-                String subModeKey = KEY_ORIG_SUB_NET_MODE_PREFIX + subId;
-                if (prefs.contains(subModeKey) && cr != null) {
-                    int origSubMode = prefs.getInt(subModeKey, origMode);
-                    Settings.Global.putInt(
-                            cr, "preferred_network_mode" + subId, origSubMode >= 0 ? origSubMode : origMode);
-                    ed.remove(subModeKey);
-                    prefsChanged = true;
-                }
-                String origMaskKey = KEY_ORIG_NET_MASK_PREFIX + subId;
-                if (prefs.contains(origMaskKey)) {
-                    long origMask = prefs.getLong(origMaskKey, 0L);
-                    if (origMask > 0L) {
-                        tmSub.setPreferredNetworkTypeBitmask(origMask);
+                Map<String, ?> allSaved = prefs.getAll();
+                if (allSaved != null) {
+                    for (Map.Entry<String, ?> entry : allSaved.entrySet()) {
+                        String k = entry.getKey();
+                        if (k == null) continue;
+                        if (k.startsWith(KEY_ORIG_SUB_NET_MODE_PREFIX) && entry.getValue() instanceof Integer && cr != null) {
+                            try {
+                                int savedSubId = Integer.parseInt(k.substring(KEY_ORIG_SUB_NET_MODE_PREFIX.length()));
+                                int origSubMode = (Integer) entry.getValue();
+                                Settings.Global.putInt(
+                                        cr, "preferred_network_mode" + savedSubId, origSubMode >= 0 ? origSubMode : origMode);
+                            } catch (Exception ignored) { }
+                            ed.remove(k);
+                            prefsChanged = true;
+                        } else if (k.startsWith(KEY_ORIG_NET_MASK_PREFIX) && entry.getValue() instanceof Long) {
+                            try {
+                                int savedSubId = Integer.parseInt(k.substring(KEY_ORIG_NET_MASK_PREFIX.length()));
+                                long origMask = (Long) entry.getValue();
+                                if (SubscriptionManager.isValidSubscriptionId(savedSubId) && origMask > 0L) {
+                                    tm.createForSubscriptionId(savedSubId).setPreferredNetworkTypeBitmask(origMask);
+                                }
+                            } catch (Exception ignored) { }
+                            ed.remove(k);
+                            prefsChanged = true;
+                        }
                     }
-                    ed.remove(origMaskKey);
-                    prefsChanged = true;
                 }
                 boolean propRestored = false;
                 if (prefs.getBoolean(KEY_FALLBACK_MANAGED, false)) {
                     String origProp = prefs.getString(KEY_ORIG_FALLBACK_PROP, "");
-                    if (!origProp.equals(curProp)) {
-                        propRestored = writeFallbackModeProperty(origProp);
+                    boolean ok = origProp.equals(curProp);
+                    if (!ok) {
+                        ok = writeFallbackModeProperty(origProp);
+                        propRestored = ok;
                     }
-                    ed.remove(KEY_FALLBACK_MANAGED);
-                    ed.remove(KEY_ORIG_FALLBACK_PROP);
-                    prefsChanged = true;
+                    if (ok) {
+                        ed.remove(KEY_FALLBACK_MANAGED);
+                        ed.remove(KEY_ORIG_FALLBACK_PROP);
+                        prefsChanged = true;
+                    }
                 }
                 if (prefsChanged) {
                     ed.commit();
@@ -729,7 +886,9 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                     KEY_ORIG_GLOBAL_NET_MODE,
                     VolteStatusNotificationLogic.NETWORK_MODE_LTE_CDMA_EVDO_GSM_WCDMA);
             if (prefs.contains(KEY_ORIG_GLOBAL_NET_MODE) && cr != null) {
-                Settings.Global.putInt(cr, "preferred_network_mode", origGlobal);
+                try {
+                    Settings.Global.putInt(cr, "preferred_network_mode", origGlobal);
+                } catch (Exception ignored) { }
                 ed.remove(KEY_ORIG_GLOBAL_NET_MODE);
                 changed = true;
             }
@@ -738,20 +897,24 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
                     String k = entry.getKey();
                     if (k == null) continue;
                     if (k.startsWith(KEY_ORIG_SUB_NET_MODE_PREFIX) && entry.getValue() instanceof Integer && cr != null) {
-                        int subId = Integer.parseInt(k.substring(KEY_ORIG_SUB_NET_MODE_PREFIX.length()));
-                        int savedSub = (Integer) entry.getValue();
-                        Settings.Global.putInt(
-                                cr, "preferred_network_mode" + subId, savedSub >= 0 ? savedSub : origGlobal);
+                        try {
+                            int subId = Integer.parseInt(k.substring(KEY_ORIG_SUB_NET_MODE_PREFIX.length()));
+                            int savedSub = (Integer) entry.getValue();
+                            Settings.Global.putInt(
+                                    cr, "preferred_network_mode" + subId, savedSub >= 0 ? savedSub : origGlobal);
+                        } catch (Exception ignored) { }
                         ed.remove(k);
                         changed = true;
                     } else if (k.startsWith(KEY_ORIG_NET_MASK_PREFIX)
                             && entry.getValue() instanceof Long
                             && tm != null) {
-                        int subId = Integer.parseInt(k.substring(KEY_ORIG_NET_MASK_PREFIX.length()));
-                        long origMask = (Long) entry.getValue();
-                        if (SubscriptionManager.isValidSubscriptionId(subId) && origMask > 0L) {
-                            tm.createForSubscriptionId(subId).setPreferredNetworkTypeBitmask(origMask);
-                        }
+                        try {
+                            int subId = Integer.parseInt(k.substring(KEY_ORIG_NET_MASK_PREFIX.length()));
+                            long origMask = (Long) entry.getValue();
+                            if (SubscriptionManager.isValidSubscriptionId(subId) && origMask > 0L) {
+                                tm.createForSubscriptionId(subId).setPreferredNetworkTypeBitmask(origMask);
+                            }
+                        } catch (Exception ignored) { }
                         ed.remove(k);
                         changed = true;
                     }
@@ -759,10 +922,11 @@ public final class CarrierConfigBootstrapReceiver extends android.content.Broadc
             }
             if (prefs.getBoolean(KEY_FALLBACK_MANAGED, false)) {
                 String origProp = prefs.getString(KEY_ORIG_FALLBACK_PROP, "");
-                writeFallbackModeProperty(origProp);
-                ed.remove(KEY_FALLBACK_MANAGED);
-                ed.remove(KEY_ORIG_FALLBACK_PROP);
-                changed = true;
+                if (writeFallbackModeProperty(origProp)) {
+                    ed.remove(KEY_FALLBACK_MANAGED);
+                    ed.remove(KEY_ORIG_FALLBACK_PROP);
+                    changed = true;
+                }
             } else if ("9".equals(getSystemProperty(PROP_FALLBACK_MODE, "").trim())) {
                 writeFallbackModeProperty("");
             }

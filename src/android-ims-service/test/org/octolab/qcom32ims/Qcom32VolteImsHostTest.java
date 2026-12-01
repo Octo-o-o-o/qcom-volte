@@ -23,11 +23,11 @@ import org.passport.imsbridge.legacy.RegistrationObservation;
 import org.passport.imsbridge.legacy.ServiceStatusObservation;
 
 /**
- * Pure-Java JDK-17 host qualification suite for Qcom32VolteIms v2.3.
+ * Pure-Java JDK-17 host qualification suite for Qcom32VolteIms v2.14.
  *
- * Exercises the exact production bytecode of RilImsWire, RilImsCoreClient, and CallStateEngine,
- * cross-checks wire frames byte-for-byte against frozen org.passport.imsbridge.legacy codecs,
- * and verifies incoming Caller ID CLIP->OIR mapping, TOA=145 E.164 formatting, and mid-ring updates.
+ * Exercises the exact production bytecode of RilImsWire, RilImsCoreClient, CallStateEngine,
+ * QmiProbeSummaryParser, and VolteStatusNotificationLogic; cross-checks wire frames byte-for-byte
+ * against frozen org.passport.imsbridge.legacy codecs; and covers call-lifecycle regressions.
  */
 public final class Qcom32VolteImsHostTest {
     private static int assertions = 0;
@@ -54,6 +54,7 @@ public final class Qcom32VolteImsHostTest {
         testCallStateEngineLifecycles();
         testQmiProbeSummaryParserAndZeroPiiSanitizer();
         testStatusNotificationStateMachine();
+        testV214HardeningRegressions();
         System.out.println("PASS; assertions=" + assertions + "; forbidden_26_30=0");
     }
 
@@ -943,9 +944,12 @@ public final class Qcom32VolteImsHostTest {
         final AtomicInteger progressingCount = new AtomicInteger();
         final AtomicInteger initiatedCount = new AtomicInteger();
         final AtomicInteger heldCount = new AtomicInteger();
+        final AtomicInteger holdFailedCount = new AtomicInteger();
         final AtomicInteger resumedCount = new AtomicInteger();
+        final AtomicInteger resumeFailedCount = new AtomicInteger();
         final AtomicInteger holdReceivedCount = new AtomicInteger();
         final AtomicInteger resumeReceivedCount = new AtomicInteger();
+        final AtomicInteger suppSvcCount = new AtomicInteger();
         final AtomicInteger lastAudioQuality = new AtomicInteger(-1);
         final AtomicInteger lastAudioDirection = new AtomicInteger(-1);
         final AtomicInteger initFailedReason = new AtomicInteger(-1);
@@ -995,7 +999,9 @@ public final class Qcom32VolteImsHostTest {
         }
 
         @Override
-        public void onHoldFailed(int imsReasonCode, int vendorExtraCode, String message) { }
+        public void onHoldFailed(int imsReasonCode, int vendorExtraCode, String message) {
+            holdFailedCount.incrementAndGet();
+        }
 
         @Override
         public void onHoldReceived() {
@@ -1008,7 +1014,9 @@ public final class Qcom32VolteImsHostTest {
         }
 
         @Override
-        public void onResumeFailed(int imsReasonCode, int vendorExtraCode, String message) { }
+        public void onResumeFailed(int imsReasonCode, int vendorExtraCode, String message) {
+            resumeFailedCount.incrementAndGet();
+        }
 
         @Override
         public void onResumeReceived() {
@@ -1019,7 +1027,9 @@ public final class Qcom32VolteImsHostTest {
         public void onMultipartyStateChanged(boolean isMultiparty) { }
 
         @Override
-        public void onSuppServiceReceived(RilImsWire.SuppSvcInfo info) { }
+        public void onSuppServiceReceived(RilImsWire.SuppSvcInfo info) {
+            suppSvcCount.incrementAndGet();
+        }
     }
 
     private static final class TimeoutQueueStream {
@@ -1611,5 +1621,237 @@ public final class Qcom32VolteImsHostTest {
             rejectedBadIccid = true;
         }
         check(rejectedBadIccid, "path traversal in ICCID rejected");
+    }
+
+    private static void testV214HardeningRegressions() throws Exception {
+        // 1. M5: RFC 3966 tel: URI parameter stripping & sip: emergency CSFB defense
+        check("110".equals(RilImsWire.normalizeDialAddress("tel:110;phone-context=+86")),
+                "tel: URI parameters stripped cleanly before emergency check");
+        check("+8610010".equals(RilImsWire.normalizeDialAddress("tel:+86-10010;phone-context=ims.mnc001.mcc460")),
+                "tel: URI with phone-context strips parameter text");
+
+        // 2. M6: SDK-30 ImsReasonInfo constants & safe fail-cause mapping
+        check(RilImsWire.IMS_REASON_TIMEOUT_NO_ANSWER == 202, "SDK-30 CODE_TIMEOUT_NO_ANSWER == 202");
+        check(RilImsWire.IMS_REASON_SIP_SERVICE_UNAVAILABLE == 352, "SDK-30 CODE_SIP_SERVICE_UNAVAILABLE == 352");
+        check(RilImsWire.mapFailCauseToImsReason(RilImsWire.CALL_FAIL_CONGESTION, 0, false) == 352,
+                "CALL_FAIL_CONGESTION maps to SIP_SERVICE_UNAVAILABLE (352)");
+        check(RilImsWire.mapFailCauseToImsReason(RilImsWire.CALL_FAIL_INCOMPATIBILITY_DESTINATION, 0, false) == 340,
+                "INCOMPATIBILITY_DESTINATION maps to SIP_NOT_ACCEPTABLE (340)");
+        check(RilImsWire.mapFailCauseToImsReason(102, 0, false) == 202,
+                "Q.850 102 maps to TIMEOUT_NO_ANSWER (202), not LOCAL_ILLEGAL_STATE");
+        check(RilImsWire.mapFailCauseToImsReason(111, 0, false) == 0,
+                "Q.850 111 is not blindly passed through as LOCAL_POWER_OFF");
+        check(RilImsWire.mapFailCauseToImsReason(325, 0, false) == 363
+                        && RilImsWire.mapFailCauseToImsReason(326, 0, false) == 364,
+                "emergency temp/perm failures map to 363/364");
+        check(RilImsWire.mapFailCauseToImsReason(382, 0, false) == 149,
+                "HO_NOT_FEASIBLE maps to 149");
+        check(RilImsWire.mapFailCauseToImsReason(1012, 0, false) == 351,
+                "CALL_FAIL_SIP_Error maps to 351");
+
+        // 3. L4: Hyphenated EVS codec mapping
+        check(RilImsWire.mapCodecToAudioQuality("EVS-WB") == RilImsWire.AUDIO_QUALITY_EVS_WB
+                        && RilImsWire.mapCodecToAudioQuality("EVS-SWB") == RilImsWire.AUDIO_QUALITY_EVS_SWB
+                        && RilImsWire.mapCodecToAudioQuality("EVS-FB") == RilImsWire.AUDIO_QUALITY_EVS_FB,
+                "hyphenated EVS-WB/SWB/FB map cleanly");
+
+        // 4. M7 & M8: RAT sanitizer, baseband sanitizer & URI PII redaction
+        check("HSPA+".equals(QmiProbeSummaryParser.sanitizeNetworkType("HSPA+")), "HSPA+ accepted");
+        check("CDMA - EvDo rev. A".equals(QmiProbeSummaryParser.sanitizeNetworkType("CDMA - EvDo rev. A")),
+                "CDMA - EvDo rev. A accepted");
+        check("".equals(QmiProbeSummaryParser.sanitizeNetworkType("LTE12345")),
+                "RAT with 5+ digit run rejected");
+        check(".DI.4.0.1-00158-M8974AAAAANAZM-1".equals(
+                        RilImsWire.sanitizeBaseband(".DI.4.0.1-00158-M8974AAAAANAZM-1")),
+                "Passport runtime baseband preserved unmangled");
+        check("6.2.c2-00007-M8994FAAAANAZM-1.57690.1.60878.1".equals(
+                        RilImsWire.sanitizeBaseband("6.2.c2-00007-M8994FAAAANAZM-1.57690.1.60878.1")),
+                "Priv runtime baseband preserved unmangled");
+        check("".equals(RilImsWire.sanitizeBaseband("12345" + "678901")),
+                "numeric-only PII rejected by sanitizeBaseband");
+        String redactedUri = RilImsWire.redactPii("from sip:alice@ims.example to tel:+8610010");
+        check(!redactedUri.contains("alice") && !redactedUri.contains("10010")
+                        && redactedUri.contains("sip:<redacted>@ims.example"),
+                "redactPii redacts sip:/tel: user-parts");
+
+        // 5. M9: Priv venice RADIO_UNAVAILABLE & unprovisioned MODEM_CONFIG_INACTIVE notification copy
+        VolteStatusNotificationLogic.SessionState stVenice = new VolteStatusNotificationLogic.SessionState();
+        VolteStatusNotificationLogic.Decision dVeniceRadio = VolteStatusNotificationLogic.evaluate(
+                stVenice,
+                new VolteStatusNotificationLogic.EvalInput(
+                        "boot-venice", false, false, false, "", "", "venice", false, true, -1, true, 55_000L, true, false));
+        check(dVeniceRadio.action == VolteStatusNotificationLogic.Action.POST
+                        && dVeniceRadio.kind == VolteStatusNotificationLogic.Kind.RADIO_UNAVAILABLE
+                        && dVeniceRadio.body.contains("AAQ289")
+                        && !dVeniceRadio.body.contains("AAB982"),
+                "Priv venice RADIO_UNAVAILABLE mentions AAQ289, not AAB982");
+
+        VolteStatusNotificationLogic.Decision dUnprov = VolteStatusNotificationLogic.evaluate(
+                new VolteStatusNotificationLogic.SessionState(),
+                new VolteStatusNotificationLogic.EvalInput(
+                        "boot-unprov", false, false, true, "46001", "LTE", "wolverine", false, true, -1, true, 60_000L, false, true));
+        check(dUnprov.action == VolteStatusNotificationLogic.Action.POST
+                        && dUnprov.kind == VolteStatusNotificationLogic.Kind.MODEM_CONFIG_INACTIVE,
+                "qmiProbeAvailable=true with test_mode=-1 reports MODEM_CONFIG_INACTIVE");
+
+        // 6. H1, H2, H3, H4, M1, M2, L7 live CallStateEngine + RilImsCoreClient regressions
+        FakeRildServer server = new FakeRildServer(1001, 5999);
+        server.start();
+        final AtomicReference<CallStateEngine> engineRef = new AtomicReference<>();
+        final RilImsCoreClient client = new RilImsCoreClient(
+                server::transport,
+                new RilImsCoreClient.Listener() {
+                    @Override public void onBackendConnectionChanged(boolean connected, int peerPid) { }
+                    @Override public void onRegistrationAndCapabilityChanged(int reg, boolean voice, String summary) {
+                        CallStateEngine e = engineRef.get();
+                        if (e != null) e.updateModemRegistrationAndCapability(reg, voice);
+                    }
+                    @Override public void onCallListSnapshot(List<RilImsWire.DriverCall> calls, boolean auth) {
+                        CallStateEngine e = engineRef.get();
+                        if (e != null) e.onCallListSnapshot(calls, auth);
+                    }
+                    @Override public void onRingbackTone(boolean playLocal) { }
+                    @Override public void onSuppSvcNotification(RilImsWire.SuppSvcInfo info) {
+                        CallStateEngine e = engineRef.get();
+                        if (e != null) e.onSuppSvcNotification(info);
+                    }
+                    @Override public boolean hasLiveCalls() {
+                        CallStateEngine e = engineRef.get();
+                        return e != null && e.hasLiveCalls();
+                    }
+                    @Override public void onRadioUnavailable(int radioState) {
+                        CallStateEngine e = engineRef.get();
+                        if (e != null) e.onRadioUnavailable(radioState);
+                    }
+                    @Override public void onCallSyncError(int rilError) {
+                        CallStateEngine e = engineRef.get();
+                        if (e != null) e.onCallSyncError(rilError);
+                    }
+                    @Override public void onSafetyTick() {
+                        CallStateEngine e = engineRef.get();
+                        if (e != null) e.onSafetyTick();
+                    }
+                    @Override public void onDiagnosticLog(String redactedEvent) { }
+                },
+                300L, 4000L, 150L, 50L);
+        CallStateEngine engine = new CallStateEngine(client, (h, w) -> { });
+        engineRef.set(engine);
+
+        // M1: disconnected queryLastCallFailCause invokes callback EXACTLY ONCE (not twice!)
+        AtomicInteger failCauseCalls = new AtomicInteger();
+        client.queryLastCallFailCause((cause, err) -> failCauseCalls.incrementAndGet());
+        check(failCauseCalls.get() == 1, "disconnected queryLastCallFailCause fires callback exactly once");
+
+        client.start();
+        try {
+            long deadline = System.currentTimeMillis() + 3000L;
+            while (!engine.isVoiceImsReady() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20L);
+            }
+            check(engine.isVoiceImsReady(), "v214 test client registered");
+
+            // M5: emergency check for tel: URI with params and sip:110
+            check(engine.shouldProcessCall(new String[] { "tel:110;phone-context=+86" }, false)
+                            == CallStateEngine.PROCESS_CALL_CSFB,
+                    "tel:110;phone-context=+86 routed to CSFB");
+            check(engine.shouldProcessCall(new String[] { "sip:110@ims.mnc001.mcc460" }, false)
+                            == CallStateEngine.PROCESS_CALL_CSFB,
+                    "sip:110@... routed to CSFB");
+
+            // H2a: terminate() on IDLE unstarted session must NOT send REQ_8 (HANGUP_FOREGROUND_RESUME_BACKGROUND)
+            server.receivedReqIds.clear();
+            CallStateEngine.SessionHandle idleMo = engine.createOutgoingSession();
+            RecordingCallbacks idleCb = new RecordingCallbacks();
+            idleMo.setCallbacks(idleCb);
+            idleMo.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
+            check(idleCb.initFailedCount.get() == 1, "idle terminate fails start cleanly");
+            check(!server.receivedReqIds.contains(RilImsWire.REQ_HANGUP_FOREGROUND_RESUME_BACKGROUND),
+                    "idle terminate never sends REQ_8");
+
+            // H2b: duplicate terminate() on pending unbound MO sends REQ_8 at most ONCE
+            server.dropDialReply = true;
+            CallStateEngine.SessionHandle unboundMo = engine.createOutgoingSession();
+            RecordingCallbacks unboundCb = new RecordingCallbacks();
+            unboundMo.setCallbacks(unboundCb);
+            unboundMo.startOutgoing("10010", 0, RilImsWire.IMS_CALL_DOMAIN_PS);
+            Thread.sleep(30L);
+            server.receivedReqIds.clear();
+            unboundMo.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
+            unboundMo.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
+            Thread.sleep(80L);
+            int req8Count = 0;
+            for (int rid : new ArrayList<>(server.receivedReqIds)) {
+                if (rid == RilImsWire.REQ_HANGUP_FOREGROUND_RESUME_BACKGROUND) req8Count++;
+            }
+            check(req8Count == 1, "duplicate terminate() on unbound MO sends REQ_8 only once, got " + req8Count);
+            server.dropDialReply = false;
+
+            // H3 + H4 + L7: Hold audio direction, MO +CSSI code 2 vs MT +CSSU code 2, hold/resume no-op fail
+            server.req6DelayMs = 5000L;
+            CallStateEngine.SessionHandle mo1 = engine.createOutgoingSession();
+            RecordingCallbacks cb1 = new RecordingCallbacks();
+            mo1.setCallbacks(cb1);
+            mo1.startOutgoing("10010", 0, RilImsWire.IMS_CALL_DOMAIN_PS);
+            engine.onCallListSnapshot(Collections.singletonList(new RilImsWire.DriverCall(
+                    1, RilImsWire.CALL_STATE_ACTIVE, 129, false, false, true, "10010", 0, "", 0,
+                    RilImsWire.IMS_CALL_TYPE_VOICE, RilImsWire.IMS_CALL_DOMAIN_PS, 1, 0,
+                    Collections.singletonList("Codec=AMR_WB"), null)), true);
+            check(cb1.initiatedCount.get() == 1, "mo1 active");
+
+            // H4: MO (+CSSI, notificationType=0) code 2 must NOT trigger onHoldReceived()
+            engine.onSuppSvcNotification(new RilImsWire.SuppSvcInfo(0, 2, 1, 0, "", 1, ""));
+            check(cb1.suppSvcCount.get() == 1 && cb1.holdReceivedCount.get() == 0,
+                    "MO +CSSI code 2 (CALL_IS_WAITING) does not trigger onHoldReceived");
+            // MT (+CSSU, notificationType=1) code 2 DOES trigger onHoldReceived()
+            engine.onSuppSvcNotification(new RilImsWire.SuppSvcInfo(1, 2, 1, 0, "", 1, ""));
+            check(cb1.holdReceivedCount.get() == 1, "MT +CSSU code 2 triggers onHoldReceived");
+
+            // H3: hold() when modem keeps call ACTIVE resolves with onHoldFailed() instead of wedging ImsCall
+            mo1.hold();
+            engine.onCallListSnapshot(Collections.singletonList(new RilImsWire.DriverCall(
+                    1, RilImsWire.CALL_STATE_ACTIVE, 129, false, false, true, "10010", 0, "", 0,
+                    RilImsWire.IMS_CALL_TYPE_VOICE, RilImsWire.IMS_CALL_DOMAIN_PS, 1, 0,
+                    Collections.singletonList("Codec=AMR_WB"), null)), true);
+            check(cb1.holdFailedCount.get() == 1, "hold() without state transition signals onHoldFailed");
+
+            // L7: CALL_STATE_HOLDING advertises DIRECTION_INACTIVE; calling hold() while already HOLDING replies onHeld()
+            engine.onCallListSnapshot(Collections.singletonList(new RilImsWire.DriverCall(
+                    1, RilImsWire.CALL_STATE_HOLDING, 129, false, false, true, "10010", 0, "", 0,
+                    RilImsWire.IMS_CALL_TYPE_VOICE, RilImsWire.IMS_CALL_DOMAIN_PS, 1, 0,
+                    Collections.singletonList("Codec=AMR_WB"), null)), true);
+            check(cb1.heldCount.get() == 1 && cb1.lastAudioDirection.get() == RilImsWire.DIRECTION_INACTIVE,
+                    "HOLDING advertises DIRECTION_INACTIVE");
+            mo1.hold();
+            check(cb1.heldCount.get() == 2, "hold() when already HOLDING immediately emits onHeld()");
+
+            // H1: MO-replaces-MO same-callIndex reuse after hangup + quick redial
+            mo1.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
+            CallStateEngine.SessionHandle mo2 = engine.createOutgoingSession();
+            RecordingCallbacks cb2 = new RecordingCallbacks();
+            mo2.setCallbacks(cb2);
+            mo2.startOutgoing("10086", 0, RilImsWire.IMS_CALL_DOMAIN_PS);
+            engine.onCallListSnapshot(Collections.singletonList(new RilImsWire.DriverCall(
+                    1, RilImsWire.CALL_STATE_DIALING, 129, false, false, true, "10086", 0, "", 0,
+                    RilImsWire.IMS_CALL_TYPE_VOICE, RilImsWire.IMS_CALL_DOMAIN_PS, 1, 0,
+                    Collections.singletonList("Codec=AMR_WB"), null)), true);
+            check(cb1.terminatedCount.get() == 1, "old terminating MO1 cleanly closed on same-index MO2 DIALING");
+            check(mo2.getCallIndex() == 1 && cb2.progressingCount.get() == 1,
+                    "new MO2 binds immediately to reused index 1 instead of stalling");
+            server.req6DelayMs = 0L;
+
+            // M2: UNSOL_RADIO_STATE_CHANGED(RADIO_STATE_OFF) drops reg and suppresses periodic polling
+            server.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED,
+                    new RilImsWire.ProtoWriter().varint(1, RilImsWire.RADIO_STATE_OFF).toByteArray());
+            Thread.sleep(80L);
+            check(!engine.isVoiceImsReady() && cb2.terminatedCount.get() + cb2.initFailedCount.get() == 1,
+                    "RADIO_STATE_OFF drops voice readiness and cleans live call");
+            server.receivedReqIds.clear();
+            Thread.sleep(450L);
+            check(!server.receivedReqIds.contains(RilImsWire.REQ_IMS_REGISTRATION_STATE),
+                    "RADIO_STATE_OFF suppresses periodic REQ_1 polling");
+        } finally {
+            client.stop();
+            server.closeServer();
+        }
     }
 }

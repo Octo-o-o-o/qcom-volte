@@ -11,7 +11,7 @@
 >
 > **基带写入有风险。** 修改前独立备份本机 modem EFS（如 `modemst1`、`modemst2`、`fsg`），将备份保存在手机之外，风险自负。当前工具自动保存的是 EFS 检查日志和哈希，**不是可完整回灌的原始备份**；回滚执行固定/对称清理，不保证恢复每机原值。请核实自己的恢复方案。
 >
-> **v1.2.4-r1 及更早版本缺少未验证机型门禁**（仍允许对未经验证的版本一键写入），且 **v1.2.4-r1 / v1.2.5-r1 会误判拦截真机 `.DI.4.0.1` 运行时基带串与非 Root 只读体检**；请升级至 `v2.0.3-r1`，勿用旧版在未验证机型上写入。
+> **v1.2.4-r1 及更早版本缺少未验证机型门禁**（仍允许对未经验证的版本一键写入），**v1.2.4-r1 / v1.2.5-r1 会误判拦截真机 `.DI.4.0.1` 运行时基带串与非 Root 只读体检**，且 **v2.0.0-r1–v2.0.3-r1 的 Priv ARM64 PIE 二进制缺少 `PT_INTERP`**；请升级至 `v2.0.4-r1`，勿用旧版在未验证机型上写入。
 
 ## 验证范围
 
@@ -30,7 +30,7 @@
 
 1. 插入已开通 VoLTE 的手机卡，在手机「设置 → 系统 → 开发者选项」中打开 **USB 调试** 和 **Root 调试**；
 2. 提前在手机外做好独立基带备份，再连电脑打开 Windows 一键版（或命令行），先点 **「1. 检查状态」** 再点 **「2. 一键开启 VoLTE」**；
-3. 如果您的 Android 12 社区系统已经自带了 VoLTE（内置 `com.passport.volte` 或原生集成官方 `org.octolab.qcom32ims`），软件会自动识别当前版本与是否已经正常通话：已正常则提示无需重复操作，还没开基带可一键选 **「方式 A：只开启基带」**，想体验官方最新版 v2.13 也可随时 **零基带写入平滑升级或一键切回系统内置版**。
+3. 如果您的 Android 12 社区系统已经自带了 VoLTE（内置 `com.passport.volte` 或原生集成官方 `org.octolab.qcom32ims`），软件会自动识别当前版本与是否已经正常通话：已正常则提示无需重复操作，还没开基带可一键选 **「方式 A：只开启基带」**，想体验官方最新版 v2.14 也可随时 **零基带写入平滑升级或一键切回系统内置版**。
 
 默认仅对已验证的 **Passport `wolverine`**（Android 11 / 12，API 30–32）与 **Priv `venice`**（Android 11，API 30）开放一键开启；其他 Passport 代号（`oslo`、`wichita`、`keian`、`wseries`、`windermere`）默认只读保护（保留回滚与 CLI 双确认实验入口），其他高通老旗舰提供 100% 只读体检与 `.agents/skills/qcom-volte/` AI 适配向导。
 
@@ -39,7 +39,8 @@ python3 cli/volte_ctl.py status                           # 只读检查当前�
 python3 cli/volte_ctl.py inspect-device                   # 100% 只读机型体检
 python3 cli/volte_ctl.py deploy                           # 自动匹配 Passport / Priv 开启 VoLTE（需先独立备份）
 python3 cli/volte_ctl.py deploy --efs-only                # 系统已自带 VoLTE：只开启基带，复用系统内置版
-python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims # 系统已自带 VoLTE：开启基带并切换官方 v2.13
+python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims # 系统已自带 VoLTE：开启基带并切换官方 v2.14
+python3 cli/volte_ctl.py upgrade-apk --reboot             # 零基带写入：原位升级官方 v2.14 并重启验证
 python3 cli/volte_ctl.py restore-rom-ims                  # 零基带写入：卸载官方版并一键切回系统内置版
 python3 cli/volte_ctl.py rollback                         # 卸载并按机型执行固定 / 对称基带清理
 python3 cli/gui.py                                        # 启动图形界面
@@ -47,29 +48,30 @@ python3 cli/gui.py                                        # 启动图形界面
 
 开启成功后可卸载手机端状态 App **Qcom VoLTE**（`org.octolab.qcom32volte`）并关闭 Root 调试；请保留后台服务 **Qcom VoLTE IMS**（`org.octolab.qcom32ims`）。完整说明见 [安装与回滚](docs/guide/INSTALL_AND_ROLLBACK.md)。
 
-## v2.0.3-r1：全链路通话生命周期硬化与挂断/拒接卡死防线（`QcomVolteIms` v2.13）
+## v2.0.4-r1：全仓深度审计修复、Priv ARM64 `PT_INTERP` 根治与 `QcomVolteIms` v2.14 安全硬化
 
-- **延续并全面加固 `v2.12` 拒接来电修复**：在 `v2.12` 将拒接来电改为按 AOSP/CAF 契约上报 `callSessionTerminated(143, LOCAL_CALL_DECLINE)` 的基础上，`v2.13` 针对整个 IMS 通话生命周期与 AOSP 框架竞态完成 7 项深度加固：
-  1. **关闭 AOSP `ImsManager.takeCall()` 早断竞态窗口**：来电在 `setListener()` 刚绑定、但 `ImsPhoneCallTracker.addConnection()` 尚未挂载前的 ~2ms 窗口内，若远端提前挂断不再 0ms 立即丢弃终止回调，而是延迟 250ms 安全投递（本机主动拒接/挂断仍 0ms 立即完成）；
-  2. **挂断看门狗重试与兜底终止**：全部通话超时改用单调时钟（免疫 NTP/基带对时跳变）；已发起挂断/拒接的通话 2.5 秒未结束时自动重试一次 `REQ_HANGUP`，6 秒仍滞留或 `GET_CURRENT_CALLS` 报错时强制终止清理，防止 `DISCONNECTING` 无按钮界面永久锁死；
-  3. **在途快照防复活与同 `callIndex` 复用隔离**：屏蔽已发起本地挂断/拒接后的过期 `ALERTING`/`ACTIVE` 快照避免界面复活；基带跨方向或跨呼叫复用同一 `callIndex` 时自动结束旧会话、隔离新会话；取消的未绑定去电在 10 秒内若冒出孤儿呼出则自动挂断，且多通保持场景下未绑定去电超时不再受 `calls.isEmpty()` 误阻；
-  4. **RIL 挂起请求超时回收与即时唤醒**：所有 RIL 请求增加截止时间回收（`REQ_HANGUP`/`REQ_LAST_CALL_FAIL_CAUSE` ≤6s，其余 ≤10s），丢包永不卡死 `callSyncInFlight` / `regPollInFlight`；全部通话控制指令即时唤醒读线程（零待机额外唤醒）；
-  5. **基带异常与 `EINTR` 防护**：监听 `UNSOL_RADIO_STATE_CHANGED`（非 `ON` 如 modem SSR / 飞行模式）与服务 `onDestroy()` 主动清理在途通话；`LocalSocketTransport` 对 `Os.poll` `EINTR` 重试而非断链掉线；
-  6. **全链路拒接原因与 Binder 异常隔离**：补齐 `SIP_BUSY`/`LOW_BATTERY`/`BLACKLISTED_CALL_ID` 拒接码映射，阻止已终止会话误发 `hold`/`resume`/`DTMF`，包裹 `notifyIncomingCall` 与所有回调 Binder 调用防止主线程崩溃。
-- **验证边界说明**：`v2.12` / `v2.13` 全部通话生命周期修复已通过反编译真机 `telephony-common.jar` / `ImsCall` / `ImsManager`、历史实机 logcat 复盘及完整离线主机回归单测验证，**待受影响用户真机实测确认**；全部 6 个基带原生二进制与签名证书零变动，已激活用户（含银色版 `oslo`）可直接零基带写入安装 `QcomVolteIms-2.13-r1-platform.apk` 并重启一次生效。
+- **根治 Priv ARM64 关键缺陷与基带回滚安全加固**（Passport 32 位 `pp_regconfig_provision_v6` 与 `libimsa_probe.so` 零改动、SHA-256 100% 字节一致）：
+  1. **修复 ARM64 PIE 缺少 `PT_INTERP`（`v2.0.0-r1`–`v2.0.3-r1` 必现 `SIGSEGV 139`）**：修正 `cli/build_all.py` 链接符号 `-Wl,-u,priv_arm64_interpreter` 并新增构建期 ELF `PT_INTERP` 与 Multi-ABI APK 双架构核验；
+  2. **修复只读探针 `imsa_probe_arm64_main.c --probe-pdc-wds` 误发写消息 ID**：`WDS_CREATE_PROFILE (0x0027)` / `PDC_SET_SELECTED_CONFIG (0x0023)` 修正为纯只读 `0x002A` / `0x0022` / `0x0024`，并改为三态原子 RX 环形缓冲；
+  3. **Priv 回滚安全化**：移除回滚误写 `/data/ps_sys_data_configurations.txt`（`cmnet`），在失败分支自动触发回滚，新增 `--delete-ims-profile` 并在 `--rollback-venice-volte` 之前执行（由 `EFS_SYNC` 统一落盘），禁用危险 `--imss-enable-volte` (`0x0053`)，修复 DIAG F3 同读包误报坏 CRC；
+- **Android `QcomVolteIms` `v2.14`、`QcomVolteManager` `v2.0.4-r1`、桌面 CLI/GUI 与 AI 技能全栈加固**：
+  4. **权限与通话状态机防线**：为 `VolteStatusProvider` 新增调用方白名单（`UID 0/1000/1001/2000` 及官方包），修复 `VolteAdminReceiver` 未知 `op` 越权并迁出主线程，修复去电复拨同 `callIndex` 复用、空闲会话误发 `REQ_8`、未实现 `merge()`/`update()` 锁死 `ImsCall`、MO `+CSSI` 误报远端保持、`STATE_LOCK` 持有 14 秒 QMI 阻塞及 `redactPii()` 破坏基带串等问题；
+  5. **Manager App 与桌面端跨架构防误推**：修复手机端在 Priv 上误执行 32 位探针及误报 `imsqmidaemon` 冲突；桌面 CLI/GUI 改为按实机动态解析并硬拦截跨架构二进制推送；
+  6. **技能、文档与官网全量修正**：修正 `ai_device_helper.py` Priv SDK 路由/预检顺序/Windows `cp1252` 编码、`rom-integration` overlay 归属包、`MSM8974_PORTING_GUIDE` 路径与官网语言切换循环/CSP/对比度问题。
+- **验证边界说明**：Passport 32 位原生二进制与签名证书零变动；Priv 64 位原生 C 修复、`QcomVolteIms` `v2.14`、`QcomVolteManager` `v2.0.4-r1` 及桌面/网站更新已通过全量宿主机单测（C 629 项 + IMS 257 项 + Manager 169 项 + CLI/Skill/官网全绿）与 ELF 字节核验，**待实机硬件复核确认**。
 
-## v2.0.3-r1 下载
+## v2.0.4-r1 下载
 
 每个文件均提供独立的 `.sha256` 校验文件。
 
 | 文件 | R2 镜像 (`qcom-downloads.octoooo.com`) | GitHub Release |
 | --- | --- | --- |
-| Windows EXE | [下载](https://qcom-downloads.octoooo.com/v2.0.3-r1/qcom-volte-2.0.3-r1-windows-x64.exe) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.3-r1/qcom-volte-2.0.3-r1-windows-x64.exe.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/qcom-volte-2.0.3-r1-windows-x64.exe) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/qcom-volte-2.0.3-r1-windows-x64.exe.sha256) |
-| Manager APK | [下载](https://qcom-downloads.octoooo.com/v2.0.3-r1/QcomVolteManager-2.0.3-r1.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.3-r1/QcomVolteManager-2.0.3-r1.apk.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/QcomVolteManager-2.0.3-r1.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/QcomVolteManager-2.0.3-r1.apk.sha256) |
-| Multi-ABI IMS APK 2.13 | [下载](https://qcom-downloads.octoooo.com/v2.0.3-r1/QcomVolteIms-2.13-r1-platform.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.3-r1/QcomVolteIms-2.13-r1-platform.apk.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/QcomVolteIms-2.13-r1-platform.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/QcomVolteIms-2.13-r1-platform.apk.sha256) |
-| 便携包 | [下载](https://qcom-downloads.octoooo.com/v2.0.3-r1/qcom-volte-2.0.3-r1-portable.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.3-r1/qcom-volte-2.0.3-r1-portable.zip.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/qcom-volte-2.0.3-r1-portable.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/qcom-volte-2.0.3-r1-portable.zip.sha256) |
-| 源码包 | [下载](https://qcom-downloads.octoooo.com/v2.0.3-r1/qcom-volte-2.0.3-r1-source.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.3-r1/qcom-volte-2.0.3-r1-source.zip.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/qcom-volte-2.0.3-r1-source.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/qcom-volte-2.0.3-r1-source.zip.sha256) |
-| 全部校验和 | [SHA256SUMS.txt](https://qcom-downloads.octoooo.com/v2.0.3-r1/SHA256SUMS.txt) | [SHA256SUMS.txt](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.3-r1/SHA256SUMS.txt) |
+| Windows EXE | [下载](https://qcom-downloads.octoooo.com/v2.0.4-r1/qcom-volte-2.0.4-r1-windows-x64.exe) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.4-r1/qcom-volte-2.0.4-r1-windows-x64.exe.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/qcom-volte-2.0.4-r1-windows-x64.exe) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/qcom-volte-2.0.4-r1-windows-x64.exe.sha256) |
+| Manager APK | [下载](https://qcom-downloads.octoooo.com/v2.0.4-r1/QcomVolteManager-2.0.4-r1.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.4-r1/QcomVolteManager-2.0.4-r1.apk.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/QcomVolteManager-2.0.4-r1.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/QcomVolteManager-2.0.4-r1.apk.sha256) |
+| Multi-ABI IMS APK 2.14 | [下载](https://qcom-downloads.octoooo.com/v2.0.4-r1/QcomVolteIms-2.14-r1-platform.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.4-r1/QcomVolteIms-2.14-r1-platform.apk.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/QcomVolteIms-2.14-r1-platform.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/QcomVolteIms-2.14-r1-platform.apk.sha256) |
+| 便携包 | [下载](https://qcom-downloads.octoooo.com/v2.0.4-r1/qcom-volte-2.0.4-r1-portable.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.4-r1/qcom-volte-2.0.4-r1-portable.zip.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/qcom-volte-2.0.4-r1-portable.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/qcom-volte-2.0.4-r1-portable.zip.sha256) |
+| 源码包 | [下载](https://qcom-downloads.octoooo.com/v2.0.4-r1/qcom-volte-2.0.4-r1-source.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.4-r1/qcom-volte-2.0.4-r1-source.zip.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/qcom-volte-2.0.4-r1-source.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/qcom-volte-2.0.4-r1-source.zip.sha256) |
+| 全部校验和 | [SHA256SUMS.txt](https://qcom-downloads.octoooo.com/v2.0.4-r1/SHA256SUMS.txt) | [SHA256SUMS.txt](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.4-r1/SHA256SUMS.txt) |
 
 ## 本地验证
 
@@ -88,9 +90,3 @@ cd website && npm test
 ## 许可
 
 源码可见：适用 [PolyForm Noncommercial 1.0.0](LICENSE)，商业授权另行提供，详见 [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)。
-
-## v1.2.6-r1 (2026-11-15)
-
-- 修复 `v1.2.4-r1` / `v1.2.5-r1` 基带门禁误判：已验证 `wolverine` 真机在 Android 11 运行时上报 `gsm.version.baseband=.DI.4.0.1-00158-M8974AAAAANAZM-1`（不含 `MPSS.` 前缀），CLI、GUI/EXE、Manager APK 与 AI 辅助工具现统一校验 `DI.4.0.1` + `AAAAANAZM`，并在 Root 部署时继续强制校验 `/firmware/image/contents.txt` 的 `build_id:AAB982`（拦截 `DI.2.0.1`、`AAA*` 与缺失容器标识）。
-- 修复非 Root 只读体检假阴性：未开启 ADB Root 或无本机 `su` 时，若运行时基带属性已匹配 `DI.4.0.1` / `AAAAANAZM`，只读体检提示开启 Root 后核验 `AAB982` 容器，不再误报基带不兼容；补充 `/dev/diag` 回滚超时/不可达时的 `AAB982` `NON-HLOS.bin` 与手机外 EFS 备份恢复指引。
-- 延续 `v1.2.5-r1` 默认只读门禁与验证口径：`oslo`、`wichita`、`keian`、`wseries`、`windermere` 默认只读（保留回滚）；仅一台联通 46001 `wolverine` 完成通话实测，电信仅验证 LTE 与 IMS 注册（通话未测），移动未测，IMS 短信未实现，紧急呼叫不支持；固定回滚不保证恢复原值，`v1.2.4-r1` 及更早版本仍允许未验证版本一键写入，请升级至 `v1.2.6-r1`。

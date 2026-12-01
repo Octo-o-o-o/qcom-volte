@@ -22,7 +22,7 @@ This project is source-available (PolyForm Noncommercial 1.0.0; commercial licen
 - **BlackBerry Priv (`venice` / `STV100`, 64-bit `MSM8992`, LineageOS 18.1 Android 11, `AAQ289` / `MPSS.BO.2.6`)**: One `venice` unit live-verified with China Unicom `46001` (`SIP/2.0 200 OK`, `QMI_IMSA reg_status=2, voip=2, voip_rat=1`, Multi-ABI Fat APK `mImsRegistered=true`, unattended cold reboot, 5.1 s airplane-mode recovery) and **live MO/MT voice calls confirmed on China Unicom `46001` and China Telecom `46003`/`46011`**; China Mobile `46000` IMS config is ready and pending live SIM confirmation.
 - **Shared Boundaries**: SMS over IMS is not implemented. Emergency calls are unsupported and uncertified; keep another phone. VoWiFi, video, supplementary services and non-Chinese carriers are unsupported or untested.
 
-EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证: `oslo`, `wichita`, `keian`, `wseries` and `windermere` default to read-only. CLI baseband writes require `--experimental-unverified-edition` plus typed confirmation or `--i-understand-unverified-baseband-write`. GUI and Android manager do not activate them; Passport rollback remains available. Non-verified baseband writes are blocked. `v1.2.4-r1` and earlier do not contain this gate or the claims corrections and still allow one-click writes on `oslo`, `wichita` and `keian`; `v1.2.4-r1` and `v1.2.5-r1` also falsely reject the verified `wolverine` runtime baseband string `.DI.4.0.1-00158-M8974AAAAANAZM-1`; upgrade to `v2.0.3-r1` or later.
+EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证: `oslo`, `wichita`, `keian`, `wseries` and `windermere` default to read-only. CLI baseband writes require `--experimental-unverified-edition` plus typed confirmation or `--i-understand-unverified-baseband-write`. GUI and Android manager do not activate them; Passport rollback remains available. Non-verified baseband writes are blocked. `v1.2.4-r1` and earlier do not contain this gate or the claims corrections and still allow one-click writes on `oslo`, `wichita` and `keian`; `v1.2.4-r1` and `v1.2.5-r1` also falsely reject the verified `wolverine` runtime baseband string `.DI.4.0.1-00158-M8974AAAAANAZM-1`; `v2.0.0-r1`–`v2.0.3-r1` ARM64 Priv PIE binaries (`libimsa_probe_arm64.so`, `venice_qmi_ctl_arm64`) were missing `PT_INTERP`; upgrade to `v2.0.4-r1` or later.
 
 Make an independent EFS backup and keep it off-device. Automatic inspection logs contain hashes, not restorable original bytes. Fixed rollback does not guarantee recovery of original values.
 
@@ -30,7 +30,7 @@ Make an independent EFS backup and keep it off-device. Automatic inspection logs
 1. **Generic Multi-ABI Android 11 / 12 IMS Stack (~85%)**: Multi-ABI Fat `QcomVolteIms` APK (`org.octolab.qcom32ims`, embedding both `armeabi-v7a` and `arm64-v8a` `libimsa_probe.so`, `UID 1001`, zero `<uses-permission>`) + `QcomVolteManager` APK (`org.octolab.qcom32volte`) + `/dev/diag` EFS2 codecs.
 2. **Hardware-Guarded Modem EFS Profiles (~15%)**:
    - `devices/blackberry-passport-wolverine/profile.json` (`MSM8974` ARM32): Stage 6A Hexagon DCM (`pp_regconfig_provision_v6`, 54 items, `mode=0` USIM dynamic discovery, 789B `IPV4V6` `/pdp_profiles/profile4`, deterministic `--rollback-all`).
-   - `devices/blackberry-priv-venice/profile.json` (`MSM8992` ARM64): `MPSS.BO.2.6` Standalone Hexagon DCM (`venice_efs_provision_arm64` + `venice_qmi_ctl_arm64`, 53 EFS items + WDS `Profile3` + `QMI_DSD` APN mapping + `/data/ps_sys_data_configurations.txt` + symmetric `--rollback-venice-volte`). **CRITICAL**: On `MPSS.BO.2.6`, `qp_ims_config[3]` is the OMA-DM disabled mask and MUST remain `0x00`; **NEVER send `QMI_IMSS 0x0053`** on Priv (it writes `0x0d` and sets `dm_volte_disabled=1`).
+   - `devices/blackberry-priv-venice/profile.json` (`MSM8992` ARM64): `MPSS.BO.2.6` Standalone Hexagon DCM (`venice_efs_provision_arm64` + `venice_qmi_ctl_arm64`, 53 EFS items + WDS `Profile3` + `QMI_DSD` APN mapping + `/data/ps_sys_data_configurations.txt` + symmetric rollback running `--delete-ims-profile` before `--rollback-venice-volte` so `EFS_SYNC` persists WDS cleanup). **CRITICAL**: On `MPSS.BO.2.6`, `qp_ims_config[3]` is the OMA-DM disabled mask and MUST remain `0x00`; **NEVER send `QMI_IMSS 0x0053`** on Priv (it writes `0x0d` and sets `dm_volte_disabled=1`). (`v2.0.4-r1` fixes ARM64 PIE `PT_INTERP=/system/bin/linker64`, read-only `--probe-pdc-wds` msg IDs, and `v2.14` IMS hardening; offline/ELF/host-test verified, pending live hardware confirmation.)
 
 - **ROM-Integrated & ROM-Bundled IMS Friendly Handling (`v2.0.1-r1`)**: Community LineageOS 19.1 ROMs may bundle either a renamed fork (`com.passport.volte` in `/system_ext/priv-app/`) or natively integrate official `org.octolab.qcom32ims` under `/system_ext/priv-app/`. Never install standalone `org.octolab.qcom32ims` alongside an active `com.passport.volte` (dual `android.uid.phone` `ImsService`s fight over `rild_ims0`). `volte_ctl.py`, the desktop GUI, and `QcomVolteManager` detect all states (`rom_official_system`, `rom_bundled_fork`, `official_replaced_fork`, `standalone_official`), keep default standalone `deploy`/`upgrade-apk` fail-closed against forks and `release-keys` mismatches, and provide three explicit safe operations:
   - **EFS-Only (`deploy --efs-only`)**: Provisions Stage 6A modem EFS and reboots without installing `org.octolab.qcom32ims` or touching ROM packages (works for both `com.passport.volte` and ROM-integrated `org.octolab.qcom32ims`, including `release-keys` ROMs).
@@ -92,8 +92,8 @@ The phone matches `blackberry-passport-wolverine` (32-bit Android 11/12) OR `bla
 3. Verify JSON output shows `"volte_stack_healthy": true`, `"qmi_imsa": {"pdp_connected": 1, "reg_status": 2, "voip": 2, "voip_rat": 1}`, and `"framework_ims_registered": ["true"]`.
 4. Tell the user they can now **turn off Rooted debugging**, unplug USB, and make an outgoing + incoming test call to confirm bidirectional AMR-WB HD voice, Caller ID, and LTE retention.
 
-### Experimental Passport — EXPERIMENTAL_UNVERIFIED_EDITION
-Inspect read-only by default. Do not recommend one-click deploy. Rollback remains available; CLI experimental EFS writes require both explicit opt-ins above.
+### Experimental Passport — `EXPERIMENTAL_UNVERIFIED_EDITION`
+Inspect read-only by default. Do not recommend one-click deploy. Rollback remains available; CLI experimental EFS writes require both explicit opt-ins above. For `oslo` (Passport Silver Edition) running the tested `lineage-18.1-20251205-UNOFFICIAL-wseries` ROM with legacy vendor `imsqmidaemon`, inspect/prepare via `python3 cli/volte_ctl.py --serial <adb-serial> prepare-oslo-rom` before any experimental CLI deploy.
 
 ### Route C — `NEEDS_ANDROID11_ROM_FIRST` / `IN_FASTBOOT_BOOTLOADER_MODE`
 The phone is not yet running a verified Android 11 / 12 build:
@@ -102,8 +102,8 @@ The phone is not yet running a verified Android 11 / 12 build:
    - **Hard Hardware Blockers**: Immediately warn the user if the unit is a 3G-only Xiaomi Mi 4 (`MI 4W` / `pisces`), Exynos Galaxy S5 (`SM-G900H` / `k3gxx`), permanently locked AT&T/Verizon bootloader (`SM-G900A`, `SM-G900V` CID 11), or stock Nexus 5 (`hammerhead`, modem lacks `qipcall`).
 2. Guide the user through physical button entry (Fastboot / Heimdall-Odin Download Mode / Recovery), remind them to **back up `EFS` (`modemst1`/`modemst2`/`fsg`) in TWRP** before flashing LineageOS 18.1, then re-run `ai_device_helper.py inspect` once booted into Android 11.
 
-### Route D — `CANDIDATE_MSM8974_PORTING` (Unverified Legacy Qualcomm Model on Android 11)
-The phone is a compatible 32-bit Qualcomm device on Android 11 (such as Galaxy S5 `klte`, Xiaomi Mi 4 LTE `cancro`, LG G3 `d855`/`f400`, OnePlus One `bacon`, Xperia Z2/Z3 `sirius`/`leo`, HTC One M8 `m8`, Moto X 2014 `victara`, or Nexus 6 `shamu`) without a verified profile yet.
+### Route D — `CANDIDATE_MSM8974_PORTING` (Unverified Legacy Qualcomm Model on Android 11 / 12)
+The phone is a compatible 32-bit Qualcomm device on Android 11 / 12 (API 30–32, such as Galaxy S5 `klte`, Xiaomi Mi 4 LTE `cancro`, LG G3 `d855`/`f400`, OnePlus One `bacon`, Xperia Z2/Z3 `sirius`/`leo`, HTC One M8 `m8`, Moto X 2014 `victara`, or Nexus 6 `shamu`) without a verified profile yet.
 
 Read and follow **every step** in [`PORTING_AND_EFS_SAFETY.md`](./references/PORTING_AND_EFS_SAFETY.md):
 1. **Gate 1 (Modem IMS Symbols)**: Confirm `gates.modem_has_ims_symbols == true` (`qp_ims_reg_config` + `qipcall` present in `/firmware/image/modem*`).
@@ -122,10 +122,10 @@ Read and follow **every step** in [`PORTING_AND_EFS_SAFETY.md`](./references/POR
    ```
    Only change `"status"` to `"verified"` after full rollback verification AND user-confirmed live MO/MT voice calls.
 
-### Route E — `POST_DEPLOY_RADIO_LOSS_NEEDS_ROLLBACK` / `NEEDS_ROM_UPGRADE_LEGACY_IMS_DAEMON` / `NEEDS_COMPATIBLE_BASEBAND` / Rollback
+### Route E — `POST_DEPLOY_RADIO_LOSS_NEEDS_ROLLBACK` / `PASSPORT_RADIO_STARTUP_UNAVAILABLE` / `NEEDS_ROM_UPGRADE_LEGACY_IMS_DAEMON` / `NEEDS_COMPATIBLE_BASEBAND` / Rollback
 Deployment requires:
 - **Passport**: no conflicting legacy IMS daemon, `DI.4.0.1` + `AAAAANAZM` baseband, and firmware `build_id:AAB982`.
-- **Priv**: `BO.2.6` + `M8994FAAAANAZM` baseband and firmware `build_id:AAQ289`.
+- **Priv**: `BO.2.6` or `M8994FAAAANAZM` baseband and firmware `build_id:AAQ289`.
 
 ```bash
 python3 cli/volte_ctl.py rollback
@@ -137,6 +137,7 @@ python3 cli/volte_ctl.py rollback
 
 | Symptom / Error | Root Cause & Fix |
 | --- | --- |
+| Priv `venice_qmi_ctl_arm64` or `libimsa_probe_arm64.so` exits with `SIGSEGV (139)` | `v2.0.0-r1`–`v2.0.3-r1` stripped `PT_INTERP` from ARM64 PIE binaries. Upgrade to `v2.0.4-r1` (verifies `PT_INTERP=/system/bin/linker64` at build time). |
 | Priv `qp_ims_config` fails with `dm_volte_disabled=1` / `Volte disabled by user` | Someone called `QMI_IMSS 0x0053` on `MPSS.BO.2.6`, setting `qp_ims_config[3]=0x0d`. Re-run `venice_efs_provision_arm64 --provision-venice-volte` (writes `qp_ims_config[3]=0x00`) and reboot. |
 | Priv `SetHoSysPref` rejects IMS APN (`Comparing APN Name ims against 3gwap`) | Missing `QMI_DSD_SET_APN_INFO (0x0032)` or `/data/ps_sys_data_configurations.txt`. Run `venice_qmi_ctl_arm64 --dsd-set-ims-apn` and verify `venice_efs_provision_arm64 --provision-venice-volte`. |
 | Passport no signal after reboot (`"sim_state": ""`, `"network_type": "Unknown"`) | Legacy 32-bit vendor `imsqmidaemon` on older `Permissive` ROMs fighting `rild` once `IMS_enable=01`, OR non-`AAB982` (`DI.2.0.1` / `AAA596`) baseband container. Run `python3 cli/volte_ctl.py rollback` and verify ROM + `AAB982` baseband. |

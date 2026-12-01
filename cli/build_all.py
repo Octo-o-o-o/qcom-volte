@@ -24,12 +24,65 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import zipfile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
+
+
+def verify_elf_binary(
+    data: bytes,
+    label: str,
+    expected_class: int,
+    expected_machine: int,
+    expected_interp: str | None,
+) -> dict[str, object]:
+    """Validate ELF32/ELF64 class, machine, and PT_INTERP dynamic linker path.
+
+    Prevents silent PT_INTERP stripping (which causes immediate SIGSEGV on Android PIEs).
+    """
+    if len(data) < 64 or data[:4] != b"\x7fELF":
+        raise RuntimeError(f"[{label}] not a valid ELF binary")
+    ei_class = data[4]
+    ei_data = data[5]
+    if ei_class != expected_class or ei_data != 1:
+        raise RuntimeError(
+            f"[{label}] unexpected ELF class/endianness: class={ei_class} (want {expected_class}), data={ei_data}"
+        )
+    if ei_class == 1:
+        e_type, e_machine, _e_ver, _e_entry, e_phoff, _e_shoff, _e_flags, _e_ehsize, e_phentsize, e_phnum = (
+            struct.unpack_from("<HHIIIIIHHH", data, 16)
+        )
+    else:
+        e_type, e_machine, _e_ver, _e_entry, e_phoff, _e_shoff, _e_flags, _e_ehsize, e_phentsize, e_phnum = (
+            struct.unpack_from("<HHIQQQIHHH", data, 16)
+        )
+    if e_machine != expected_machine:
+        raise RuntimeError(f"[{label}] unexpected ELF e_machine={e_machine} (want {expected_machine})")
+    interps: list[str] = []
+    for i in range(e_phnum):
+        off = e_phoff + i * e_phentsize
+        if off + e_phentsize > len(data):
+            raise RuntimeError(f"[{label}] truncated ELF program header {i}")
+        if ei_class == 1:
+            p_type, p_offset, _v, _p, p_filesz = struct.unpack_from("<IIIII", data, off)
+        else:
+            p_type, _p_flags, p_offset, _v, _p, p_filesz = struct.unpack_from("<IIQQQQ", data, off)
+        if p_type == 3:  # PT_INTERP
+            raw = data[p_offset : p_offset + p_filesz].split(b"\x00", 1)[0]
+            interps.append(raw.decode("ascii", errors="replace"))
+    if expected_interp is None:
+        if interps:
+            raise RuntimeError(f"[{label}] expected static binary (no PT_INTERP), got {interps}")
+    else:
+        if interps != [expected_interp]:
+            raise RuntimeError(f"[{label}] expected PT_INTERP=[{expected_interp!r}], got {interps!r}")
+        if e_type != 3:
+            raise RuntimeError(f"[{label}] expected ET_DYN PIE (e_type=3), got e_type={e_type}")
+    return {"class": ei_class * 32, "machine": e_machine, "type": e_type, "interp": interps[0] if interps else None}
 
 
 def sha256_file(path: Path) -> str:
@@ -246,6 +299,26 @@ def main() -> int:
         ],
         "qmi-probe-posix-main-compile",
     )
+    run_checked(
+        [
+            str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+            "-target", "aarch64-linux-musl",
+            "-I", str(probe_src),
+            "-c", str(probe_src / "imsa_probe_v3.c"),
+            "-o", str(work_dir / "imsa_probe_v3_arm64_std.o"),
+        ],
+        "qmi-probe-arm64-posix-lib-compile",
+    )
+    run_checked(
+        [
+            str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+            "-target", "aarch64-linux-musl",
+            "-I", str(probe_src),
+            "-c", str(probe_src / "imsa_probe_arm64_main.c"),
+            "-o", str(work_dir / "imsa_probe_arm64_main_std.o"),
+        ],
+        "qmi-probe-arm64-posix-main-compile",
+    )
 
     # 3. Host Unit Tests: android-ims-service
     host_cls_dir = work_dir / "ims-host-classes"
@@ -440,10 +513,31 @@ def main() -> int:
         "provisioner-arm64-build",
     )
 
+    inspect_arm64_unstripped = work_dir / "venice_diag_inspect_arm64.unstripped"
+    run_checked(
+        [
+            str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+            "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+            "-target", "aarch64-linux-musl", "-static",
+            "-I", str(prov_src), "-I", str(prov64_src),
+            str(prov_src / "wide_diag_codec.c"),
+            str(prov_src / "regfile_diag_codec.c"),
+            str(prov64_src / "diag_transport_msm8992.c"),
+            str(prov64_src / "venice_diag_inspect_arm64.c"),
+            "-o", str(inspect_arm64_unstripped),
+        ],
+        "inspect-arm64-audit-build",
+    )
+    inspect_raw = inspect_arm64_unstripped.read_bytes()
+    for forbidden_sym in (b"pp_wide_build_put", b"pp_wide_build_unlink", b"pp_regfile_build_write", b"pp_wide_build_sync_start"):
+        if forbidden_sym in inspect_raw:
+            raise RuntimeError(f"Read-only audit failed: venice_diag_inspect_arm64 linked forbidden write symbol {forbidden_sym!r}")
+
     inspect_arm64 = out_dir / "venice_diag_inspect_arm64"
     run_checked(
         [
             str(zig), "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-s",
+            "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             "-target", "aarch64-linux-musl", "-static",
             "-I", str(prov_src), "-I", str(prov64_src),
             str(prov_src / "wide_diag_codec.c"),
@@ -465,7 +559,7 @@ def main() -> int:
             "-I", str(probe_src),
             "-Wl,-e,_start",
             "-Wl,--dynamic-linker=/system/bin/linker64",
-            "-Wl,-u,qcom64_interpreter",
+            "-Wl,-u,priv_arm64_interpreter",
             "-Wl,--hash-style=both",
             "-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now",
             str(probe_src / "crt_entry_arm64.c"),
@@ -488,7 +582,7 @@ def main() -> int:
             "-I", str(probe_src), "-I", str(prov64_src),
             "-Wl,-e,_start",
             "-Wl,--dynamic-linker=/system/bin/linker64",
-            "-Wl,-u,qcom64_interpreter",
+            "-Wl,-u,priv_arm64_interpreter",
             "-Wl,--hash-style=both",
             "-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now",
             str(prov64_src / "crt_entry_arm64.c"),
@@ -500,6 +594,14 @@ def main() -> int:
         ],
         "qmi-ctl-arm64-build",
     )
+
+    # Mandatory ELF32/ELF64 PT_INTERP & ABI safety verification across all 6 native binaries
+    verify_elf_binary(prov_arm.read_bytes(), "pp_regconfig_provision_v6", 1, 40, "/system/bin/linker")
+    verify_elf_binary(probe_arm.read_bytes(), "libimsa_probe.so", 1, 40, "/system/bin/linker")
+    verify_elf_binary(prov_arm64.read_bytes(), "venice_efs_provision_arm64", 2, 183, None)
+    verify_elf_binary(inspect_arm64.read_bytes(), "venice_diag_inspect_arm64", 2, 183, None)
+    verify_elf_binary(probe_arm64.read_bytes(), "libimsa_probe_arm64.so", 2, 183, "/system/bin/linker64")
+    verify_elf_binary(qmi_ctl_arm64.read_bytes(), "venice_qmi_ctl_arm64", 2, 183, "/system/bin/linker64")
 
     # 6. Build & Sign `Qcom32VolteIms.apk`
     stub_cls_dir = work_dir / "stub-classes"
@@ -617,6 +719,9 @@ def main() -> int:
     if perm_lines:
         raise RuntimeError(f"Manifest must declare zero <uses-permission> to protect com.android.phone permissions, got: {perm_lines}")
     run_checked([str(zipalign), "-c", "4", str(final_apk)], "ims-verify-align")
+    with zipfile.ZipFile(final_apk, "r") as zf:
+        verify_elf_binary(zf.read("lib/armeabi-v7a/libimsa_probe.so"), "Qcom32VolteIms.apk:armeabi-v7a/libimsa_probe.so", 1, 40, "/system/bin/linker")
+        verify_elf_binary(zf.read("lib/arm64-v8a/libimsa_probe.so"), "Qcom32VolteIms.apk:arm64-v8a/libimsa_probe.so", 2, 183, "/system/bin/linker64")
 
     # 7. Build & Sign Companion User App `Qcom32VolteManager.apk` (for Magisk / On-Device Management)
     mgr_work = work_dir / "mgr-apk"

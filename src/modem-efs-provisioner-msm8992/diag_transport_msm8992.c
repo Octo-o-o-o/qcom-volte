@@ -22,6 +22,7 @@ static int parse_int_after_prefix(const char *text, const char *prefix, int *val
             if (*q < '0' || *q > '9') return 0;
             int v = 0;
             while (*q >= '0' && *q <= '9') {
+                if (v > 200000000) return 0;
                 v = v * 10 + (*q - '0');
                 ++q;
             }
@@ -186,9 +187,14 @@ int msm8992_diag_exchange(const msm8992_diag_ops_t *ops,
             }
         }
         int dec = pp_wide_receive(&stream, incoming, (size_t)n, on_diag_packet, &ctx);
+        /* If a valid CRC-verified matching reply was captured in this read, do not let
+         * a residual F3 chunk earlier in the same buffer discard it. */
+        if (ctx.got_reply && ctx.err_code == 0 && dec >= 0) {
+            break;
+        }
         if ((dec < 0 && dec != -2) || stream.bad_crc || stream.malformed || stream.oversized) {
-            if (!ctx.got_reply && tries < 16u && stream.bad_crc && !stream.malformed && !stream.oversized) {
-                /* Residual truncated unsolicited F3 chunk left in kernel diag ring after an earlier F3 tap.
+            if (!ctx.got_reply && tries < 16u && (dec >= 0 || dec == -2)) {
+                /* Residual truncated/malformed/oversized unsolicited F3 chunk left in kernel diag ring.
                  * Safe to discard and resync: on_diag_packet only accepts CRC-verified 4B 13 <subcmd> replies. */
                 memset(&stream, 0, sizeof(stream));
                 continue;

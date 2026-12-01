@@ -23,17 +23,20 @@ public final class Qcom32MmTelFeature extends MmTelFeature {
     private final CallStateEngine engine;
     private final Handler mainHandler;
     private final Runnable stateSyncCallback;
+    private final Runnable featureRemovedCallback;
     private volatile boolean featureReadyActive;
 
     Qcom32MmTelFeature(
             Context context,
             CallStateEngine engine,
             Handler mainHandler,
-            Runnable stateSyncCallback) {
+            Runnable stateSyncCallback,
+            Runnable featureRemovedCallback) {
         this.context = context;
         this.engine = engine;
         this.mainHandler = mainHandler;
         this.stateSyncCallback = stateSyncCallback;
+        this.featureRemovedCallback = featureRemovedCallback;
         setFeatureState(ImsFeature.STATE_READY);
         this.featureReadyActive = true;
     }
@@ -162,5 +165,8 @@ public final class Qcom32MmTelFeature extends MmTelFeature {
     @Override
     public void onFeatureRemoved() {
         featureReadyActive = false;
+        if (featureRemovedCallback != null) {
+            featureRemovedCallback.run();
+        }
     }
 }

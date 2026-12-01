@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Qcom32 VoLTE — 32-bit Qualcomm Android 11 / 12 Native VoLTE official website",
+  "description": "Qcom VoLTE — Multi-Arch (32-bit & 64-bit) Legacy Qualcomm Android 11 / 12 Native VoLTE official website",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "check": "node --check src/appearance.js && node --check src/site.js && node --check scripts/build.mjs"
+    "check": "node --check src/appearance.js && node --check src/site.js && node --check worker.mjs && node --check scripts/build.mjs && node --check tests/site.test.mjs"
   },
   "engines": {
     "node": ">=20"

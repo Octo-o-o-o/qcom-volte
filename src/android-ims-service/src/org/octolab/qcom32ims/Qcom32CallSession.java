@@ -30,6 +30,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
     private final ImsCallProfile callProfile;
     private final ImsCallProfile localCallProfile;
     private final ImsCallProfile remoteCallProfile;
+    private final Object profileLock = new Object();
     private final Object listenerLock = new Object();
     private volatile ImsCallSessionListener sessionListener;
     private long listenerAttachedMonoMs = -1L;
@@ -38,7 +39,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
     private ImsReasonInfo terminalPendingReason;
     private boolean terminalGraceScheduled;
     private boolean terminalDelivered;
-    private boolean closed;
+    private volatile boolean closed;
 
     private static long monotonicTimeMs() {
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
@@ -85,41 +86,43 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
     }
 
     private void syncProfileMetadataFromHandle(int audioQuality, int audioDirection) {
-        if (handle.isIncoming() || handle.hasDriverMetadata()) {
-            String num = handle.getPeerNumber() != null ? handle.getPeerNumber() : "";
-            int numOir = handle.getNumberOir();
-            String cna = handle.getPeerName() != null ? handle.getPeerName() : "";
-            int nameOir = handle.getNameOir();
+        synchronized (profileLock) {
+            if (handle.isIncoming() || handle.hasDriverMetadata()) {
+                String num = handle.getPeerNumber() != null ? handle.getPeerNumber() : "";
+                int numOir = handle.getNumberOir();
+                String cna = handle.getPeerName() != null ? handle.getPeerName() : "";
+                int nameOir = handle.getNameOir();
 
-            if (!num.isEmpty()) {
-                callProfile.setCallExtra(ImsCallProfile.EXTRA_OI, num);
-                remoteCallProfile.setCallExtra(ImsCallProfile.EXTRA_OI, num);
+                if (!num.isEmpty()) {
+                    callProfile.setCallExtra(ImsCallProfile.EXTRA_OI, num);
+                    remoteCallProfile.setCallExtra(ImsCallProfile.EXTRA_OI, num);
+                }
+                callProfile.setCallExtraInt(ImsCallProfile.EXTRA_OIR, numOir);
+                remoteCallProfile.setCallExtraInt(ImsCallProfile.EXTRA_OIR, numOir);
+
+                callProfile.setCallExtra(ImsCallProfile.EXTRA_CNA, cna);
+                remoteCallProfile.setCallExtra(ImsCallProfile.EXTRA_CNA, cna);
+                callProfile.setCallExtraInt(ImsCallProfile.EXTRA_CNAP, nameOir);
+                remoteCallProfile.setCallExtraInt(ImsCallProfile.EXTRA_CNAP, nameOir);
             }
-            callProfile.setCallExtraInt(ImsCallProfile.EXTRA_OIR, numOir);
-            remoteCallProfile.setCallExtraInt(ImsCallProfile.EXTRA_OIR, numOir);
 
-            callProfile.setCallExtra(ImsCallProfile.EXTRA_CNA, cna);
-            remoteCallProfile.setCallExtra(ImsCallProfile.EXTRA_CNA, cna);
-            callProfile.setCallExtraInt(ImsCallProfile.EXTRA_CNAP, nameOir);
-            remoteCallProfile.setCallExtraInt(ImsCallProfile.EXTRA_CNAP, nameOir);
-        }
+            callProfile.setCallExtraInt(
+                    ImsCallProfile.EXTRA_CALL_NETWORK_TYPE, TelephonyManager.NETWORK_TYPE_LTE);
+            localCallProfile.setCallExtraInt(
+                    ImsCallProfile.EXTRA_CALL_NETWORK_TYPE, TelephonyManager.NETWORK_TYPE_LTE);
+            remoteCallProfile.setCallExtraInt(
+                    ImsCallProfile.EXTRA_CALL_NETWORK_TYPE, TelephonyManager.NETWORK_TYPE_LTE);
 
-        callProfile.setCallExtraInt(
-                ImsCallProfile.EXTRA_CALL_NETWORK_TYPE, TelephonyManager.NETWORK_TYPE_LTE);
-        localCallProfile.setCallExtraInt(
-                ImsCallProfile.EXTRA_CALL_NETWORK_TYPE, TelephonyManager.NETWORK_TYPE_LTE);
-        remoteCallProfile.setCallExtraInt(
-                ImsCallProfile.EXTRA_CALL_NETWORK_TYPE, TelephonyManager.NETWORK_TYPE_LTE);
-
-        ImsStreamMediaProfile media = buildAudioMediaProfile(audioQuality, audioDirection);
-        if (callProfile.getMediaProfile() != null) {
-            callProfile.getMediaProfile().copyFrom(media);
-        }
-        if (localCallProfile.getMediaProfile() != null) {
-            localCallProfile.getMediaProfile().copyFrom(media);
-        }
-        if (remoteCallProfile.getMediaProfile() != null) {
-            remoteCallProfile.getMediaProfile().copyFrom(media);
+            ImsStreamMediaProfile media = buildAudioMediaProfile(audioQuality, audioDirection);
+            if (callProfile.getMediaProfile() != null) {
+                callProfile.getMediaProfile().copyFrom(media);
+            }
+            if (localCallProfile.getMediaProfile() != null) {
+                localCallProfile.getMediaProfile().copyFrom(media);
+            }
+            if (remoteCallProfile.getMediaProfile() != null) {
+                remoteCallProfile.getMediaProfile().copyFrom(media);
+            }
         }
     }
 
@@ -255,25 +258,47 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         return handle.getCallId();
     }
 
+    private static ImsCallProfile copyProfileLocked(ImsCallProfile src) {
+        ImsStreamMediaProfile srcMedia = src.getMediaProfile();
+        ImsStreamMediaProfile mediaCopy = srcMedia != null
+                ? buildAudioMediaProfile(srcMedia.getAudioQuality(), srcMedia.getAudioDirection())
+                : buildAudioMediaProfile(
+                        ImsStreamMediaProfile.AUDIO_QUALITY_AMR_WB,
+                        ImsStreamMediaProfile.DIRECTION_SEND_RECEIVE);
+        Bundle srcExtras = src.getCallExtras();
+        Bundle extrasCopy = srcExtras != null ? new Bundle(srcExtras) : new Bundle();
+        ImsCallProfile copy = new ImsCallProfile(src.getServiceType(), src.getCallType(), extrasCopy, mediaCopy);
+        copy.setCallRestrictCause(src.getRestrictCause());
+        return copy;
+    }
+
     @Override
     public ImsCallProfile getCallProfile() {
-        return callProfile;
+        synchronized (profileLock) {
+            return copyProfileLocked(callProfile);
+        }
     }
 
     @Override
     public ImsCallProfile getLocalCallProfile() {
-        return localCallProfile;
+        synchronized (profileLock) {
+            return copyProfileLocked(localCallProfile);
+        }
     }
 
     @Override
     public ImsCallProfile getRemoteCallProfile() {
-        return remoteCallProfile;
+        synchronized (profileLock) {
+            return copyProfileLocked(remoteCallProfile);
+        }
     }
 
     @Override
     public String getProperty(String name) {
         if (name == null) return null;
-        return callProfile.getCallExtra(name);
+        synchronized (profileLock) {
+            return callProfile.getCallExtra(name);
+        }
     }
 
     @Override
@@ -293,30 +318,45 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
 
     @Override
     public void start(String callee, ImsCallProfile profile) {
-        if (profile != null) {
-            callProfile.updateCallType(profile);
-            callProfile.updateCallExtras(profile);
-            if (profile.getMediaProfile() != null && callProfile.getMediaProfile() != null) {
-                callProfile.getMediaProfile().copyFrom(profile.getMediaProfile());
+        int serviceType;
+        int oir;
+        int domain;
+        synchronized (profileLock) {
+            if (profile != null) {
+                callProfile.updateCallType(profile);
+                callProfile.updateCallExtras(profile);
+                if (profile.getMediaProfile() != null && callProfile.getMediaProfile() != null) {
+                    callProfile.getMediaProfile().copyFrom(profile.getMediaProfile());
+                }
             }
+            callProfile.setCallExtraInt(
+                    ImsCallProfile.EXTRA_CALL_NETWORK_TYPE, TelephonyManager.NETWORK_TYPE_LTE);
+            serviceType = profile != null ? profile.getServiceType() : callProfile.getServiceType();
+            oir = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_OIR, ImsCallProfile.OIR_DEFAULT);
+            domain = callProfile.getCallExtraInt("call_domain", RilImsWire.IMS_CALL_DOMAIN_PS);
         }
-        callProfile.setCallExtraInt(
-                ImsCallProfile.EXTRA_CALL_NETWORK_TYPE, TelephonyManager.NETWORK_TYPE_LTE);
-        int oir = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_OIR, ImsCallProfile.OIR_DEFAULT);
+        if (serviceType == ImsCallProfile.SERVICE_TYPE_EMERGENCY) {
+            // Defense-in-depth: never attempt unsupported eIMS dialing; instruct framework to CSFB immediately.
+            ImsReasonInfo csRetry = new ImsReasonInfo(
+                    ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED, 0, "emergency_csfb_required");
+            mainHandler.post(() -> dispatchTerminalToListener(true, csRetry));
+            return;
+        }
         int clir = 0;
         if (oir == ImsCallProfile.OIR_PRESENTATION_RESTRICTED) {
             clir = 1;
         } else if (oir == ImsCallProfile.OIR_PRESENTATION_NOT_RESTRICTED) {
             clir = 2;
         }
-        int domain = callProfile.getCallExtraInt("call_domain", RilImsWire.IMS_CALL_DOMAIN_PS);
         handle.startOutgoing(callee, clir, domain);
     }
 
     @Override
     public void accept(int callType, ImsStreamMediaProfile profile) {
-        if (profile != null && callProfile.getMediaProfile() != null) {
-            callProfile.getMediaProfile().copyFrom(profile);
+        synchronized (profileLock) {
+            if (profile != null && callProfile.getMediaProfile() != null) {
+                callProfile.getMediaProfile().copyFrom(profile);
+            }
         }
         handle.acceptIncoming();
     }
@@ -339,6 +379,71 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
     @Override
     public void resume(ImsStreamMediaProfile profile) {
         handle.resume();
+    }
+
+    @Override
+    public void merge() {
+        mainHandler.post(() -> {
+            ImsCallSessionListener l = activeListenerOrNull();
+            if (l != null) {
+                try {
+                    l.callSessionMergeFailed(new ImsReasonInfo(
+                            ImsReasonInfo.CODE_LOCAL_INTERNAL_ERROR, 0, "conference_merge_unsupported"));
+                } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    @Override
+    public void update(int callType, ImsStreamMediaProfile profile) {
+        mainHandler.post(() -> {
+            ImsCallSessionListener l = activeListenerOrNull();
+            if (l != null) {
+                try {
+                    l.callSessionUpdateFailed(new ImsReasonInfo(
+                            ImsReasonInfo.CODE_LOCAL_INTERNAL_ERROR, 0, "call_modify_unsupported"));
+                } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    @Override
+    public void extendToConference(String[] participants) {
+        mainHandler.post(() -> {
+            ImsCallSessionListener l = activeListenerOrNull();
+            if (l != null) {
+                try {
+                    l.callSessionConferenceExtendFailed(new ImsReasonInfo(
+                            ImsReasonInfo.CODE_LOCAL_INTERNAL_ERROR, 0, "conference_extend_unsupported"));
+                } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    @Override
+    public void inviteParticipants(String[] participants) {
+        mainHandler.post(() -> {
+            ImsCallSessionListener l = activeListenerOrNull();
+            if (l != null) {
+                try {
+                    l.callSessionInviteParticipantsRequestFailed(new ImsReasonInfo(
+                            ImsReasonInfo.CODE_LOCAL_INTERNAL_ERROR, 0, "conference_invite_unsupported"));
+                } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    @Override
+    public void removeParticipants(String[] participants) {
+        mainHandler.post(() -> {
+            ImsCallSessionListener l = activeListenerOrNull();
+            if (l != null) {
+                try {
+                    l.callSessionRemoveParticipantsRequestFailed(new ImsReasonInfo(
+                            ImsReasonInfo.CODE_LOCAL_INTERNAL_ERROR, 0, "conference_remove_unsupported"));
+                } catch (Exception ignored) { }
+            }
+        });
     }
 
     @Override
@@ -365,7 +470,6 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 reply.arg1 = result.arg1;
                 reply.arg2 = result.arg2;
                 result.replyTo.send(reply);
-                reply.recycle();
             } else if (result.getTarget() != null) {
                 result.sendToTarget();
             }
@@ -391,26 +495,32 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 boolean isMultiparty) {
             mainHandler.post(() -> {
                 if (closed) return;
-                String prevOi = callProfile.getCallExtra(ImsCallProfile.EXTRA_OI);
-                int prevOir = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_OIR, -1);
-                String prevCna = callProfile.getCallExtra(ImsCallProfile.EXTRA_CNA);
-                int prevCnap = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_CNAP, -1);
-                int prevQuality = callProfile.getMediaProfile() != null
-                        ? callProfile.getMediaProfile().getAudioQuality()
-                        : -1;
+                boolean callerIdChanged;
+                boolean qualityChanged;
+                ImsCallProfile snapshot = null;
+                synchronized (profileLock) {
+                    String prevOi = callProfile.getCallExtra(ImsCallProfile.EXTRA_OI);
+                    int prevOir = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_OIR, -1);
+                    String prevCna = callProfile.getCallExtra(ImsCallProfile.EXTRA_CNA);
+                    int prevCnap = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_CNAP, -1);
+                    int prevQuality = callProfile.getMediaProfile() != null
+                            ? callProfile.getMediaProfile().getAudioQuality()
+                            : -1;
 
-                syncProfileMetadataFromHandle(audioQuality, audioDirection);
+                    syncProfileMetadataFromHandle(audioQuality, audioDirection);
 
-                String newOi = callProfile.getCallExtra(ImsCallProfile.EXTRA_OI);
-                int newOir = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_OIR, -1);
-                String newCna = callProfile.getCallExtra(ImsCallProfile.EXTRA_CNA);
-                int newCnap = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_CNAP, -1);
+                    String newOi = callProfile.getCallExtra(ImsCallProfile.EXTRA_OI);
+                    int newOir = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_OIR, -1);
+                    String newCna = callProfile.getCallExtra(ImsCallProfile.EXTRA_CNA);
+                    int newCnap = callProfile.getCallExtraInt(ImsCallProfile.EXTRA_CNAP, -1);
 
-                boolean callerIdChanged = !Objects.equals(prevOi, newOi)
-                        || prevOir != newOir
-                        || !Objects.equals(prevCna, newCna)
-                        || prevCnap != newCnap;
-                boolean qualityChanged = (prevQuality != audioQuality);
+                    callerIdChanged = !Objects.equals(prevOi, newOi)
+                            || prevOir != newOir
+                            || !Objects.equals(prevCna, newCna)
+                            || prevCnap != newCnap;
+                    qualityChanged = (prevQuality != audioQuality);
+                    snapshot = copyProfileLocked(callProfile);
+                }
 
                 int st = handle.getSessionState();
                 boolean liveState = (st == CallStateEngine.SESSION_STATE_INITIATED
@@ -422,7 +532,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                     ImsCallSessionListener l = activeListenerOrNull();
                     if (l != null) {
                         try {
-                            l.callSessionUpdated(callProfile);
+                            l.callSessionUpdated(snapshot);
                         } catch (Exception ignored) { }
                     }
                 }
@@ -451,7 +561,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
                     try {
-                        l.callSessionInitiated(callProfile);
+                        l.callSessionInitiated(getCallProfile());
                     } catch (Exception ignored) { }
                 }
             });
@@ -475,7 +585,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
                     try {
-                        l.callSessionHeld(callProfile);
+                        l.callSessionHeld(getCallProfile());
                     } catch (Exception ignored) { }
                 }
             });
@@ -499,7 +609,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
                     try {
-                        l.callSessionHoldReceived(callProfile);
+                        l.callSessionHoldReceived(getCallProfile());
                     } catch (Exception ignored) { }
                 }
             });
@@ -511,7 +621,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
                     try {
-                        l.callSessionResumed(callProfile);
+                        l.callSessionResumed(getCallProfile());
                     } catch (Exception ignored) { }
                 }
             });
@@ -535,7 +645,7 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
                 ImsCallSessionListener l = activeListenerOrNull();
                 if (l != null) {
                     try {
-                        l.callSessionResumeReceived(callProfile);
+                        l.callSessionResumeReceived(getCallProfile());
                     } catch (Exception ignored) { }
                 }
             });

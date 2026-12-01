@@ -77,6 +77,7 @@ public final class VolteStatusNotificationLogic {
         public final boolean englishLocale;
         public final long uptimeMs;
         public final boolean radioUnavailable;
+        public final boolean qmiProbeAvailable;
 
         public EvalInput(
                 String bootToken,
@@ -149,6 +150,38 @@ public final class VolteStatusNotificationLogic {
                 boolean englishLocale,
                 long uptimeMs,
                 boolean radioUnavailable) {
+            this(
+                    bootToken,
+                    bootstrapDisabled,
+                    simAbsent,
+                    simReady,
+                    simOperator,
+                    networkType,
+                    deviceCodename,
+                    imsHealthy,
+                    settleWindowElapsed,
+                    qmiTestMode,
+                    englishLocale,
+                    uptimeMs,
+                    radioUnavailable,
+                    false);
+        }
+
+        public EvalInput(
+                String bootToken,
+                boolean bootstrapDisabled,
+                boolean simAbsent,
+                boolean simReady,
+                String simOperator,
+                String networkType,
+                String deviceCodename,
+                boolean imsHealthy,
+                boolean settleWindowElapsed,
+                int qmiTestMode,
+                boolean englishLocale,
+                long uptimeMs,
+                boolean radioUnavailable,
+                boolean qmiProbeAvailable) {
             this.bootToken = safeStr(bootToken);
             this.bootstrapDisabled = bootstrapDisabled;
             this.simAbsent = simAbsent;
@@ -162,6 +195,7 @@ public final class VolteStatusNotificationLogic {
             this.englishLocale = englishLocale;
             this.uptimeMs = uptimeMs;
             this.radioUnavailable = radioUnavailable;
+            this.qmiProbeAvailable = qmiProbeAvailable;
         }
     }
 
@@ -289,7 +323,8 @@ public final class VolteStatusNotificationLogic {
      * Returns true for all BlackBerry Passport unified {@code lineage_wseries} hardware editions
      * sharing the identical vendor {@code libril.so} + {@code NON-HLOS.bin} baseband:
      * {@code wolverine} (SQW100-1/2/3), {@code oslo} (SQW100-4 Silver Edition),
-     * {@code wichita} (AT&T Rounded Edition), {@code keian} (Porsche Design), and {@code wseries}.
+     * {@code wichita} (AT&T Rounded Edition), {@code keian} (Porsche Design),
+     * {@code wseries}, and {@code windermere}.
      */
     public static boolean isWolverineDevice(String deviceCodename) {
         switch (safeStr(deviceCodename).toLowerCase(Locale.US)) {
@@ -299,6 +334,17 @@ public final class VolteStatusNotificationLogic {
             case "keian":
             case "wseries":
             case "windermere":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public static boolean isVeniceDevice(String deviceCodename) {
+        switch (safeStr(deviceCodename).toLowerCase(Locale.US)) {
+            case "venice":
+            case "priv":
+            case "stv100":
                 return true;
             default:
                 return false;
@@ -448,8 +494,8 @@ public final class VolteStatusNotificationLogic {
                 ? "VoLTE Configured — Reboot Required"
                 : "VoLTE 配置已就绪 — 请重启手机生效";
         String body = englishLocale
-                ? "Modem Stage 6A EFS & Android 11 IMS binding saved. Reboot your phone once to complete activation."
-                : "基带 Stage 6A 配置与 Android 11 IMS 持久绑定已写入，请正常重启一次手机完成激活。";
+                ? "Modem VoLTE EFS & Android IMS binding saved. Reboot your phone once to complete activation."
+                : "基带 VoLTE 配置与 Android IMS 持久绑定已写入，请正常重启一次手机完成激活。";
         String fp = "boot=" + st.bootToken + "|kind=" + Kind.REBOOT_REQUIRED.name() + "|en=" + englishLocale;
         if (fp.equals(st.lastPostedFingerprint)) {
             return Decision.noop("duplicate_reboot_required", st);
@@ -550,15 +596,15 @@ public final class VolteStatusNotificationLogic {
                         ? ("SIM Swapped: VoLTE Active · " + carrierShort)
                         : ("换卡成功：VoLTE 已激活 · " + carrierShort);
                 body = in.englishLocale
-                        ? (carrierFull + " 4G HD Voice (AMR-WB) & LTE data continuity are ready.")
-                        : (carrierFull + " 4G 高清语音 (AMR-WB) 与通话不断网已就绪，可直接拨号测试。");
+                        ? (carrierFull + " 4G HD Voice & LTE data continuity are ready.")
+                        : (carrierFull + " 4G 高清语音与通话不断网已就绪，可直接拨号测试。");
             } else {
                 title = in.englishLocale
                         ? ("VoLTE Active & Ready · " + carrierShort)
                         : ("VoLTE 已激活就绪 · " + carrierShort);
                 body = in.englishLocale
-                        ? (carrierFull + " 4G HD Voice (AMR-WB) & LTE data continuity are active. Tap for live status.")
-                        : (carrierFull + " 4G 高清语音 (AMR-WB) 与通话不断网已就绪，点击可查看实时状态。");
+                        ? (carrierFull + " 4G HD Voice & LTE data continuity are active. Tap for live status.")
+                        : (carrierFull + " 4G 高清语音与通话不断网已就绪，点击可查看实时状态。");
             }
             String fp = sessionKey + "|kind=" + Kind.ACTIVATED.name() + "|en=" + in.englishLocale;
             return Decision.post(Kind.ACTIVATED, title, body, fp, "volte_activated", st);
@@ -579,9 +625,20 @@ public final class VolteStatusNotificationLogic {
                 String rTitle = in.englishLocale
                         ? "Modem/SIM Not Ready (No Signal) — Rollback VoLTE"
                         : "基带或 SIM 未就绪（无信号）— 请执行 VoLTE 回滚恢复";
-                String rBody = in.englishLocale
-                        ? "Modem failed to initialize after boot. Check legacy imsqmidaemon and AAB982 baseband. Open Manager or consider fixed PC rollback; original EFS values and signal recovery are not guaranteed."
-                        : "开机后基带未完成初始化。请检查旧版 imsqmidaemon 与 AAB982 基带；可打开管理端或在电脑上尝试固定回滚，不保证恢复 EFS 原值或信号。";
+                String rBody;
+                if (isVeniceDevice(in.deviceCodename)) {
+                    rBody = in.englishLocale
+                            ? "Modem failed to initialize after boot. Check LineageOS 18.1 and AAQ289 (MPSS.BO.2.6) baseband. Open Manager or consider PC rollback; original EFS values and signal recovery are not guaranteed."
+                            : "开机后基带未完成初始化。请检查 LineageOS 18.1 与 AAQ289（MPSS.BO.2.6）基带；可打开管理端或在电脑上尝试回滚，不保证恢复 EFS 原值或信号。";
+                } else if (isWolverineDevice(in.deviceCodename) || in.deviceCodename.isEmpty()) {
+                    rBody = in.englishLocale
+                            ? "Modem failed to initialize after boot. Check legacy imsqmidaemon and AAB982 baseband. Open Manager or consider fixed PC rollback; original EFS values and signal recovery are not guaranteed."
+                            : "开机后基带未完成初始化。请检查旧版 imsqmidaemon 与 AAB982 基带；可打开管理端或在电脑上尝试固定回滚，不保证恢复 EFS 原值或信号。";
+                } else {
+                    rBody = in.englishLocale
+                            ? "Modem failed to initialize after boot. Check ROM/baseband compatibility or run rollback; original EFS values and signal recovery are not guaranteed."
+                            : "开机后基带未完成初始化。请检查 ROM/基带兼容性或执行回滚；不保证恢复 EFS 原值或信号。";
+                }
                 String rFp = sessionKey + "|kind=" + Kind.RADIO_UNAVAILABLE.name() + "|en=" + in.englishLocale;
                 if (rFp.equals(st.lastPostedFingerprint)) {
                     return Decision.noop("duplicate_diagnostic_" + Kind.RADIO_UNAVAILABLE.name(), st);
@@ -633,16 +690,16 @@ public final class VolteStatusNotificationLogic {
                         ? ("Current network: " + netLabel + ". VoLTE will activate automatically once 4G LTE connects.")
                         : ("当前网络为 " + netLabel + "，进入 4G LTE 信号覆盖后将自动完成 VoLTE 激活。");
             }
-        } else if (in.qmiTestMode > 0) {
+        } else if (in.qmiTestMode > 0 || (in.qmiProbeAvailable && in.qmiTestMode < 0)) {
             kind = Kind.MODEM_CONFIG_INACTIVE;
             title = in.englishLocale
                     ? "Modem VoLTE Inactive — Reboot or Provision"
                     : "基带 VoLTE 配置未生效 — 请重启手机";
             body = in.englishLocale
                     ? ("Connected to " + carrierFull
-                            + " 4G LTE, but Stage 6A modem config is not loaded. Reboot once or run Qcom32 VoLTE provisioning.")
+                            + " 4G LTE, but modem VoLTE config is not active. Reboot once or run Qcom VoLTE provisioning.")
                     : ("已连接 " + carrierFull
-                            + " 4G 网络，但基带尚未加载 Stage 6A 配置；请正常重启一次手机或运行激活工具。");
+                            + " 4G 网络，但基带 VoLTE 配置尚未加载生效；请正常重启一次手机或运行激活工具。");
         } else {
             kind = Kind.LTE_IMS_PENDING;
             title = in.englishLocale
