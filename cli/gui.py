@@ -4,11 +4,11 @@
 Runs identically:
   - From source (`python cli/gui.py` or `Start-GUI.cmd`)
   - From portable ZIP (`python3 cli/gui.py`)
-  - From standalone Windows x64 EXE (`qcom-volte-2.0.0-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
+  - From standalone Windows x64 EXE (`qcom-volte-2.0.1-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
 
 Supports:
   - `--self-test <report.json>` for automated offline build & packaging verification without touching any connected phone
-  - `--cli <volte_ctl args...>` to invoke bundled CLI operations (`status`, `deploy`, `upgrade-apk`, `install-manager`, `rollback`) directly from the standalone EXE
+  - `--cli <volte_ctl args...>` to invoke bundled CLI operations (`status`, `deploy`, `upgrade-apk`, `restore-rom-ims`, `install-manager`, `rollback`) directly from the standalone EXE
   - `--live-gui-check <report.json>` to exercise the live Tkinter GUI + ADB worker thread against a connected device
 """
 from __future__ import annotations
@@ -35,7 +35,8 @@ if str(SCRIPT_DIR) not in sys.path:
 import device_readiness  # noqa: E402
 import volte_ctl  # noqa: E402
 
-APP_VERSION = "2.0.0-r1"
+APP_VERSION = "2.0.1-r1"
+TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.11"
 WEBSITE_URL = "https://qcom-volte.octoooo.com/"
 SISTER_URL = "https://bb10-volte.octoooo.com/"
 GITHUB_URL = "https://github.com/Octo-o-o-o/qcom-volte"
@@ -59,150 +60,191 @@ PALETTE = {
 
 STRINGS = {
     "zh": {
-        "title": f"Qcom VoLTE · 高通双架构（32 位 + 64 位）Android 11 / 12 原生通话栈工具 v{APP_VERSION}",
-        "eyebrow": "MULTI-ABI QUALCOMM (MSM8974 ARM32 + MSM8992 ARM64) · ANDROID 11 / 12 · CLEAN-ROOM IMS",
-        "headline": "高通老旗舰 Android 11 / 12 原生 4G VoLTE 通话栈",
-        "subhead": "已验证：黑莓 Passport wolverine（32位，A11 完整 / A12 内置 IMS）与黑莓 Priv venice（64位，联通+电信通话已测，移动待测）；其他代号默认只读。",
+        "title": f"Qcom VoLTE · 高通老旗舰 4G VoLTE 助手 v{APP_VERSION}",
+        "eyebrow": "QCOM VOLTE · ANDROID 11 / 12 · 32-BIT & 64-BIT",
+        "headline": "高通老旗舰 Android 11 / 12 原生 4G VoLTE 助手",
+        "subhead": "已实测：黑莓 Passport wolverine（联通 46001）与黑莓 Priv venice（联通/电信，移动待测）；其他型号默认只读保护。",
         "lang_btn": "English",
-        "web_btn": "官方网站",
-        "bb10_btn": "BB10 原生系统项目",
+        "web_btn": "官网",
+        "bb10_btn": "BB10 项目",
         "github_btn": "GitHub",
-        "device_box": "设备与连接",
-        "serial_lbl": "ADB 设备：",
-        "refresh_devs": "刷新列表",
-        "status_box": "当前检测状态",
-        "state_idle": "待检测（连接手机并开启 USB 调试后点击“只读检查状态”或“多机型识别与只读体检”）",
-        "state_healthy": "VoLTE 栈运行正常（IMS 已注册 + LTE 语音就绪）",
-        "state_unhealthy": "已连接设备，但 VoLTE 尚未完成激活或当前 SIM 尚未注册",
-        "state_rom_bundled": "已检出 ROM 内置 IMS（可点第 2 步选择「仅写基带 EFS」或「替换重刷官方版」）",
-        "state_rom_replaced": "已替换为官方 org.octolab.qcom32ims（ROM 内置包已停用；支持热升级与回滚复原）",
-        "state_radio_unavailable": "基带/SIM 未就绪无信号（可执行下方固定基带清理；不保证原值或信号恢复）",
-        "actions_box": "操作（已验证 Passport wolverine & Priv venice 支持激活 / 升级 / 回滚；其他 Passport 代号只读，回滚保留）",
-        "btn_status": "1. 只读检查状态",
-        "btn_deploy": "2. 激活 VoLTE（Passport / Priv）",
-        "btn_deploy_rom_bundled": "2. 配置 / 替换重刷 VoLTE（ROM 内置 IMS）",
-        "btn_upgrade": "仅升级双架构 IMS 桥接 APK（零写入）",
-        "btn_upgrade_rom_bundled": "替换内置 IMS 为官方 APK（零 EFS 写入）",
-        "btn_readiness": "多机型识别与只读体检（AI 自助适配）",
-        "btn_manager": "安装手机端管理 App（含多机型只读体检）",
-        "btn_rollback": "执行对称 / 固定基带清理并卸载",
-        "btn_export": "导出脱敏诊断报告",
-        "btn_notices": "离线说明与使用许可",
-        "log_box": "执行进度与诊断输出（自动隐去手机号/ICCID）",
-        "confirm_deploy_title": "确认激活 VoLTE",
+        "device_box": "手机连接",
+        "serial_lbl": "当前手机：",
+        "refresh_devs": "刷新设备",
+        "status_box": "当前状态",
+        "state_idle": "请插上数据线并开启「USB 调试」，然后点击「1. 检查状态」",
+        "state_healthy": "VoLTE 已开启并运行正常（可直接拔线使用，建议实测一通电话）",
+        "state_unhealthy": "手机已连接，VoLTE 尚未开启或当前 SIM 卡尚未注册",
+        "state_rom_bundled": "系统已自带 VoLTE 组件（{ver}）· 点第 2 步可一键开启基带或升级官方 v{target}",
+        "state_rom_bundled_healthy": "系统已自带 VoLTE（{ver}）且运行正常，无需重复激活 · 也可不动基带平滑升级到官方 v{target}",
+        "state_rom_bundled_current": "系统已自带 VoLTE（{ver}）且运行正常，无需重复操作",
+        "state_rom_official": "系统已原生集成官方 VoLTE（{ver}）· 若尚未通话可点第 2 步仅开启基带",
+        "state_rom_official_healthy": "系统已原生集成官方 VoLTE（{ver}）且运行正常，无需重复操作",
+        "state_rom_replaced": "当前运行官方 VoLTE（v{target}）· 系统内置版已安全暂停，随时可不动基带切回",
+        "state_radio_unavailable": "手机当前无信号 / 未读到 SIM 卡（可点下方「卸载并清理基带」排查，不保证恢复原值或信号）",
+        "actions_box": "常用操作（Passport wolverine 与 Priv venice 可一键开启 / 升级 / 还原；其他版本默认只读保护）",
+        "btn_status": "1. 检查状态",
+        "btn_deploy": "2. 一键开启 VoLTE",
+        "btn_deploy_rom_bundled": "2. 开启基带 / 切换官方新版",
+        "btn_upgrade": f"升级 VoLTE 服务 v{TARGET_IMS_SHORT}（不动基带）",
+        "btn_upgrade_rom_bundled": f"平滑升级到官方 v{TARGET_IMS_SHORT}（不动基带）",
+        "btn_upgrade_rom_replaced": "升级官方版 / 切回系统内置（不动基带）",
+        "btn_readiness": "机型检测与适配指引",
+        "btn_manager": "安装手机端状态 App",
+        "btn_rollback": "卸载并清理基带设置",
+        "btn_export": "保存诊断报告",
+        "btn_notices": "使用说明与许可",
+        "log_box": "操作进度与诊断日志（已自动隐藏手机号/卡号）",
+        "confirm_deploy_title": "确认开启 VoLTE",
         "confirm_deploy_msg": (
-            "已验证一台 Passport wolverine（32位）与一台 Priv venice（64位，联通+电信通话已测）。写入基带有风险，请先独立备份并保存在手机之外。即将执行：\n\n"
-            "1. 预检 ROM、基带版本（Passport 需 AAB982；Priv 需 AAQ289）并保存 EFS 检查日志（不是可还原的原值备份）；\n"
-            "2. 按机型写入对应协同基带配置并执行 EFS_SYNC（Priv 同步配置 WDS profile3 + QMI_DSD + Standalone DCM）；\n"
-            "3. 安装双架构 Qcom VoLTE IMS APK v2.11 并写入持久化 CarrierConfig；\n"
-            "4. 正常重启并核验注册状态；若符合重启无信号条件，将尝试自动回滚，不保证恢复原值或信号。\n\n"
-            "请确认手机已插入开通 VoLTE 的 SIM 卡且当前无正在进行的通话。是否继续？"
+            "本功能已在一台 Passport wolverine（联通 46001）与一台 Priv venice（联通/电信）上实测通过。\n"
+            "改动基带配置存在风险，请先自行做好手机外的基带备份（工具自动保存的仅为检查日志，不是完整原值备份）。\n\n"
+            "接下来将自动完成：\n"
+            "1. 检查系统与基带版本（Passport 需 AAB982；Priv 需 AAQ289）；\n"
+            "2. 写入 VoLTE 基带配置（不会改动您的应用与个人数据）；\n"
+            f"3. 安装官方 VoLTE 服务 v{TARGET_IMS_SHORT} 并写入自启配置；\n"
+            "4. 正常重启手机并自动检查是否注册成功。\n\n"
+            "请确认已插入开通 VoLTE 的 SIM 卡且当前不在通话中。是否继续？"
         ),
-        "rom_choice_title": "检出 ROM 内置 IMS — 请选择处理方式",
+        "rom_choice_title": "检测到系统已内置 VoLTE — 请选择方式",
         "rom_choice_intro": (
-            "检测到当前 ROM 已内置启用中的衍生 IMS 服务（{pkgs}）。\n"
-            "为避免双 IMS 争抢 rild_ims0，请先做好独立 EFS 备份，再从以下两种安全模式中选择："
+            "好消息：您的系统已经内置了 VoLTE 组件（{summary}），本工具内置官方版为 v{target}。\n"
+            "操作基带前请先做好手机外独立备份，再按您的需要二选一："
         ),
-        "rom_choice_efs_btn": "模式 A（推荐）：仅配置基带 EFS（复用 ROM 内置 IMS）",
-        "rom_choice_efs_desc": "不改动系统内置包、不受 release-keys 签名限制；仅写入 Stage 6A 基带配置并重启，适合新机直刷安卓 12 ROM 尚未激活基带。",
-        "rom_choice_rep_btn": "模式 B（高阶）：停用内置 IMS 并替换重刷官方版（可回滚）",
-        "rom_choice_rep_desc": "不改 /system_ext 分区：停用 ROM 内置包与内置守护脚本 → 先验证安装官方 org.octolab.qcom32ims（失败零 EFS 写入并自动复原）→ 写入 Stage 6A 基带配置并重启；要求 test-keys ROM，回滚可恢复内置包。",
-        "rom_choice_cancel": "取消",
-        "confirm_replace_apk_title": "确认替换内置 IMS 为官方 APK（零 EFS 写入）",
+        "rom_choice_efs_btn": "方式 A（推荐 · 最省心）：只开启基带 VoLTE，继续用系统内置",
+        "rom_choice_efs_desc": "不改动任何系统应用、不挑系统签名；只补齐基带配置并重启，适合刚刷好安卓 12 系统、尚未开启基带的用户。",
+        "rom_choice_rep_btn": f"方式 B（升级体验 · 可随时切回）：开启基带并切换为官方最新版 v{TARGET_IMS_SHORT}",
+        "rom_choice_rep_desc": (
+            "不删除系统文件：先安全暂停系统内置版并安装官方新版（若签名不匹配会自动退回且不动基带），"
+            "再开启基带并重启；以后随时可不动基带一键切回系统内置版。"
+        ),
+        "rom_choice_cancel": "先不操作",
+        "confirm_replace_apk_title": f"平滑升级到官方 v{TARGET_IMS_SHORT}（不动基带）",
         "confirm_replace_apk_msg": (
-            "即将以【零基带 EFS 写入】方式将 ROM 内置 IMS（{pkgs}）替换为官方双架构 IMS APK v2.11：\n\n"
-            "1. 不改动 /system_ext 分区，仅写入托管停用标记并停用内置包；\n"
-            "2. 安装官方 org.octolab.qcom32ims（若安装失败将自动重新启用内置包）；\n"
-            "3. 写入持久化 CarrierConfig 并正常重启核验（要求 test-keys ROM，可通过回滚复原内置包）。\n\n"
-            "是否继续？"
+            f"即将把系统内置的 VoLTE（{{summary}}）平滑切换为官方最新版 v{TARGET_IMS_SHORT}。\n\n"
+            "· 完全不改动基带配置，也不删除任何系统文件；\n"
+            "· 自动暂停系统内置版并安装官方新版（如系统签名不兼容会自动复原）；\n"
+            "· 重启后生效，之后随时可点同一按钮「切回系统内置版」（同样不动基带）。\n\n"
+            "是否立即切换？"
         ),
-        "confirm_rollback_title": "确认执行基带清理并卸载",
+        "replaced_choice_title": "官方 VoLTE 服务管理（不动基带）",
+        "replaced_choice_intro": (
+            f"当前手机正在运行官方 VoLTE（v{TARGET_IMS_SHORT}），系统内置版（{{pkgs}}）已安全暂停。\n"
+            "以下两项操作均不改动手机基带，可放心选择："
+        ),
+        "replaced_choice_upg_btn": f"原位更新官方 VoLTE v{TARGET_IMS_SHORT}（无需重启）",
+        "replaced_choice_upg_desc": "重新安装/更新当前官方版服务，保持现有基带与设置不变。",
+        "replaced_choice_restore_btn": "切回系统内置 VoLTE（保留基带，重启生效）",
+        "replaced_choice_restore_desc": "卸载官方版并重新启用系统内置版，保留已开启的基带 VoLTE 设置（零基带写入）。",
+        "confirm_rollback_title": "确认卸载并清理基带设置",
         "confirm_rollback_msg": (
-            "即将清除持久化 CarrierConfig、卸载 IMS 桥接 APK、恢复曾被停用的 ROM 内置 IMS，并按机型规则清理 EFS 项（Priv 同步移除 WDS profile3）后重启；并不保证恢复每机原值。\n\n"
-            "是否确认执行回滚？"
+            "即将卸载官方 VoLTE 服务、恢复曾暂停的系统内置版，并执行固定基带清理后重启。\n"
+            "提示：此操作为固定清理，不保证把基带恢复到每台手机的出厂原始字节。\n\n"
+            "是否确认执行？"
         ),
-        "busy_msg": "正在执行任务，请等待当前操作完成……",
-        "saved_report": "脱敏诊断报告已保存至：\n",
-        "readiness_win_title": "高通双架构多机型识别 · 100% 只读四门禁体检 · AI + GitHub 自助适配面板",
-        "readiness_run_btn": "对当前连接手机执行 100% 只读四门禁体检",
-        "readiness_matrix_btn": "显示支持机型与 AI 适配矩阵",
-        "readiness_copy_btn": "复制报告与 AI 适配提示词",
-        "readiness_git_btn": "打开 GitHub 仓库（含内置 AI Skill）",
-        "readiness_search_lbl": "检索机型/代号：",
-        "copied_msg": "已复制到剪贴板！可直接粘贴给 Claude Code / Cursor / Codex / Gemini CLI / Antigravity。",
+        "busy_msg": "正在处理中，请保持数据线连接……",
+        "saved_report": "诊断报告（已自动去隐私）已保存到：\n",
+        "readiness_win_title": "多机型检测与 AI 自助适配指引",
+        "readiness_run_btn": "对已连接手机做只读体检（零写入）",
+        "readiness_matrix_btn": "查看支持机型列表",
+        "readiness_copy_btn": "复制体检报告与 AI 提示词",
+        "readiness_git_btn": "打开 GitHub 仓库",
+        "readiness_search_lbl": "搜索机型/代号：",
+        "copied_msg": "已复制到剪贴板，可直接粘贴给 AI 编程助手协助适配。",
     },
     "en": {
-        "title": f"Qcom VoLTE · Multi-Arch (32-Bit & 64-Bit) Qualcomm Android 11 / 12 IMS Stack v{APP_VERSION}",
-        "eyebrow": "MULTI-ABI QUALCOMM (MSM8974 ARM32 + MSM8992 ARM64) · ANDROID 11 / 12 · CLEAN-ROOM IMS",
-        "headline": "Clean-Room 4G VoLTE & IMS Stack for Legacy Qualcomm Platforms",
-        "subhead": "Verified on Passport wolverine (32-bit, A11/A12) & Priv venice (64-bit, Unicom+Telecom calls verified; Mobile pending); other editions read-only.",
+        "title": f"Qcom VoLTE · 4G VoLTE Helper for Legacy Qualcomm v{APP_VERSION}",
+        "eyebrow": "QCOM VOLTE · ANDROID 11 / 12 · 32-BIT & 64-BIT",
+        "headline": "Native 4G VoLTE Helper for Legacy Qualcomm Android 11 / 12",
+        "subhead": "Verified on BlackBerry Passport wolverine (Unicom 46001) & Priv venice (Unicom/Telecom; Mobile pending); other models stay read-only.",
         "lang_btn": "中文",
         "web_btn": "Website",
-        "bb10_btn": "Sister Project (BB10 OS)",
+        "bb10_btn": "BB10 Project",
         "github_btn": "GitHub",
-        "device_box": "Device & USB Connection",
-        "serial_lbl": "ADB Device:",
+        "device_box": "Phone Connection",
+        "serial_lbl": "Phone:",
         "refresh_devs": "Refresh",
-        "status_box": "Live Telemetry Summary",
-        "state_idle": "Ready (Connect device with USB Debugging enabled and click 'Check Status' or 'Device Check')",
-        "state_healthy": "VoLTE Stack Healthy (IMS REGISTERED + LTE Voice Ready)",
-        "state_unhealthy": "Device connected, but VoLTE is not yet provisioned or registered",
-        "state_rom_bundled": "ROM-bundled IMS detected (Step 2 offers EFS-Only or Official Replace)",
-        "state_rom_replaced": "Official org.octolab.qcom32ims active (ROM-bundled IMS disabled; upgrades & rollback ready)",
-        "state_radio_unavailable": "Cellular radio/SIM unavailable (fixed EFS cleanup is available; original values and signal recovery are not guaranteed)",
-        "actions_box": "Operations (Verified Passport wolverine & Priv venice: activate, upgrade, rollback; other Passport editions read-only)",
-        "btn_status": "1. Check Status (Read-Only)",
-        "btn_deploy": "2. Activate VoLTE (Passport / Priv)",
-        "btn_deploy_rom_bundled": "2. Provision / Replace VoLTE (ROM IMS)",
-        "btn_upgrade": "Upgrade Multi-ABI IMS APK Only (Zero EFS Writes)",
-        "btn_upgrade_rom_bundled": "Replace ROM IMS with Official APK (Zero EFS)",
-        "btn_readiness": "Multi-Arch Device Check & AI Porting",
-        "btn_manager": "Install Mobile Companion App (with Readiness Check)",
-        "btn_rollback": "Run EFS Cleanup & Uninstall",
-        "btn_export": "Export Redacted Report",
+        "status_box": "Current Status",
+        "state_idle": "Connect your phone with USB Debugging enabled, then click '1. Check Status'",
+        "state_healthy": "VoLTE is active and ready (you can unplug USB and test a voice call)",
+        "state_unhealthy": "Phone connected, but VoLTE is not enabled or SIM is not registered yet",
+        "state_rom_bundled": "Your ROM already includes VoLTE ({ver}) · Click Step 2 to enable modem VoLTE or switch to official v{target}",
+        "state_rom_bundled_healthy": "Built-in ROM VoLTE ({ver}) is already working · No need to re-activate (smooth zero-EFS upgrade to official v{target} available)",
+        "state_rom_bundled_current": "Built-in ROM VoLTE ({ver}) is already working normally — no action needed",
+        "state_rom_official": "Your ROM natively integrates official VoLTE ({ver}) · Click Step 2 if modem VoLTE still needs enabling",
+        "state_rom_official_healthy": "ROM-integrated official VoLTE ({ver}) is already working normally — no action needed",
+        "state_rom_replaced": "Running official VoLTE (v{target}) · Built-in ROM VoLTE is safely paused and can be restored anytime (zero EFS writes)",
+        "state_radio_unavailable": "No cellular signal / SIM not ready (cleanup is available below; original bytes/signal are not guaranteed)",
+        "actions_box": "Actions (Passport wolverine & Priv venice: enable, upgrade, restore; other editions stay read-only)",
+        "btn_status": "1. Check Status",
+        "btn_deploy": "2. Enable VoLTE",
+        "btn_deploy_rom_bundled": "2. Enable Modem / Switch to Official",
+        "btn_upgrade": f"Update VoLTE Service v{TARGET_IMS_SHORT} (No Modem Changes)",
+        "btn_upgrade_rom_bundled": f"Switch Smoothly to Official v{TARGET_IMS_SHORT} (No Modem Changes)",
+        "btn_upgrade_rom_replaced": "Update Official / Switch Back to ROM Built-In",
+        "btn_readiness": "Device Check & Porting Guide",
+        "btn_manager": "Install Phone Status App",
+        "btn_rollback": "Uninstall & Reset Modem VoLTE",
+        "btn_export": "Save Report",
         "btn_notices": "Guide & License",
-        "log_box": "Progress & Redacted Telemetry Log",
-        "confirm_deploy_title": "Confirm VoLTE Activation",
+        "log_box": "Progress & Redacted Log (Phone numbers & ICCIDs hidden)",
+        "confirm_deploy_title": "Enable VoLTE",
         "confirm_deploy_msg": (
-            "Verified on one Passport wolverine (32-bit) and one Priv venice (64-bit, Unicom+Telecom calls verified). Modem EFS writes carry risk; make an off-device backup first:\n\n"
-            "1. Pre-flight check ROM & baseband (Passport: AAB982; Priv: AAQ289) and save EFS inspection log (not a restorable backup);\n"
-            "2. Provision device-specific modem EFS + EFS_SYNC (Priv also configures WDS profile3 + QMI_DSD + Standalone DCM);\n"
-            "3. Install Multi-ABI Qcom VoLTE IMS APK v2.11 & apply persistent CarrierConfig overrides;\n"
-            "4. Reboot and verify registration; eligible radio loss triggers attempted automatic rollback, without a guarantee of restoring original values.\n\n"
-            "Ensure a VoLTE-provisioned SIM card is inserted and no call is active. Continue?"
+            "Verified on one Passport wolverine (Unicom 46001) and one Priv venice (Unicom/Telecom).\n"
+            "Modem changes carry risk — back up your modem EFS off-device first (the saved log is not a restorable backup).\n\n"
+            "Steps to run:\n"
+            "1. Verify ROM & baseband compatibility (Passport: AAB982; Priv: AAQ289);\n"
+            "2. Enable VoLTE in modem settings (your apps & personal files stay untouched);\n"
+            f"3. Install official VoLTE service v{TARGET_IMS_SHORT} and auto-start config;\n"
+            "4. Reboot normally and verify VoLTE registration.\n\n"
+            "Make sure a VoLTE-enabled SIM is inserted and no call is active. Continue?"
         ),
-        "rom_choice_title": "ROM-Bundled IMS Detected — Choose Safe Mode",
+        "rom_choice_title": "Built-In ROM VoLTE Detected — Pick an Option",
         "rom_choice_intro": (
-            "This ROM already includes an active bundled IMS service ({pkgs}).\n"
-            "To prevent dual-IMS rild_ims0 contention, make an off-device EFS backup first and pick one safe mode:"
+            "Good news: your ROM already includes VoLTE ({summary}); this tool bundles official v{target}.\n"
+            "Make an off-device EFS backup first, then pick what you prefer:"
         ),
-        "rom_choice_efs_btn": "Mode A (Recommended): Provision Modem EFS Only (Reuse ROM IMS)",
-        "rom_choice_efs_desc": "Leaves ROM packages untouched and works even on release-keys ROMs. Runs Stage 6A EFS provisioning + reboot so the built-in IMS can register.",
-        "rom_choice_rep_btn": "Mode B (Advanced): Disable ROM IMS & Replace with Official Stack",
-        "rom_choice_rep_desc": "Zero /system_ext changes: disables ROM IMS + supervisor, verifies official org.octolab.qcom32ims install BEFORE touching EFS (auto-restores on failure), provisions Stage 6A EFS, and reboots. Requires test-keys; reversible via rollback.",
-        "rom_choice_cancel": "Cancel",
-        "confirm_replace_apk_title": "Replace ROM IMS with Official APK (Zero EFS Writes)",
+        "rom_choice_efs_btn": "Option A (Recommended · Easiest): Enable Modem VoLTE Only (Keep Built-In)",
+        "rom_choice_efs_desc": "Leaves ROM apps untouched and works with any ROM signature. Enables modem VoLTE and reboots.",
+        "rom_choice_rep_btn": f"Option B (Switch to Latest Official v{TARGET_IMS_SHORT} · Reversible)",
+        "rom_choice_rep_desc": (
+            "Leaves system files untouched: pauses the built-in package, installs official v2.11 first "
+            "(auto-restores with zero modem changes if signing doesn't match), then enables modem VoLTE and reboots. "
+            "You can switch back to ROM built-in anytime without touching modem settings."
+        ),
+        "rom_choice_cancel": "Not Now",
+        "confirm_replace_apk_title": f"Switch Smoothly to Official v{TARGET_IMS_SHORT} (No Modem Changes)",
         "confirm_replace_apk_msg": (
-            "This switches from ROM-bundled IMS ({pkgs}) to official Multi-ABI IMS APK v2.11 with ZERO modem EFS writes:\n\n"
-            "1. Leaves /system_ext untouched; disables ROM IMS & managed supervisor flag;\n"
-            "2. Installs official org.octolab.qcom32ims (automatically re-enables ROM IMS if install fails);\n"
-            "3. Applies persistent CarrierConfig override and reboots to verify (requires test-keys; reversible via rollback).\n\n"
+            f"Switch from built-in ROM VoLTE ({{summary}}) to official v{TARGET_IMS_SHORT}:\n\n"
+            "• Zero modem EFS writes and zero system partition changes;\n"
+            "• Pauses built-in VoLTE and installs official v2.11 (auto-restores if install fails);\n"
+            "• Reboots to apply; switch back to ROM built-in anytime from the same button without touching modem settings.\n\n"
             "Continue?"
         ),
-        "confirm_rollback_title": "Confirm EFS Cleanup & Uninstall",
-        "confirm_rollback_msg": (
-            "This will clear CarrierConfig overrides, uninstall the IMS bridge APK, re-enable any disabled ROM-bundled IMS, clean provisioned EFS items (and Priv WDS profile3) and reboot; original per-device bytes are not guaranteed restored.\n\n"
-            "Proceed with cleanup?"
+        "replaced_choice_title": "Manage Official VoLTE (No Modem Changes)",
+        "replaced_choice_intro": (
+            f"Official VoLTE (v{TARGET_IMS_SHORT}) is active and built-in ROM VoLTE ({{pkgs}}) is safely paused.\n"
+            "Neither option touches modem EFS:"
         ),
-        "busy_msg": "Working... please keep the USB cable connected.",
+        "replaced_choice_upg_btn": f"Reinstall / Update Official v{TARGET_IMS_SHORT} (No Reboot)",
+        "replaced_choice_upg_desc": "Refreshes official org.octolab.qcom32ims in place while keeping your modem setup intact.",
+        "replaced_choice_restore_btn": "Switch Back to Built-In ROM VoLTE (Keep Modem VoLTE)",
+        "replaced_choice_restore_desc": "Uninstalls the standalone official APK and re-enables the ROM's built-in VoLTE with zero modem changes (reboots once).",
+        "confirm_rollback_title": "Uninstall & Reset Modem VoLTE",
+        "confirm_rollback_msg": (
+            "This removes the official VoLTE service, re-enables any paused ROM built-in VoLTE, runs fixed modem cleanup, and reboots.\n"
+            "Note: fixed cleanup cannot guarantee restoring original factory bytes on every unit.\n\n"
+            "Continue?"
+        ),
+        "busy_msg": "Working — please keep the USB cable connected...",
         "saved_report": "Redacted diagnostic report saved to:\n",
-        "readiness_win_title": "Multi-Arch Qualcomm Catalog · 100% Read-Only 4-Gate Check · AI + GitHub Self-Adaptation",
-        "readiness_run_btn": "Run 100% Read-Only 4-Gate Check on Phone",
-        "readiness_matrix_btn": "Show Full Qualcomm Device Matrix",
+        "readiness_win_title": "Device Compatibility Check & AI Porting Guide",
+        "readiness_run_btn": "Run Read-Only Device Check (Zero Writes)",
+        "readiness_matrix_btn": "Show Supported Devices",
         "readiness_copy_btn": "Copy Report & AI Prompt",
-        "readiness_git_btn": "Open GitHub Repo (with AI Skill)",
+        "readiness_git_btn": "Open GitHub Repo",
         "readiness_search_lbl": "Filter model/codename:",
-        "copied_msg": "Copied to clipboard! Paste directly into Claude Code / Cursor / Codex / Gemini CLI / Antigravity.",
+        "copied_msg": "Copied! Paste it into your AI coding assistant for guided porting.",
     },
 }
 
@@ -279,8 +321,12 @@ class PassportVolteApp:
         self.device_profile_id = ""
         self.device_build_tags = ""
         self.rom_bundled_ims = False
+        self.rom_official_system = False
         self.rom_bundled_ims_disabled = False
         self.rom_bundled_ims_active_pkgs: list[str] = []
+        self.rom_bundled_ims_disabled_pkgs: list[str] = []
+        self.installed_ims_ver = ""
+        self.last_volte_healthy: bool | None = None
         self.last_result: dict[str, object] | None = None
         self.last_error: str | None = None
         self.msg_queue: queue.Queue[tuple[str, object]] = queue.Queue()
@@ -483,6 +529,104 @@ class PassportVolteApp:
         self.lang = "en" if self.lang == "zh" else "zh"
         self.apply_language()
 
+    def _current_ver_label(self) -> str:
+        if self.installed_ims_ver:
+            return f"v{self.installed_ims_ver}"
+        return "内置版" if self.lang == "zh" else "built-in"
+
+    def _ims_summary_text(self) -> str:
+        ver_suffix = f" · v{self.installed_ims_ver}" if self.installed_ims_ver else ""
+        if self.rom_official_system and not self.rom_bundled_ims:
+            base = "原生官方版 org.octolab.qcom32ims" if self.lang == "zh" else "native official org.octolab.qcom32ims"
+            return base + ver_suffix
+        pkgs_txt = ", ".join(self.rom_bundled_ims_active_pkgs or list(volte_ctl.ROM_BUNDLED_IMS_PKGS))
+        return pkgs_txt + ver_suffix
+
+    def _update_action_button_labels(self) -> None:
+        self.btn_status.configure(text=self._t("btn_status"))
+        self.btn_deploy.configure(
+            text=self._t("btn_deploy_rom_bundled")
+            if (self.rom_bundled_ims or self.rom_official_system)
+            else self._t("btn_deploy")
+        )
+        if self.rom_bundled_ims:
+            upg_text = self._t("btn_upgrade_rom_bundled")
+        elif self.rom_bundled_ims_disabled:
+            upg_text = self._t("btn_upgrade_rom_replaced")
+        else:
+            upg_text = self._t("btn_upgrade")
+        self.btn_upgrade.configure(text=upg_text)
+        self.btn_readiness.configure(text=self._t("btn_readiness"))
+        self.btn_manager.configure(text=self._t("btn_manager"))
+        self.btn_rollback.configure(text=self._t("btn_rollback"))
+        self.btn_export.configure(text=self._t("btn_export"))
+        self.btn_notices.configure(text=self._t("btn_notices"))
+
+    def _refresh_status_banner(self) -> None:
+        if self.busy:
+            self.lbl_status_banner.configure(text=self._t("busy_msg"), bg="#fff3cf", fg=PALETTE["warn"])
+            return
+        res = self.last_result if isinstance(self.last_result, dict) else None
+        eff = res.get("status_after") if (res and isinstance(res.get("status_after"), dict)) else res
+        if eff and eff.get("radio_unavailable") is True:
+            prefix = (
+                volte_ctl.EXPERIMENTAL_BANNER + " · Read-only / 只读\n"
+                if self.device_write_route == "experimental"
+                else ""
+            )
+            self.lbl_status_banner.configure(
+                text=prefix + self._t("state_radio_unavailable"), bg="#fceaea", fg=PALETTE["danger"]
+            )
+            return
+        if self.device_write_route == "experimental":
+            self.lbl_status_banner.configure(
+                text=volte_ctl.EXPERIMENTAL_BANNER + " · Read-only / 只读", bg="#fff3cf", fg=PALETTE["warn"]
+            )
+            return
+        ver_lbl = self._current_ver_label()
+        if self.rom_official_system and not self.rom_bundled_ims:
+            if self.last_volte_healthy is True:
+                self.lbl_status_banner.configure(
+                    text=self._t("state_rom_official_healthy").format(ver=ver_lbl), bg="#e4f5eb", fg=PALETTE["ok"]
+                )
+            else:
+                self.lbl_status_banner.configure(
+                    text=self._t("state_rom_official").format(ver=ver_lbl), bg=PALETTE["accent_soft"], fg=PALETTE["accent"]
+                )
+            return
+        if self.rom_bundled_ims:
+            if self.last_volte_healthy is True:
+                if self.installed_ims_ver and self.installed_ims_ver == TARGET_IMS_SHORT:
+                    txt = self._t("state_rom_bundled_current").format(ver=ver_lbl)
+                else:
+                    txt = self._t("state_rom_bundled_healthy").format(ver=ver_lbl, target=TARGET_IMS_SHORT)
+                self.lbl_status_banner.configure(text=txt, bg="#e4f5eb", fg=PALETTE["ok"])
+            else:
+                self.lbl_status_banner.configure(
+                    text=self._t("state_rom_bundled").format(ver=ver_lbl, target=TARGET_IMS_SHORT),
+                    bg=PALETTE["accent_soft"],
+                    fg=PALETTE["accent"],
+                )
+            return
+        if self.rom_bundled_ims_disabled:
+            if self.last_volte_healthy is False:
+                self.lbl_status_banner.configure(text=self._t("state_unhealthy"), bg="#fff3cf", fg=PALETTE["warn"])
+            else:
+                self.lbl_status_banner.configure(
+                    text=self._t("state_rom_replaced").format(target=TARGET_IMS_SHORT),
+                    bg="#e4f5eb",
+                    fg=PALETTE["ok"],
+                )
+            return
+        if self.last_volte_healthy is True:
+            self.lbl_status_banner.configure(text=self._t("state_healthy"), bg="#e4f5eb", fg=PALETTE["ok"])
+        elif self.last_volte_healthy is False:
+            self.lbl_status_banner.configure(text=self._t("state_unhealthy"), bg="#fff3cf", fg=PALETTE["warn"])
+        elif res is not None:
+            self.lbl_status_banner.configure(text="OK", bg="#e4f5eb", fg=PALETTE["ok"])
+        else:
+            self.lbl_status_banner.configure(text=self._t("state_idle"), bg=PALETTE["accent_soft"], fg=PALETTE["accent"])
+
     def apply_language(self) -> None:
         self.root.title(self._t("title"))
         self.lbl_eyebrow.configure(text=self._t("eyebrow"))
@@ -495,17 +639,9 @@ class PassportVolteApp:
         self.lbl_serial.configure(text=self._t("serial_lbl"))
         self.btn_refresh.configure(text=self._t("refresh_devs"))
         self.lbl_actions.configure(text=self._t("actions_box"))
-        self.btn_status.configure(text=self._t("btn_status"))
-        self.btn_deploy.configure(text=self._t("btn_deploy_rom_bundled") if self.rom_bundled_ims else self._t("btn_deploy"))
-        self.btn_upgrade.configure(text=self._t("btn_upgrade_rom_bundled") if self.rom_bundled_ims else self._t("btn_upgrade"))
-        self.btn_readiness.configure(text=self._t("btn_readiness"))
-        self.btn_manager.configure(text=self._t("btn_manager"))
-        self.btn_rollback.configure(text=self._t("btn_rollback"))
-        self.btn_export.configure(text=self._t("btn_export"))
-        self.btn_notices.configure(text=self._t("btn_notices"))
+        self._update_action_button_labels()
         self.lbl_log.configure(text=self._t("log_box"))
-        if self.last_result is None and not self.busy:
-            self.lbl_status_banner.configure(text=self._t("state_idle"), bg=PALETTE["accent_soft"], fg=PALETTE["accent"])
+        self._refresh_status_banner()
 
     def _selected_serial(self) -> str | None:
         raw = self.serial_var.get().strip()
@@ -533,14 +669,9 @@ class PassportVolteApp:
             btn.configure(state=state)
         if not flag:
             writable = self.device_write_route == "verified"
-            self.btn_deploy.configure(
-                text=self._t("btn_deploy_rom_bundled") if self.rom_bundled_ims else self._t("btn_deploy"),
-                state=tk.NORMAL if writable else tk.DISABLED,
-            )
-            self.btn_upgrade.configure(
-                text=self._t("btn_upgrade_rom_bundled") if self.rom_bundled_ims else self._t("btn_upgrade"),
-                state=tk.NORMAL if writable else tk.DISABLED,
-            )
+            self._update_action_button_labels()
+            self.btn_deploy.configure(state=tk.NORMAL if writable else tk.DISABLED)
+            self.btn_upgrade.configure(state=tk.NORMAL if writable else tk.DISABLED)
             self.btn_manager.configure(state=tk.NORMAL if writable else tk.DISABLED)
         if flag:
             self.lbl_status_banner.configure(text=self._t("busy_msg"), bg="#fff3cf", fg=PALETTE["warn"])
@@ -551,10 +682,15 @@ class PassportVolteApp:
         self.device_profile_id = ""
         self.device_build_tags = ""
         self.rom_bundled_ims = False
+        self.rom_official_system = False
         self.rom_bundled_ims_disabled = False
         self.rom_bundled_ims_active_pkgs = []
+        self.rom_bundled_ims_disabled_pkgs = []
+        self.installed_ims_ver = ""
+        self.last_volte_healthy = None
         if not self.busy:
             self._set_busy(False)
+            self._refresh_status_banner()
         if not serial:
             return
 
@@ -571,9 +707,15 @@ class PassportVolteApp:
                 route = "verified" if verified_prof else ("experimental" if exp_prof else "other")
                 profile_id = str((verified_prof or exp_prof or {}).get("profile_id") or "")
                 rom_state = volte_ctl.detect_rom_bundled_ims_state(adb)
-                self.msg_queue.put(("identity", (serial, route, rom_state, build_tags, device, sdk_int, profile_id)))
+                ims_state = volte_ctl.detect_ims_installation_state(adb, rom_state)
+                self.msg_queue.put(("identity", (serial, route, rom_state, ims_state, build_tags, device, sdk_int, profile_id)))
             except Exception:
-                self.msg_queue.put(("identity", (serial, "unknown", {"installed": [], "active": [], "disabled": []}, "", "", 0, "")))
+                self.msg_queue.put(
+                    (
+                        "identity",
+                        (serial, "unknown", {"installed": [], "active": [], "disabled": []}, {}, "", "", 0, ""),
+                    )
+                )
 
         threading.Thread(target=inspect, daemon=True).start()
 
@@ -582,6 +724,23 @@ class PassportVolteApp:
         clean = volte_ctl.sanitize_text(line)
         self.txt_log.insert(tk.END, f"[{stamp}] {clean}\n")
         self.txt_log.see(tk.END)
+
+    def _apply_identity_dict(self, res_ident: dict[str, object]) -> None:
+        raw_act = res_ident.get("rom_bundled_ims_packages")
+        raw_dis = res_ident.get("rom_bundled_ims_disabled_packages")
+        self.rom_bundled_ims_active_pkgs = [str(p) for p in raw_act] if isinstance(raw_act, list) else []
+        self.rom_bundled_ims_disabled_pkgs = [str(p) for p in raw_dis] if isinstance(raw_dis, list) else []
+        self.rom_bundled_ims = bool(self.rom_bundled_ims_active_pkgs)
+        self.rom_official_system = bool(res_ident.get("official_ims_system_preinstalled"))
+        self.rom_bundled_ims_disabled = bool(self.rom_bundled_ims_disabled_pkgs) and not self.rom_bundled_ims
+        raw_ver = (
+            res_ident.get("rom_bundled_ims_version")
+            if self.rom_bundled_ims
+            else res_ident.get("official_ims_version")
+        )
+        self.installed_ims_ver = volte_ctl.format_short_ims_version(str(raw_ver or ""))
+        if res_ident.get("build_tags"):
+            self.device_build_tags = str(res_ident["build_tags"])
 
     def _poll_queue(self) -> None:
         while True:
@@ -592,70 +751,68 @@ class PassportVolteApp:
             if kind == "progress":
                 self._append_log(str(payload))
             elif kind == "identity":
-                serial, route, rom_state, build_tags, device, sdk_int, profile_id = payload
+                serial, route, rom_state, ims_state, build_tags, device, sdk_int, profile_id = payload
                 if serial == self._selected_serial():
                     self.device_write_route = route
                     self.device_profile_id = str(profile_id or "")
                     self.device_build_tags = str(build_tags or "")
                     active_pkgs = list(rom_state.get("active", [])) if isinstance(rom_state, dict) else []
                     disabled_pkgs = list(rom_state.get("disabled", [])) if isinstance(rom_state, dict) else []
+                    ims_dict = ims_state if isinstance(ims_state, dict) else {}
                     self.rom_bundled_ims_active_pkgs = active_pkgs
+                    self.rom_bundled_ims_disabled_pkgs = disabled_pkgs
                     self.rom_bundled_ims = bool(active_pkgs)
+                    self.rom_official_system = bool(ims_dict.get("official_ims_system_preinstalled"))
                     self.rom_bundled_ims_disabled = bool(disabled_pkgs) and not self.rom_bundled_ims
+                    raw_ver = (
+                        ims_dict.get("rom_bundled_ims_version")
+                        if self.rom_bundled_ims
+                        else ims_dict.get("official_ims_version")
+                    )
+                    self.installed_ims_ver = volte_ctl.format_short_ims_version(str(raw_ver or ""))
                     if not self.busy:
                         self._set_busy(False)
-                    if route == "experimental":
-                        self.lbl_status_banner.configure(text=volte_ctl.EXPERIMENTAL_BANNER + " · Read-only / 只读", bg="#fff3cf", fg=PALETTE["warn"])
-                    elif self.rom_bundled_ims and self.last_result is None:
-                        self.lbl_status_banner.configure(text=self._t("state_rom_bundled"), bg=PALETTE["accent_soft"], fg=PALETTE["accent"])
-                        pkg_txt = ", ".join(active_pkgs)
+                        self._refresh_status_banner()
+                    if self.rom_bundled_ims and self.last_result is None:
+                        summary = self._ims_summary_text()
                         self._append_log(
-                            f"[Detect] {device} (SDK {sdk_int}, {self.device_build_tags or 'unknown'}): ROM-bundled IMS active ({pkg_txt}). "
-                            "Step 2 supports EFS-only (reuse built-in) OR Replace with official org.octolab.qcom32ims."
+                            f"[Detect] {device} (Android SDK {sdk_int}): Built-in ROM VoLTE found ({summary}). "
+                            f"Use Step 2 to enable modem only or switch smoothly to official v{TARGET_IMS_SHORT}."
                             if self.lang == "en"
-                            else f"[检测] 已识别 {device}（SDK {sdk_int}，{self.device_build_tags or '未知签名'}），检出 ROM 内置 IMS（{pkg_txt}）。"
-                            "可点「2. 配置 / 替换重刷 VoLTE」选择「仅配置基带 EFS（复用内置）」或「停用内置并替换重刷官方版」。"
+                            else f"[检测] 已连接 {device}（SDK {sdk_int}）：系统已自带 VoLTE 组件（{summary}）。"
+                            f"点第 2 步可只开启基带，也可不动基带平滑升级到官方 v{TARGET_IMS_SHORT}。"
+                        )
+                    elif self.rom_official_system and self.last_result is None:
+                        summary = self._ims_summary_text()
+                        self._append_log(
+                            f"[Detect] {device} (Android SDK {sdk_int}): ROM natively integrates official VoLTE ({summary}). "
+                            "Click '1. Check Status' first; if modem VoLTE isn't active yet, Step 2 enables modem only."
+                            if self.lang == "en"
+                            else f"[检测] 已连接 {device}（SDK {sdk_int}）：系统已原生集成官方 VoLTE（{summary}）。"
+                            "先点「1. 检查状态」确认是否已正常；若基带未开，点第 2 步只开启基带即可。"
                         )
                     elif self.rom_bundled_ims_disabled and self.last_result is None:
-                        self.lbl_status_banner.configure(text=self._t("state_rom_replaced"), bg="#e4f5eb", fg=PALETTE["ok"])
+                        self._append_log(
+                            f"[Detect] {device} (Android SDK {sdk_int}): Running official VoLTE (v{self.installed_ims_ver or TARGET_IMS_SHORT}); "
+                            "built-in ROM VoLTE is paused and can be restored anytime without touching modem settings."
+                            if self.lang == "en"
+                            else f"[检测] 已连接 {device}（SDK {sdk_int}）：当前运行官方 VoLTE（v{self.installed_ims_ver or TARGET_IMS_SHORT}），"
+                            "系统内置版已安全暂停，随时可不动基带切回。"
+                        )
             elif kind == "done":
                 res = payload if isinstance(payload, dict) else {"result": payload}
-                res_ident = res.get("identity")
+                eff = res.get("status_after") if isinstance(res.get("status_after"), dict) else res
+                res_ident = eff.get("identity") if isinstance(eff, dict) else None
                 if isinstance(res_ident, dict):
-                    raw_act = res_ident.get("rom_bundled_ims_packages")
-                    raw_dis = res_ident.get("rom_bundled_ims_disabled_packages")
-                    self.rom_bundled_ims_active_pkgs = [str(p) for p in raw_act] if isinstance(raw_act, list) else []
-                    self.rom_bundled_ims = bool(self.rom_bundled_ims_active_pkgs)
-                    self.rom_bundled_ims_disabled = bool(raw_dis) and not self.rom_bundled_ims
-                    if res_ident.get("build_tags"):
-                        self.device_build_tags = str(res_ident["build_tags"])
-                self._set_busy(False)
+                    self._apply_identity_dict(res_ident)
+                if isinstance(eff, dict) and "volte_stack_healthy" in eff:
+                    self.last_volte_healthy = bool(eff.get("volte_stack_healthy"))
                 self.last_result = res
+                self._set_busy(False)
                 self._append_log(json.dumps(res, indent=2, ensure_ascii=False))
-                if res.get("radio_unavailable") is True:
-                    prefix = (volte_ctl.EXPERIMENTAL_BANNER + " · Read-only / 只读\n"
-                              if self.device_write_route == "experimental" else "")
-                    self.lbl_status_banner.configure(
-                        text=prefix + self._t("state_radio_unavailable"), bg="#fceaea", fg=PALETTE["danger"]
-                    )
-                    if res.get("recovery_hint"):
-                        self._append_log(f"RECOVERY: {res['recovery_hint']}")
-                elif self.device_write_route == "experimental":
-                    self.lbl_status_banner.configure(
-                        text=volte_ctl.EXPERIMENTAL_BANNER + " · Read-only / 只读", bg="#fff3cf", fg=PALETTE["warn"]
-                    )
-                elif res.get("volte_stack_healthy") is True:
-                    self.lbl_status_banner.configure(
-                        text=self._t("state_healthy"), bg="#e4f5eb", fg=PALETTE["ok"]
-                    )
-                elif "volte_stack_healthy" in res:
-                    self.lbl_status_banner.configure(
-                        text=self._t("state_unhealthy"), bg="#fff3cf", fg=PALETTE["warn"]
-                    )
-                else:
-                    self.lbl_status_banner.configure(
-                        text="OK", bg="#e4f5eb", fg=PALETTE["ok"]
-                    )
+                if isinstance(eff, dict) and eff.get("recovery_hint"):
+                    self._append_log(f"RECOVERY: {eff['recovery_hint']}")
+                self._refresh_status_banner()
             elif kind == "error":
                 self._set_busy(False)
                 err_txt = volte_ctl.sanitize_text(str(payload))
@@ -683,10 +840,10 @@ class PassportVolteApp:
         threading.Thread(target=_target, daemon=True).start()
 
     def _choose_rom_bundled_deploy_mode(self) -> str | None:
-        """Modal choice dialog when active ROM-bundled IMS (e.g. com.passport.volte) is detected."""
+        """Modal choice dialog when active ROM-bundled IMS or ROM-integrated official IMS is detected."""
         font_family = "Microsoft YaHei UI" if os.name == "nt" else "Sans"
         choice: dict[str, str | None] = {"value": None}
-        pkgs_txt = ", ".join(self.rom_bundled_ims_active_pkgs or list(volte_ctl.ROM_BUNDLED_IMS_PKGS))
+        summary_txt = self._ims_summary_text()
         can_replace = (not self.device_build_tags) or ("test-keys" in self.device_build_tags.lower())
 
         dlg = tk.Toplevel(self.root)
@@ -701,7 +858,7 @@ class PassportVolteApp:
 
         tk.Label(
             wrap,
-            text=self._t("rom_choice_intro").format(pkgs=pkgs_txt),
+            text=self._t("rom_choice_intro").format(summary=summary_txt, target=TARGET_IMS_SHORT),
             bg=PALETTE["canvas"],
             fg=PALETTE["text"],
             font=(font_family, 10, "bold"),
@@ -759,9 +916,15 @@ class PassportVolteApp:
         rep_desc = self._t("rom_choice_rep_desc")
         if not can_replace:
             rep_desc += (
-                f"\n[Disabled: ROM tags `{self.device_build_tags}` != test-keys]"
+                f"\n[Disabled: ROM uses its own signature `{self.device_build_tags}` (not test-keys) — pick Option A above]"
                 if self.lang == "en"
-                else f"\n[当前不可选：ROM 签名为 `{self.device_build_tags}` 非 test-keys，请使用模式 A]"
+                else f"\n[当前不可选：您的系统使用独立签名 `{self.device_build_tags}`（非 test-keys），无法覆盖官方包，请选择上方方式 A]"
+            )
+        elif self.rom_official_system and self.installed_ims_ver == TARGET_IMS_SHORT:
+            rep_desc += (
+                f"\n[Tip: your ROM already includes official v{TARGET_IMS_SHORT} — Option A is usually all you need]"
+                if self.lang == "en"
+                else f"\n[提示：系统内置的已经是官方 v{TARGET_IMS_SHORT}，通常直接选上方方式 A 即可]"
             )
         tk.Label(
             card_b,
@@ -791,8 +954,108 @@ class PassportVolteApp:
         self.root.wait_window(dlg)
         return choice["value"]
 
+    def _choose_replaced_ims_action(self) -> str | None:
+        """Modal dialog when official org.octolab.qcom32ims replaced a paused ROM-bundled IMS."""
+        font_family = "Microsoft YaHei UI" if os.name == "nt" else "Sans"
+        choice: dict[str, str | None] = {"value": None}
+        pkgs_txt = ", ".join(self.rom_bundled_ims_disabled_pkgs or list(volte_ctl.ROM_BUNDLED_IMS_PKGS))
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title(self._t("replaced_choice_title"))
+        dlg.configure(bg=PALETTE["canvas"])
+        dlg.transient(self.root)
+        dlg.grab_set()
+        dlg.resizable(False, False)
+
+        wrap = tk.Frame(dlg, bg=PALETTE["canvas"], padx=20, pady=16)
+        wrap.pack(fill=tk.BOTH, expand=True)
+
+        tk.Label(
+            wrap,
+            text=self._t("replaced_choice_intro").format(pkgs=pkgs_txt),
+            bg=PALETTE["canvas"],
+            fg=PALETTE["text"],
+            font=(font_family, 10, "bold"),
+            justify=tk.LEFT,
+            wraplength=560,
+        ).pack(anchor="w", pady=(0, 12))
+
+        def pick(val: str | None) -> None:
+            choice["value"] = val
+            dlg.destroy()
+
+        card_u = tk.Frame(wrap, bg=PALETTE["surface"], highlightbackground=PALETTE["line"], highlightthickness=1, padx=14, pady=12)
+        card_u.pack(fill=tk.X, pady=(0, 10))
+        tk.Button(
+            card_u,
+            text=self._t("replaced_choice_upg_btn"),
+            command=lambda: pick("upgrade_official"),
+            relief=tk.FLAT,
+            bg=PALETTE["accent"],
+            fg=PALETTE["on_accent"],
+            padx=14,
+            pady=8,
+            cursor="hand2",
+            font=(font_family, 10, "bold"),
+            anchor="w",
+        ).pack(fill=tk.X)
+        tk.Label(
+            card_u,
+            text=self._t("replaced_choice_upg_desc"),
+            bg=PALETTE["surface"],
+            fg=PALETTE["muted"],
+            font=(font_family, 9),
+            justify=tk.LEFT,
+            wraplength=530,
+        ).pack(anchor="w", pady=(6, 0))
+
+        card_r = tk.Frame(wrap, bg=PALETTE["surface"], highlightbackground=PALETTE["line"], highlightthickness=1, padx=14, pady=12)
+        card_r.pack(fill=tk.X, pady=(0, 12))
+        tk.Button(
+            card_r,
+            text=self._t("replaced_choice_restore_btn"),
+            command=lambda: pick("restore_rom_ims"),
+            relief=tk.SOLID,
+            bd=1,
+            bg=PALETTE["accent_soft"],
+            fg=PALETTE["accent"],
+            padx=14,
+            pady=8,
+            cursor="hand2",
+            font=(font_family, 10, "bold"),
+            anchor="w",
+        ).pack(fill=tk.X)
+        tk.Label(
+            card_r,
+            text=self._t("replaced_choice_restore_desc"),
+            bg=PALETTE["surface"],
+            fg=PALETTE["muted"],
+            font=(font_family, 9),
+            justify=tk.LEFT,
+            wraplength=530,
+        ).pack(anchor="w", pady=(6, 0))
+
+        tk.Button(
+            wrap,
+            text=self._t("rom_choice_cancel"),
+            command=lambda: pick(None),
+            relief=tk.SOLID,
+            bd=1,
+            bg=PALETTE["surface"],
+            fg=PALETTE["text"],
+            padx=18,
+            pady=6,
+            cursor="hand2",
+            font=(font_family, 9),
+        ).pack(anchor="e")
+
+        dlg.protocol("WM_DELETE_WINDOW", lambda: pick(None))
+        self.root.wait_window(dlg)
+        return choice["value"]
+
     def on_status(self) -> None:
-        self._run_bg(lambda adb, prog: (prog("Querying Qcom VoLTE / QMI_IMSA / ImsResolver state..."), volte_ctl.query_live_volte_status(adb))[1])
+        msg = "Checking VoLTE & SIM status..." if self.lang == "en" else "正在检查手机 VoLTE 与 SIM 状态……"
+        self._run_bg(lambda adb, prog: (prog(msg), volte_ctl.query_live_volte_status(adb))[1])
 
     def _resolve_device_provisioner_pair(self) -> tuple[Path, Path | None]:
         if self.device_profile_id == volte_ctl.PROFILE_VENICE_ID:
@@ -807,15 +1070,16 @@ class PassportVolteApp:
 
     def on_deploy(self) -> None:
         prov, qmi_ctl = self._resolve_device_provisioner_pair()
-        if self.rom_bundled_ims:
+        if self.rom_bundled_ims or self.rom_official_system:
             picked = self._choose_rom_bundled_deploy_mode()
             if picked == "efs_only":
                 self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, None, prov, on_progress=prog, efs_only=True, qmi_ctl_path=qmi_ctl))
             elif picked == "replace":
                 apk = volte_ctl.resolve_artifact(None, "Qcom32VolteIms.apk")
+                use_replace = bool(self.rom_bundled_ims)
                 self._run_bg(
                     lambda adb, prog: volte_ctl.run_deploy_flow(
-                        adb, apk, prov, on_progress=prog, replace_rom_bundled_ims=True, qmi_ctl_path=qmi_ctl
+                        adb, apk, prov, on_progress=prog, replace_rom_bundled_ims=use_replace, qmi_ctl_path=qmi_ctl
                     )
                 )
             return
@@ -825,12 +1089,24 @@ class PassportVolteApp:
         self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, apk, prov, on_progress=prog, qmi_ctl_path=qmi_ctl))
 
     def on_upgrade_apk(self) -> None:
+        can_replace = (not self.device_build_tags) or ("test-keys" in self.device_build_tags.lower())
+        if (self.rom_bundled_ims or self.rom_official_system) and not can_replace:
+            messagebox.showinfo(
+                "Qcom VoLTE",
+                (
+                    f"Your ROM uses its own signing key ({self.device_build_tags}), so Android won't allow overwriting the built-in system VoLTE package.\n\n"
+                    "No worries — just use Step 2 -> Option A (Enable Modem VoLTE Only) to use your ROM's built-in VoLTE directly."
+                    if self.lang == "en"
+                    else f"您的系统使用了作者独立签名（{self.device_build_tags}），Android 不允许用其他签名覆盖系统内置的 VoLTE 应用。\n\n"
+                    "无需担心：如果还没开启 VoLTE，请点第 2 步并选择「方式 A：只开启基带 VoLTE」，即可直接使用系统内置版。"
+                ),
+            )
+            return
         apk = volte_ctl.resolve_artifact(None, "Qcom32VolteIms.apk")
         if self.rom_bundled_ims:
-            pkgs_txt = ", ".join(self.rom_bundled_ims_active_pkgs or list(volte_ctl.ROM_BUNDLED_IMS_PKGS))
             if not messagebox.askyesno(
                 self._t("confirm_replace_apk_title"),
-                self._t("confirm_replace_apk_msg").format(pkgs=pkgs_txt),
+                self._t("confirm_replace_apk_msg").format(summary=self._ims_summary_text()),
             ):
                 return
             self._run_bg(
@@ -838,6 +1114,13 @@ class PassportVolteApp:
                     adb, apk, do_reboot=True, on_progress=prog, replace_rom_bundled_ims=True
                 )
             )
+            return
+        if self.rom_bundled_ims_disabled:
+            picked = self._choose_replaced_ims_action()
+            if picked == "upgrade_official":
+                self._run_bg(lambda adb, prog: volte_ctl.run_upgrade_apk_flow(adb, apk, do_reboot=False, on_progress=prog))
+            elif picked == "restore_rom_ims":
+                self._run_bg(lambda adb, prog: volte_ctl.run_restore_rom_ims_flow(adb, do_reboot=True, on_progress=prog))
             return
         self._run_bg(lambda adb, prog: volte_ctl.run_upgrade_apk_flow(adb, apk, do_reboot=False, on_progress=prog))
 
@@ -987,26 +1270,48 @@ class PassportVolteApp:
             messagebox.showinfo("Qcom VoLTE", self._t("saved_report") + target)
 
     def on_show_notices(self) -> None:
-        notices_text = (
-            f"Qcom VoLTE & IMS Stack v{APP_VERSION}\n"
-            f"Website: {WEBSITE_URL}\n"
-            f"GitHub:  {GITHUB_URL}\n"
-            f"Sister Project (BB10 OS 10.3.3): {SISTER_URL}\n\n"
-            "Quick Steps (verified on Passport wolverine 32-bit & Priv venice 64-bit; other Passport editions read-only by default):\n"
-            "  1. Insert a VoLTE-enabled SIM card into your LineageOS 18.1 / 19.1 (Android 11 / 12) device.\n"
-            "  2. Open Settings -> System -> Developer options:\n"
-            "       - Enable 'Android debugging' (USB debugging)\n"
-            "       - Set 'Rooted debugging' ON\n"
-            "  3. Connect via USB, accept the RSA prompt on the phone, and click:\n"
-            "       [1. Check Status] -> [2. Activate VoLTE].\n"
-            "  4. Other Legacy Qualcomm Phones (Galaxy S5 klte, Mi 4 cancro, OnePlus One bacon, Xperia Z2/Z3, LG G3):\n"
-            "       - Click [Multi-Arch Device Check & AI Porting] for a 100% read-only 4-Gate readiness report.\n"
-            f"       - Clone {GITHUB_URL} and open it in Claude Code / Cursor / Codex / Gemini CLI / Antigravity\n"
-            "         (uses the built-in `.agents/skills/qcom-volte/` AI Skill to adapt your model safely).\n\n"
-            "Source-available: PolyForm Noncommercial 1.0.0; commercial license available.\n"
-            "源码可见：PolyForm Noncommercial 1.0.0 + 商业授权。\n"
-            f"See COMMERCIAL-LICENSE.md / {COMMERCIAL_EMAIL}.\n"
-        )
+        if self.lang == "zh":
+            notices_text = (
+                f"Qcom VoLTE 助手 v{APP_VERSION}\n"
+                f"官网：{WEBSITE_URL}\n"
+                f"GitHub：{GITHUB_URL}\n"
+                f"姐妹项目（BB10 原生系统 10.3.3）：{SISTER_URL}\n\n"
+                "三步快速开始（已实测：Passport wolverine 32位 & Priv venice 64位；其他机型默认只读保护）：\n"
+                "  1. 插入已开通 VoLTE 的手机卡。\n"
+                "  2. 打开手机「设置 -> 系统 -> 开发者选项」：\n"
+                "       - 打开「USB 调试」\n"
+                "       - 打开「Root 身份调试」\n"
+                "  3. 用数据线连电脑，在手机上点允许 USB 调试，然后点击「1. 检查状态」->「2. 一键开启 VoLTE」。\n\n"
+                "系统已自带 VoLTE（如安卓 12 社区 ROM）怎么办？\n"
+                "  · 工具会自动识别版本与当前状态。若已正常通话，无需重复操作；\n"
+                "  · 若还没开基带，点第 2 步选「方式 A：只开启基带」最省心；\n"
+                "  · 想体验官方最新版 v" + TARGET_IMS_SHORT + "，可随时不动基带平滑升级，不习惯也可不动基带一键切回系统内置版。\n\n"
+                "其他高通老旗舰（Galaxy S5 / 小米 4 / 一加 1 / Xperia Z2-Z3 / LG G3 等）：\n"
+                "  · 点「机型检测与适配指引」做 100% 只读体检，复制报告发给 AI 助手即可按向导适配。\n\n"
+                "源码可见：PolyForm Noncommercial 1.0.0（免费个人/非商业使用）；商业授权请联系：\n"
+                f"{COMMERCIAL_EMAIL}（详见 COMMERCIAL-LICENSE.md）。\n"
+            )
+        else:
+            notices_text = (
+                f"Qcom VoLTE Helper v{APP_VERSION}\n"
+                f"Website: {WEBSITE_URL}\n"
+                f"GitHub:  {GITHUB_URL}\n"
+                f"Sister Project (BB10 OS 10.3.3): {SISTER_URL}\n\n"
+                "Quick 3-Step Start (verified on Passport wolverine 32-bit & Priv venice 64-bit; other editions stay read-only):\n"
+                "  1. Insert a VoLTE-enabled SIM card.\n"
+                "  2. On your phone, open Settings -> System -> Developer options:\n"
+                "       - Turn ON 'Android debugging' (USB debugging)\n"
+                "       - Turn ON 'Rooted debugging'\n"
+                "  3. Connect via USB, accept the RSA prompt on the phone, then click [1. Check Status] -> [2. Enable VoLTE].\n\n"
+                "What if your ROM already includes built-in VoLTE (e.g., community Android 12 ROM)?\n"
+                "  • The helper detects it automatically. If VoLTE already works, no action is needed.\n"
+                "  • If modem VoLTE isn't enabled yet, click Step 2 -> Option A (Enable Modem Only) for the easiest setup.\n"
+                "  • Want official v" + TARGET_IMS_SHORT + "? Switch smoothly with zero modem writes, and switch back anytime.\n\n"
+                "Other Legacy Qualcomm Phones (Galaxy S5 klte, Mi 4 cancro, OnePlus One bacon, Xperia Z2/Z3, LG G3):\n"
+                "  • Click [Device Check & Porting Guide] for a 100% read-only readiness check, then share it with your AI assistant.\n\n"
+                "Source-available: PolyForm Noncommercial 1.0.0 (free personal/noncommercial use); commercial license:\n"
+                f"{COMMERCIAL_EMAIL} (see COMMERCIAL-LICENSE.md).\n"
+            )
         bundled_notices = volte_ctl.REPO_ROOT / "THIRD-PARTY-NOTICES.txt"
         if bundled_notices.is_file():
             notices_text += "\n" + ("=" * 64) + "\n" + bundled_notices.read_text(encoding="utf-8", errors="replace")
@@ -1030,8 +1335,21 @@ def run_self_test(out_json: str) -> int:
     root = tk.Tk()
     root.withdraw()
     app = PassportVolteApp(root, auto_refresh_devices=False, headless=True)
-    app.toggle_language()
-    app.toggle_language()
+    # Exercise all banner/button states in both Chinese and English to catch any format string regression
+    for state_cfg in (
+        {"rom_bundled_ims": True, "rom_official_system": False, "rom_bundled_ims_disabled": False, "installed_ims_ver": "2.10", "last_volte_healthy": None},
+        {"rom_bundled_ims": True, "rom_official_system": False, "rom_bundled_ims_disabled": False, "installed_ims_ver": "2.10", "last_volte_healthy": True},
+        {"rom_bundled_ims": True, "rom_official_system": False, "rom_bundled_ims_disabled": False, "installed_ims_ver": TARGET_IMS_SHORT, "last_volte_healthy": True},
+        {"rom_bundled_ims": False, "rom_official_system": True, "rom_bundled_ims_disabled": False, "installed_ims_ver": TARGET_IMS_SHORT, "last_volte_healthy": True},
+        {"rom_bundled_ims": False, "rom_official_system": True, "rom_bundled_ims_disabled": False, "installed_ims_ver": TARGET_IMS_SHORT, "last_volte_healthy": False},
+        {"rom_bundled_ims": False, "rom_official_system": False, "rom_bundled_ims_disabled": True, "installed_ims_ver": TARGET_IMS_SHORT, "last_volte_healthy": True},
+        {"rom_bundled_ims": False, "rom_official_system": False, "rom_bundled_ims_disabled": False, "installed_ims_ver": "", "last_volte_healthy": None},
+    ):
+        for k, v in state_cfg.items():
+            setattr(app, k, v)
+        app.apply_language()
+        app.toggle_language()
+        app.toggle_language()
     root.update_idletasks()
     payload_info = verify_embedded_payloads()
     ctl_rc = volte_ctl.cmd_self_test()

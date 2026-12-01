@@ -177,21 +177,24 @@ def authorize_device_operation(
     raw_bundled = identity.get("rom_bundled_ims_packages")
     bundled_pkgs = [str(p) for p in raw_bundled] if isinstance(raw_bundled, list) else []
     rom_bundled = bool(identity.get("rom_bundled_ims_present")) or bool(bundled_pkgs)
-    if operation == "rollback":
+    official_sys_preinstalled = bool(identity.get("official_ims_system_preinstalled"))
+    if operation in ("rollback", "restore-rom-ims"):
         if verified or unverified:
             return
-        raise RuntimeError("Rollback refused: device is not a recognized Passport or Priv profile on Android 11 / 12 (API 30-32).")
+        raise RuntimeError(
+            "Operation refused: this device does not match a recognized BlackBerry Passport or Priv profile on Android 11 / 12."
+        )
     if operation in ("deploy", "upgrade") and rom_bundled:
         pkg_list = ", ".join(bundled_pkgs) if bundled_pkgs else ", ".join(ROM_BUNDLED_IMS_PKGS)
         if rom_bundled_mode == "block":
             raise RuntimeError(
-                f"Refusing standalone IMS {operation} (ZERO EFS items modified): this ROM already bundles an active fork of Qcom32VolteIms ({pkg_list}). "
-                "Installing org.octolab.qcom32ims alongside it would create dual-IMS rild_ims0 contention. "
-                "Choose one explicit safe mode instead: `deploy --efs-only` (provision modem EFS only and reuse ROM-bundled IMS), "
-                "`deploy --replace-rom-bundled-ims` / `upgrade-apk --replace-rom-bundled-ims` (disable ROM-bundled IMS non-destructively and switch to official org.octolab.qcom32ims; requires test-keys), "
-                "or use `status`, `inspect-device`, `install-manager`, or `rollback`. / "
-                f"已安全拦截（未改动任何基带 EFS 项）：当前 ROM 已内置启用中的衍生 IMS 服务（{pkg_list}），直接叠加安装会导致双 IMS 争抢 rild_ims0。"
-                "请显式选择两种安全模式之一：使用 `deploy --efs-only` 仅配置基带 EFS 并复用内置 IMS，或使用 `--replace-rom-bundled-ims` 停用内置包后替换为官方 org.octolab.qcom32ims（需 test-keys，可回滚恢复）。"
+                f"Your ROM already includes built-in VoLTE IMS ({pkg_list}), so standalone {operation} was paused (ZERO EFS items modified) "
+                "to avoid running two IMS services at once. Pick one safe option:\n"
+                "  1) `deploy --efs-only` — enable modem VoLTE only and keep your ROM's built-in IMS (recommended, works on any ROM signature);\n"
+                "  2) `deploy --replace-rom-bundled-ims` or `upgrade-apk --replace-rom-bundled-ims` — safely pause the built-in IMS and switch to official org.octolab.qcom32ims (requires test-keys; reversible via `restore-rom-ims` or `rollback`). / "
+                f"检测到当前系统已内置 VoLTE 服务（{pkg_list}），已暂停直接叠装（未改动基带）以免两个 VoLTE 服务互相冲突。请选择以下任一安全方式：\n"
+                "  1）`deploy --efs-only`：仅开启基带 VoLTE，继续使用系统内置版本（推荐，不挑系统签名）；\n"
+                "  2）`deploy --replace-rom-bundled-ims` 或 `upgrade-apk --replace-rom-bundled-ims`：自动暂停系统内置版并切换为官方新版（需 test-keys，之后随时可用 `restore-rom-ims` 无损切回）。"
             )
         if rom_bundled_mode == "efs-only" and operation != "deploy":
             raise RuntimeError("`--efs-only` mode is only valid for `deploy`.")
@@ -199,13 +202,22 @@ def authorize_device_operation(
             build_tags = str(identity.get("build_tags") or "").strip()
             if build_tags and "test-keys" not in build_tags.lower():
                 raise RuntimeError(
-                    f"Refusing ROM-bundled IMS replacement (ZERO EFS items modified, {pkg_list} untouched): "
-                    f"ROM build tags `{build_tags}` do not use AOSP `test-keys`, so prebuilt `org.octolab.qcom32ims` "
-                    "cannot join `sharedUserId=android.uid.phone` (`INSTALL_FAILED_SHARED_USER_INCOMPATIBLE`). "
-                    "Use `deploy --efs-only` to reuse the ROM-bundled IMS, or sign Qcom32VolteIms.apk with the ROM's platform key and pass `--apk`. / "
-                    f"已安全拦截（未改动基带 EFS 且未停用 {pkg_list}）：当前 ROM 签名为 `{build_tags}` 而非 `test-keys`，预编译官方包无法替换安装；"
-                    "请改用「仅配置基带 EFS（复用 ROM 内置 IMS）」模式，或使用该 ROM 的平台密钥重签 APK 后通过 `--apk` 指定。"
+                    f"Cannot install the prebuilt official APK on this ROM (ZERO EFS items modified; {pkg_list} untouched): "
+                    f"this ROM uses custom signing (`{build_tags}`) instead of `test-keys`. "
+                    "Use `deploy --efs-only` to enable modem VoLTE and keep your ROM's built-in IMS, or pass a ROM-signed APK via `--apk`. / "
+                    f"当前系统使用独立签名（`{build_tags}`），不支持直接覆盖安装官方预编译包（未改动基带，也未停用 {pkg_list}）。"
+                    "请改选「仅开启基带 VoLTE（沿用系统内置）」模式（`deploy --efs-only`），或传入该 ROM 密钥重签后的 `--apk`。"
                 )
+    if operation in ("deploy", "upgrade") and official_sys_preinstalled and rom_bundled_mode != "efs-only" and not allow_custom_signed_apk:
+        build_tags = str(identity.get("build_tags") or "").strip()
+        if build_tags and "test-keys" not in build_tags.lower():
+            raise RuntimeError(
+                f"Your ROM already integrates the official org.octolab.qcom32ims package with custom signing (`{build_tags}`), "
+                "so the prebuilt test-keys APK cannot overwrite it (ZERO EFS items modified). "
+                "Use `deploy --efs-only` to enable modem VoLTE and keep your ROM's integrated official IMS, or pass a ROM-signed APK via `--apk`. / "
+                f"检测到当前系统已原生集成官方 VoLTE 服务且采用独立签名（`{build_tags}`），无需也无法覆盖安装预编译包（未改动基带）。"
+                "请改用「仅开启基带 VoLTE」（`deploy --efs-only`）继续使用系统原生集成版，或传入匹配签名的 `--apk`。"
+            )
     if operation == "deploy":
         if verified or (unverified and experimental and acknowledged):
             return
@@ -305,6 +317,76 @@ def detect_rom_bundled_ims_state(adb: AdbClient) -> dict[str, list[str]]:
     active = [p for p in installed if p not in disabled_set]
     disabled = [p for p in installed if p in disabled_set]
     return {"installed": installed, "active": active, "disabled": disabled}
+
+
+SYSTEM_APK_PREFIXES = ("/system/", "/system_ext/", "/product/", "/vendor/")
+
+
+def is_system_apk_path(path_line: str) -> bool:
+    clean = path_line.strip()
+    if clean.startswith("package:"):
+        clean = clean[len("package:"):].strip()
+    return clean.startswith(SYSTEM_APK_PREFIXES)
+
+
+def extract_package_version_name(dumpsys_pkg: str) -> str:
+    m = re.search(r"\bversionName=([^\s]+)", dumpsys_pkg or "")
+    return m.group(1).strip() if m else ""
+
+
+def format_short_ims_version(raw_ver: str | None) -> str:
+    s = (raw_ver or "").strip()
+    if not s:
+        return ""
+    if "-" in s:
+        return s.split("-", 1)[0]
+    return s
+
+
+def detect_ims_installation_state(adb: AdbClient, rom_bundled_state: dict[str, list[str]] | None = None) -> dict[str, object]:
+    """Detect whether official org.octolab.qcom32ims is preinstalled in ROM system partitions or standalone,
+    alongside any ROM-bundled fork (e.g. com.passport.volte) and their installed versions."""
+    bundled = rom_bundled_state if rom_bundled_state is not None else detect_rom_bundled_ims_state(adb)
+    official_paths_raw = adb.shell(f"pm path {IMS_PKG}", timeout=10, check=False).strip()
+    official_paths = [
+        ln.strip()[len("package:"):].strip()
+        for ln in official_paths_raw.splitlines()
+        if ln.strip().startswith("package:")
+    ]
+    official_installed = bool(official_paths)
+    official_system = any(is_system_apk_path(p) for p in official_paths)
+    official_user_overlay = any(p.startswith("/data/") for p in official_paths)
+
+    official_ver = ""
+    if official_installed:
+        dump_off = adb.shell(f"dumpsys package {IMS_PKG} | grep -m1 versionName=", timeout=12, check=False)
+        official_ver = extract_package_version_name(dump_off)
+
+    bundled_ver = ""
+    bundled_ver_pkg = (bundled["active"][0] if bundled["active"] else (bundled["installed"][0] if bundled["installed"] else ""))
+    if bundled_ver_pkg:
+        dump_b = adb.shell(f"dumpsys package {bundled_ver_pkg} | grep -m1 versionName=", timeout=12, check=False)
+        bundled_ver = extract_package_version_name(dump_b)
+
+    if bundled["active"]:
+        kind = "rom_bundled_fork"
+    elif official_installed and bundled["disabled"]:
+        kind = "official_replaced_fork"
+    elif official_system:
+        kind = "rom_official_system"
+    elif official_installed:
+        kind = "standalone_official"
+    else:
+        kind = "none"
+
+    return {
+        "official_ims_installed": official_installed,
+        "official_ims_system_preinstalled": official_system,
+        "official_ims_user_overlay": official_user_overlay,
+        "official_ims_version": official_ver,
+        "rom_bundled_ims_version": bundled_ver,
+        "ims_install_kind": kind,
+    }
 
 
 def detect_rom_bundled_ims(adb: AdbClient) -> list[str]:
@@ -625,6 +707,7 @@ def verify_device_identity(adb: AdbClient, require_verified_efs_profile: bool = 
     selinux_warn = validate_selinux_mode(selinux)
     rom_bundled_state = detect_rom_bundled_ims_state(adb)
     rom_bundled_pkgs = rom_bundled_state["active"]
+    ims_install_state = detect_ims_installation_state(adb, rom_bundled_state)
 
     res: dict[str, object] = {
         "brand": brand,
@@ -644,6 +727,11 @@ def verify_device_identity(adb: AdbClient, require_verified_efs_profile: bool = 
         "rom_bundled_ims_installed_packages": rom_bundled_state["installed"],
         "rom_bundled_ims_disabled_packages": rom_bundled_state["disabled"],
         "rom_bundled_ims_present": bool(rom_bundled_pkgs),
+        "rom_bundled_ims_version": ims_install_state["rom_bundled_ims_version"],
+        "official_ims_system_preinstalled": ims_install_state["official_ims_system_preinstalled"],
+        "official_ims_user_overlay": ims_install_state["official_ims_user_overlay"],
+        "official_ims_version": ims_install_state["official_ims_version"],
+        "ims_install_kind": ims_install_state["ims_install_kind"],
         "sdk": sdk_int,
         "selinux": selinux,
         "boot_id": boot_id,
@@ -813,6 +901,10 @@ def query_live_volte_status(adb: AdbClient) -> dict[str, object]:
 
     svc["package"] = active_pkg
     svc["origin"] = ims_origin
+    svc["system_preinstalled"] = (
+        (active_pkg == IMS_PKG and bool(ident.get("official_ims_system_preinstalled")))
+        or ims_origin == "rom_bundled"
+    )
 
     tel_dbg = adb.shell("dumpsys activity service com.android.phone/.TelephonyDebugService", timeout=30, check=False)
     ims_reg_matches = re.findall(r"mImsRegistered=(true|false)", tel_dbg)
@@ -1584,9 +1676,95 @@ def cmd_self_test(out_json: str | None = None) -> int:
         assert any("--rollback-venice-volte" in c for c in adb_priv_ok.commands)
         assert any("--delete-profile 3" in c for c in adb_priv_ok.commands)
 
+        # i. v2.0.1-r1: ROM-integrated official org.octolab.qcom32ims detection, release-keys guard & zero-EFS restore-rom-ims
+        assert is_system_apk_path("/system_ext/priv-app/Qcom32VolteIms/Qcom32VolteIms.apk") is True
+        assert is_system_apk_path("/data/app/~~abc/org.octolab.qcom32ims/base.apk") is False
+        assert format_short_ims_version("2.11-qcom32-volte") == "2.11"
+        assert format_short_ims_version("2.10-passport-volte") == "2.10"
+
+        class _SimRomOfficialAdb(_SimPassportAdb):
+            def __init__(self, props: dict[str, str], official_pm_path: str, rom_disabled: bool = False):
+                super().__init__(props, fw_contents="build_id:AAB982")
+                self.official_pm_path = official_pm_path
+                self.rom_disabled = rom_disabled
+                self.re_enabled = False
+                self.uninstalled_official = False
+
+            def run(self, args: list[str], timeout: int = 30, check: bool = True) -> str:
+                if args[:2] == ["uninstall", IMS_PKG]:
+                    self.commands.append(f"run:{' '.join(args)}")
+                    self.uninstalled_official = True
+                    return "Success\n"
+                return super().run(args, timeout=timeout, check=check)
+
+            def shell(self, cmd: str, timeout: int = 30, check: bool = True) -> str:
+                if cmd.startswith(f"pm path {IMS_PKG}"):
+                    return "" if self.uninstalled_official else f"package:{self.official_pm_path}\n"
+                if cmd.startswith("pm path com.passport.volte"):
+                    return "package:/system_ext/priv-app/PassportVolteIms/PassportVolteIms.apk\n" if (self.rom_disabled or self.re_enabled) else ""
+                if cmd.startswith("pm list packages -d"):
+                    return "package:com.passport.volte\n" if (self.rom_disabled and not self.re_enabled) else ""
+                if cmd.startswith("pm enable --user 0 com.passport.volte"):
+                    self.commands.append(f"shell:{cmd}")
+                    self.re_enabled = True
+                    return "Package com.passport.volte new state: enabled\n"
+                if cmd.startswith("dumpsys package "):
+                    return f"    versionName={EXPECTED_VERSION}\n    stopped=false\n"
+                if "content://com.passport.volte.status" in cmd and self.re_enabled:
+                    return (
+                        "Result: Bundle[{version=2.10-qcom32-volte, ril_connected=true, voice_ims_ready=true, "
+                        "feature_ready=true, published_framework_reg=1, pdp_connected=1, reg_status=2, "
+                        "legacy_reg=1, voip=2, voip_rat=1}]"
+                    )
+                if cmd == "dumpsys activity service com.android.phone/.TelephonyDebugService":
+                    return "mImsRegistered=true\n"
+                return super().shell(cmd, timeout=timeout, check=check)
+
+        # i1. ROM-integrated official org.octolab.qcom32ims on release-keys:
+        #     standalone deploy/upgrade blocked cleanly, --efs-only allowed!
+        rom_off_props = {
+            "ro.product.device": "wolverine",
+            "ro.product.model": "Passport",
+            "ro.build.version.sdk": "32",
+            "ro.build.version.release": "12",
+            "ro.build.tags": "release-keys",
+            "gsm.sim.state": "LOADED",
+            "gsm.version.baseband": ".DI.4.0.1-00158-M8974AAAAANAZM-1",
+            "gsm.network.type": "LTE",
+        }
+        adb_rom_off = _SimRomOfficialAdb(rom_off_props, "/system_ext/priv-app/Qcom32VolteIms/Qcom32VolteIms.apk")
+        ident_rom_off = verify_device_identity(adb_rom_off, require_verified_efs_profile=False)
+        assert ident_rom_off["official_ims_system_preinstalled"] is True
+        assert ident_rom_off["ims_install_kind"] == "rom_official_system"
+        blocked_rel_off = False
+        try:
+            authorize_device_operation(ident_rom_off, "deploy", rom_bundled_mode="block")
+        except RuntimeError as exc:
+            blocked_rel_off = "release-keys" in str(exc) and "--efs-only" in str(exc)
+        assert blocked_rel_off is True, "release-keys ROM-integrated official IMS must block standalone overwrite"
+        authorize_device_operation(ident_rom_off, "deploy", rom_bundled_mode="efs-only")
+
+        # i2. Zero-EFS restore-rom-ims switches back cleanly with 0 EFS commands
+        replaced_props = dict(rom_off_props)
+        replaced_props["ro.build.tags"] = "test-keys"
+        adb_restore = _SimRomOfficialAdb(
+            replaced_props,
+            "/data/app/~~xyz/org.octolab.qcom32ims/base.apk",
+            rom_disabled=True,
+        )
+        ident_rep = verify_device_identity(adb_restore, require_verified_efs_profile=False)
+        assert ident_rep["ims_install_kind"] == "official_replaced_fork"
+        restore_res = run_restore_rom_ims_flow(adb_restore, poll_timeout_sec=5, poll_interval_sec=0.01)
+        assert restore_res["restore_rom_ims"] == "COMPLETE"
+        assert restore_res["efs_writes"] == 0
+        assert restore_res["restored_rom_bundled_ims_packages"] == ["com.passport.volte"]
+        assert any("run:uninstall org.octolab.qcom32ims" in c for c in adb_restore.commands)
+        assert any("pm enable --user 0 com.passport.volte" in c for c in adb_restore.commands)
+        assert not any("--provision-stage6a" in c or "--rollback-all" in c for c in adb_restore.commands)
+
     readiness_assertions = device_readiness.run_unit_tests()
     emit_json({"self_test": "PASS", "readiness_assertions": readiness_assertions,
-               "edition_gate_cases": 28, "upstream_assertions": 75 + readiness_assertions}, out_json)
+               "edition_gate_cases": 32, "upstream_assertions": 89 + readiness_assertions}, out_json)
     return 0
 
 
@@ -1724,7 +1902,16 @@ def run_deploy_flow(
             adb.shell(f"rm -f {REMOTE_TMP_PROVISIONER}", check=False)
 
     if efs_only:
-        step("EFS-only mode: preserving existing ROM-bundled IMS service (zero APK install)...")
+        if bool(ident.get("official_ims_system_preinstalled")):
+            step("EFS-only mode: preserving ROM-integrated official org.octolab.qcom32ims & applying persistent CarrierConfig...")
+            adb.shell(
+                f"am broadcast -n {IMS_ADMIN_RECEIVER} -a {IMS_ADMIN_ACTION} "
+                "--es op apply_override --es cmd apply_override --ez reboot_required true --include-stopped-packages",
+                timeout=30,
+                check=False,
+            )
+        else:
+            step("EFS-only mode: preserving existing ROM-bundled IMS service (zero APK install)...")
     else:
         assert apk_path is not None
         if not apk_installed_early:
@@ -2095,6 +2282,95 @@ def run_rollback_flow(
     }
 
 
+def run_restore_rom_ims_flow(
+    adb: AdbClient,
+    do_reboot: bool = True,
+    on_progress: Callable[[str], None] | None = None,
+    poll_timeout_sec: int = 90,
+    poll_interval_sec: float = 4.0,
+) -> dict[str, object]:
+    """Switch back from official org.octolab.qcom32ims to a previously paused ROM-bundled IMS package
+    with ZERO modem EFS writes (keeps VoLTE modem provisioning intact)."""
+    def step(msg: str) -> None:
+        if on_progress:
+            on_progress(msg)
+
+    ident = verify_device_identity(adb, require_verified_efs_profile=False)
+    authorize_device_operation(ident, "restore-rom-ims")
+    raw_disabled = ident.get("rom_bundled_ims_disabled_packages")
+    disabled_pkgs = [str(p) for p in raw_disabled] if isinstance(raw_disabled, list) else []
+    if not disabled_pkgs:
+        raise RuntimeError(
+            "No paused ROM-bundled IMS package found on this device (zero changes made). / "
+            "未检测到曾暂停的系统内置 VoLTE 包，无需切回（未做任何改动）。"
+        )
+
+    step("Enabling ADB Root (UID 0) to switch back to ROM built-in IMS (zero modem EFS writes)...")
+    adb.ensure_root()
+    after_root = verify_device_identity(adb, require_verified_efs_profile=False)
+    if any(after_root[k] != ident[k] for k in ("device", "model", "sdk", "boot_id")):
+        raise RuntimeError("Device identity changed before restore-rom-ims; operation stopped.")
+    ident = after_root
+    authorize_device_operation(ident, "restore-rom-ims")
+    raw_disabled = ident.get("rom_bundled_ims_disabled_packages")
+    disabled_pkgs = [str(p) for p in raw_disabled] if isinstance(raw_disabled, list) else []
+    if not disabled_pkgs:
+        raise RuntimeError("No paused ROM-bundled IMS package found after root check.")
+
+    step("Clearing official IMS CarrierConfig override & uninstalling org.octolab.qcom32ims (zero EFS writes)...")
+    adb.shell(
+        "timeout 10 content call --uri content://org.octolab.qcom32ims.status "
+        "--method clear_override >/dev/null 2>&1 || true",
+        timeout=20,
+        check=False,
+    )
+    adb.shell(
+        f"am broadcast -n {IMS_ADMIN_RECEIVER} -a {IMS_ADMIN_ACTION} "
+        "--es op clear_override --es cmd clear_override --include-stopped-packages",
+        timeout=25,
+        check=False,
+    )
+    adb.shell(
+        "rm -f /data/user_de/0/com.android.phone/files/carrierconfig-org.octolab.qcom32ims-*.xml "
+        "/data/user_de/0/com.android.phone/files/*override*.xml && sync",
+        timeout=20,
+        check=False,
+    )
+    adb.run(["uninstall", IMS_PKG], timeout=30, check=False)
+
+    step(f"Re-enabling ROM built-in IMS ({', '.join(disabled_pkgs)}) & clearing managed pause flag...")
+    restored_bundled = restore_rom_bundled_ims_packages(
+        adb,
+        disabled_pkgs,
+        remove_managed_supervisor_flag=True,
+    )
+    if not restored_bundled:
+        raise RuntimeError(f"Failed to re-enable ROM built-in IMS package(s): {', '.join(disabled_pkgs)}")
+
+    new_boot: str | None = None
+    if do_reboot:
+        step("Rebooting phone normally & verifying ROM built-in IMS recovery (zero EFS writes)...")
+        new_boot = adb.wait_after_reboot(str(ident["boot_id"]))
+        target_pkg = restored_bundled[0]
+        try:
+            post_status = poll_until_volte_ready(
+                adb,
+                timeout_sec=poll_timeout_sec,
+                poll_interval_sec=poll_interval_sec,
+                expected_ims_package=target_pkg,
+            )
+        except VoltePollTimeoutError as poll_err:
+            post_status = poll_err.last_status
+    else:
+        post_status = query_live_volte_status(adb)
+
+    post_status["restore_rom_ims"] = "COMPLETE"
+    post_status["efs_writes"] = 0
+    post_status["post_reboot_boot_id"] = new_boot
+    post_status["restored_rom_bundled_ims_packages"] = restored_bundled
+    return post_status
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--adb", default=None, help="Path to adb binary")
@@ -2157,6 +2433,11 @@ def main(argv: list[str] | None = None) -> int:
     p_rb = sub.add_parser("rollback", help="Run fixed/symmetric EFS cleanup, uninstall APK, and reboot")
     p_rb.add_argument("--provisioner", default=None, help="Path to provisioner binary (auto-selects ARM32 Passport or ARM64 Priv)")
     p_rb.add_argument("--qmi-ctl", default=None, help="Optional path to ARM64 venice_qmi_ctl_arm64 (Priv only)")
+
+    sub.add_parser(
+        "restore-rom-ims",
+        help="Switch back from official org.octolab.qcom32ims to paused ROM-bundled IMS with ZERO modem EFS writes",
+    )
 
     args = ap.parse_args(argv)
     if args.subcmd == "self-test":
@@ -2251,6 +2532,9 @@ def main(argv: list[str] | None = None) -> int:
             prov = resolve_artifact(args.provisioner, "pp_regconfig_provision_v6", "build/regconfig-provision-v6/*/pp_regconfig_provision_v6")
             qmi_ctl = None
         emit_json(run_rollback_flow(adb, prov, qmi_ctl_path=qmi_ctl), args.out_json)
+        return 0
+    if args.subcmd == "restore-rom-ims":
+        emit_json(run_restore_rom_ims_flow(adb), args.out_json)
         return 0
     return 1
 

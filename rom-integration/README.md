@@ -3,11 +3,11 @@
 如果您是高通遗留平台（**32 位骁龙 800 / 801 `MSM8974`**、**骁龙 805 `APQ8084`**，以及 **64 位骁龙 808 `MSM8992` / 810 `MSM8994`**，如 BlackBerry Passport `wseries`、BlackBerry Priv `venice`、OnePlus One `bacon`、Xiaomi Mi 4 `cancro`、Sony Xperia Z2/Z3 `sirius`/`leo`、Samsung Galaxy S5 `klte`）的 Android 11 / 12（LineageOS 18.1 / 19.1，API 30–32）ROM 维护者，可以直接将本项目的通用双架构通话栈 `Qcom32VolteIms`（`org.octolab.qcom32ims`，`Android.bp` 已支持 `arm` + `arm64`）与 `libimsa_probe` 合入您的 ROM 源码树随系统编译。
 
 > [!IMPORTANT]
-> **请保持官方包名 `org.octolab.qcom32ims` 与状态接口 `org.octolab.qcom32ims.status` 不变！** 若 ROM 将包名改写为其他名称（例如社区包常见的 `com.passport.volte`），不仅容易与用户后续手动安装的 `org.octolab.qcom32ims` 形成双 IMS 冲突（工具会自动检测 `com.passport.volte` 并提供安全二选一模式），也会导致旧版管理端与 CLI 无法直接识别。
+> **请保持官方包名 `org.octolab.qcom32ims` 与状态接口 `org.octolab.qcom32ims.status` 不变！** 保持原包名后，我们的桌面助手、手机端管理 App 与 CLI 会自动识别「系统已原生集成官方 VoLTE」并显示当前版本（即使 ROM 使用作者自己的 `release-keys` 签名，用户也可直接用 `--efs-only` 一键开启基带，无需替换安装包）。若改写为其他包名（例如早期社区包常见的 `com.passport.volte`），则容易造成双 IMS 冲突。
 >
 > **双架构与版本说明**：
-> - **BlackBerry Priv (`venice` / `MSM8992`, 64-bit `arm64-v8a`)**：`Qcom32VolteIms` v2.10 Multi-ABI Fat APK 已在 LineageOS 18.1（Android 11, API 30, `AAQ289` / `MPSS.BO.2.6`）上实测联通 46001 与电信 46003/46011 主被叫通话、冷重启免人工注册与 5.1 秒飞行模式自恢复；`Android.bp` 的 `arch: { arm64: { srcs: [...] } }` 会自动编译 64 位 `libimsa_probe.so`。
-> - **Android 12（LineageOS 19.1）说明**：`Qcom32VolteIms` v2.10 已在社区 LineageOS 19.1（API 32，`SELinux=Permissive`）的一台 `wolverine` 联通 46001 上验证可随系统内置完成 LTE/IMS 注册与双向通话；**严禁改动 `AndroidManifest.xml` 中零 `<uses-permission>` 约束，并保留所有含 `<intent-filter>` 组件的 `android:exported="true"` 与 `PendingIntent.FLAG_IMMUTABLE`（已内置）**。在 `SELinux=Enforcing` 的 Android 12 ROM 上请自行补齐并验证 `sepolicy` 规则。
+> - **BlackBerry Priv (`venice` / `MSM8992`, 64-bit `arm64-v8a`)**：`Qcom32VolteIms` v2.11 Multi-ABI Fat APK 已在 LineageOS 18.1（Android 11, API 30, `AAQ289` / `MPSS.BO.2.6`）上实测联通 46001 与电信 46003/46011 主被叫通话、冷重启免人工注册与 5.1 秒飞行模式自恢复；`Android.bp` 的 `arch: { arm64: { srcs: [...] } }` 会自动编译 64 位 `libimsa_probe.so`。
+> - **Android 12（LineageOS 19.1）说明**：`Qcom32VolteIms` v2.11 已在社区 LineageOS 19.1（API 32，`SELinux=Permissive`）的一台 `wolverine` 联通 46001 上实测通过（包含 Android 12 持久化 `CarrierConfig` XML 回退，避免 `TeleService` 崩溃）；**严禁改动 `AndroidManifest.xml` 中零 `<uses-permission>` 约束，并保留所有含 `<intent-filter>` 组件的 `android:exported="true"` 与 `PendingIntent.FLAG_IMMUTABLE`（已内置）**。在 `SELinux=Enforcing` 的 Android 12 ROM 上请自行补齐并验证 `sepolicy` 规则。
 
 ## 一、合入 ROM 源码树的优势
 

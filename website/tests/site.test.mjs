@@ -134,8 +134,8 @@ test('pages use canonical qcom-volte.octoooo.com domain and cross-link bb10-volt
     assert.match(html, /https:\/\/qcom-volte\.octoooo\.com\//);
     assert.match(html, /https:\/\/bb10-volte\.octoooo\.com\//);
     assert.match(html, /https:\/\/github\.com\/Octo-o-o-o\/bb10-volte/);
-    assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/qcom-volte-2.0.0-r1-windows-x64.exe`));
-    assert.ok(html.includes(`${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom-volte-2.0.0-r1-windows-x64.exe`));
+    assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/qcom-volte-2.0.1-r1-windows-x64.exe`));
+    assert.ok(html.includes(`${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom-volte-2.0.1-r1-windows-x64.exe`));
     assert.ok(html.includes(`${MIRROR_BASE}/${RELEASE_TAG}/QcomVolteIms-2.11-r1-platform.apk`));
     assert.ok(html.includes('oslo'));
     assert.ok(html.includes('venice'));
@@ -172,20 +172,20 @@ test('worker 301-redirects legacy qcom32-volte and passport-volte domains to qco
   assert.equal(await canonicalRes.text(), 'ok:/guide');
 });
 
-test('selectRelease validates full v2.0.0-r1 asset set with Multi-ABI IMS 2.10', () => {
+test('selectRelease validates full v2.0.1-r1 asset set with Multi-ABI IMS 2.11', () => {
   const names = buildReleaseAssetNames(RELEASE_TAG);
   assert.deepEqual(Object.values(names).sort(), [
-    'qcom-volte-2.0.0-r1-windows-x64.exe', 'qcom-volte-2.0.0-r1-windows-x64.exe.sha256',
-    'QcomVolteManager-2.0.0-r1.apk', 'QcomVolteManager-2.0.0-r1.apk.sha256',
+    'qcom-volte-2.0.1-r1-windows-x64.exe', 'qcom-volte-2.0.1-r1-windows-x64.exe.sha256',
+    'QcomVolteManager-2.0.1-r1.apk', 'QcomVolteManager-2.0.1-r1.apk.sha256',
     'QcomVolteIms-2.11-r1-platform.apk', 'QcomVolteIms-2.11-r1-platform.apk.sha256',
-    'qcom-volte-2.0.0-r1-portable.zip', 'qcom-volte-2.0.0-r1-portable.zip.sha256',
-    'qcom-volte-2.0.0-r1-source.zip', 'qcom-volte-2.0.0-r1-source.zip.sha256', 'SHA256SUMS.txt',
+    'qcom-volte-2.0.1-r1-portable.zip', 'qcom-volte-2.0.1-r1-portable.zip.sha256',
+    'qcom-volte-2.0.1-r1-source.zip', 'qcom-volte-2.0.1-r1-source.zip.sha256', 'SHA256SUMS.txt',
   ].sort());
   const mockReleases = [
     {
       tag_name: RELEASE_TAG,
       draft: false,
-      published_at: '2026-11-30T16:00:00Z',
+      published_at: '2026-12-01T08:00:00Z',
       assets: Object.values(names).map((name) => ({ name })),
     },
   ];
@@ -194,7 +194,7 @@ test('selectRelease validates full v2.0.0-r1 asset set with Multi-ABI IMS 2.10',
   assert.equal(selected.tag, RELEASE_TAG);
   assert.equal(
     selected.urls.windows,
-    `${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom-volte-2.0.0-r1-windows-x64.exe`
+    `${REPOSITORY_URL}/releases/download/${RELEASE_TAG}/qcom-volte-2.0.1-r1-windows-x64.exe`
   );
   assert.equal(
     selected.urls['rom-apk'],

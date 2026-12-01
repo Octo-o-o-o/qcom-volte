@@ -1,12 +1,12 @@
 export const REPOSITORY_URL = 'https://github.com/Octo-o-o-o/qcom-volte';
 export const SISTER_REPOSITORY_URL = 'https://github.com/Octo-o-o-o/bb10-volte';
-export const RELEASE_TAG = 'v2.0.0-r1';
+export const RELEASE_TAG = 'v2.0.1-r1';
 // The v1.2.4-r1 and earlier releases predate the edition gate; v1.2.4-r1 and v1.2.5-r1 predate the .DI.4.0.1 runtime baseband fix.
 export const VERIFICATION_SCOPE = Object.freeze({
   verifiedDevice: 'one Passport SQW100-1 wolverine (32-bit) and one Priv STV100 venice (64-bit)',
   verifiedCalls: 'Passport: China Unicom 46001; Priv: China Unicom 46001 & China Telecom 46003/46011',
   priv: 'one BlackBerry Priv venice (MSM8992 ARM64, LineageOS 18.1 Android 11, AAQ289 MPSS.BO.2.6) verified for China Unicom 46001 & China Telecom 46003/46011 MO/MT calls, cold reboot & 5.1s airplane recovery; China Mobile 46000 IMS config ready and pending live SIM check',
-  android12: 'one SQW100-1 wolverine on China Unicom 46001 verified with ROM-bundled com.passport.volte on community LineageOS 19.1 Permissive (plus explicit --efs-only and --replace-rom-bundled-ims modes); standalone deploy/rollback on clean Android 12 ROMs without bundled IMS is not yet live-verified',
+  android12: 'one SQW100-1 wolverine on China Unicom 46001 verified with ROM-bundled com.passport.volte on community LineageOS 19.1 Permissive (live-verified --efs-only, --replace-rom-bundled-ims to official 2.11, zero-EFS restore-rom-ims, rollback & 8h+ soak); standalone deploy/rollback on clean Android 12 ROMs without bundled IMS is not yet live-verified',
   telecom: 'Passport: LTE and IMS verified; one 46011 unit had two-way speakerphone audio with a silent earpiece; EPS-only observed for 149 seconds without drops. Priv: 46003/46011 MO/MT calls verified.',
   mobile: 'Passport: untested (FDD B3/B8 theoretical; no TDD B38–41). Priv: IMS config ready, live SIM check pending.',
   imsSms: 'not implemented',

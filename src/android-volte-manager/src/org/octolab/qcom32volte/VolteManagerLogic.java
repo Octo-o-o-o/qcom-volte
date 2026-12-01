@@ -149,33 +149,35 @@ public final class VolteManagerLogic {
             this.radioUnavailable = !this.volteHealthy && radioUnavailable;
             this.carrierSummary = carrierSummary != null ? carrierSummary : "UNKNOWN";
 
+            String shortVer = formatShortImsVersion(this.imsServiceVersion);
+            String verTag = shortVer.isEmpty() ? "" : (" v" + shortVer);
             if (this.volteHealthy && this.romBundledIms) {
-                this.headlineZh = "VoLTE 通话栈已激活并注册就绪（ROM 已内置 " + this.imsPackageName + "；可直接使用，或按需替换重刷官方版）";
-                this.headlineEn = "VoLTE stack active & IMS registered (ROM-bundled " + this.imsPackageName + "; ready to use or replace with official stack)";
+                this.headlineZh = "VoLTE 已就绪 · 系统已内置 " + this.imsPackageName + verTag + "（可直接使用，也可不动基带平滑升级官方新版）";
+                this.headlineEn = "VoLTE ready · ROM built-in " + this.imsPackageName + verTag + " active (ready to use, or switch smoothly to official APK)";
             } else if (this.volteHealthy) {
-                this.headlineZh = "VoLTE 通话栈已激活并注册就绪（请用系统拨号器实测通话与 4G 保持）";
-                this.headlineEn = "VoLTE stack active & IMS registered (verify with native Dialer call + LTE)";
+                this.headlineZh = "VoLTE 已就绪" + verTag + "（可直接拔线，用系统拨号器实测通话与 4G 信号）";
+                this.headlineEn = "VoLTE ready" + verTag + " (unplug USB and verify with a native Dialer call + LTE)";
             } else if (this.radioUnavailable && imsServicePresent) {
-                this.headlineZh = "检测到基带/SIM 未就绪（无信号）— 可执行固定基带清理，再核查 ROM 与 AAB982 基带；不保证原值或信号恢复";
-                this.headlineEn = "Modem/SIM unavailable — Run fixed EFS cleanup and check ROM and AAB982 modem; original values and signal recovery are not guaranteed";
+                this.headlineZh = "手机当前无信号 / 未读到 SIM 卡 — 可点下方清理恢复再核查 ROM 与基带（不保证恢复原值或信号）";
+                this.headlineEn = "No cellular signal / SIM unavailable — Run cleanup below and verify ROM & baseband (original bytes/signal not guaranteed)";
             } else if (this.romBundledIms) {
-                this.headlineZh = "检测到 ROM 已内置 IMS 服务（" + this.imsPackageName + "），尚未注册：可选择「仅写基带 EFS（复用内置）」或「替换重刷官方版」";
-                this.headlineEn = "ROM-bundled IMS (" + this.imsPackageName + ") detected, not yet registered: choose EFS-Only or Official Replace below";
+                this.headlineZh = "系统已内置 VoLTE 组件（" + this.imsPackageName + verTag + "），只差开启手机基带 VoLTE · 点下方即可选择启用或升级官方新版";
+                this.headlineEn = "ROM already includes VoLTE (" + this.imsPackageName + verTag + "), modem VoLTE not enabled yet — tap below to enable or switch to official";
             } else if (!isVerifiedEfsProfile) {
-                this.headlineZh = "未建档机型（EFS 写入已保护锁定；请点下方「多机型只读适配体检」并用 AI + GitHub 自助适配）";
-                this.headlineEn = "Unverified EFS profile (EFS write locked; tap '32-Bit Readiness Check' & self-adapt via AI + GitHub)";
+                this.headlineZh = "当前机型处于只读保护模式（点下方「机型检测与适配指引」查看详情或用 AI 自助适配）";
+                this.headlineEn = "Read-only protection mode for this model (tap 'Device Check & Porting Guide' below)";
             } else if (imsServicePresent && telemetryAvailable) {
-                this.headlineZh = "IMS 桥接服务已运行，当前 SIM 尚未完成 4G/IMS 注册（请确认 4G 信号与卡侧 VoLTE）";
-                this.headlineEn = "IMS bridge active, awaiting 4G LTE + IMS registration for current SIM";
+                this.headlineZh = "VoLTE 服务已运行" + verTag + "，等待运营商 4G/VoLTE 注册（请确认 4G 信号与卡已开通 VoLTE）";
+                this.headlineEn = "VoLTE service running" + verTag + ", waiting for 4G LTE / carrier VoLTE registration";
             } else if (imsServicePresent && !suAvailable) {
-                this.headlineZh = "IMS 桥接服务已安装（当前无本地 su，请直接拨号实测或用电脑端检测）";
-                this.headlineEn = "IMS bridge installed (no local su; test a native call or check via PC)";
+                this.headlineZh = "VoLTE 服务已安装" + verTag + "（无本机 Root，可直接拨号实测或连电脑查看详细状态）";
+                this.headlineEn = "VoLTE service installed" + verTag + " (no local su; test a call directly or check via PC)";
             } else if (!suAvailable) {
-                this.headlineZh = "未检测到本地 Root (su)：请连接电脑使用 Qcom32 VoLTE 桌面激活器（走 ADB Root）";
-                this.headlineEn = "No local su found: connect USB and use the Qcom32 VoLTE Desktop Activator (ADB Root)";
+                this.headlineZh = "未检测到本机 Root：请用数据线连接电脑，打开 Qcom VoLTE 桌面工具一键开启";
+                this.headlineEn = "No local su: connect USB and use the Qcom VoLTE desktop tool (ADB Root)";
             } else {
-                this.headlineZh = "尚未完成 VoLTE 注册：可点击下方「激活 VoLTE」或重启后复查";
-                this.headlineEn = "VoLTE not yet registered: tap 'Activate VoLTE' or reboot to recheck";
+                this.headlineZh = "VoLTE 尚未开启：点击下方「一键开启 VoLTE」或重启后刷新状态";
+                this.headlineEn = "VoLTE not active yet: tap 'Enable VoLTE' below or reboot and refresh";
             }
         }
     }
@@ -273,13 +275,30 @@ public final class VolteManagerLogic {
         return isRootOperationAllowed(mode, model, device, sdkInt, false);
     }
 
+    public static boolean isSystemPreinstalledPackagePath(String apkPath) {
+        if (apkPath == null) return false;
+        String p = apkPath.trim();
+        return p.startsWith("/system/")
+                || p.startsWith("/system_ext/")
+                || p.startsWith("/product/")
+                || p.startsWith("/vendor/");
+    }
+
+    public static String formatShortImsVersion(String rawVer) {
+        if (rawVer == null) return "";
+        String s = rawVer.trim();
+        if (s.isEmpty() || "—".equals(s) || "unknown".equalsIgnoreCase(s)) return "";
+        int dash = s.indexOf('-');
+        return dash > 0 ? s.substring(0, dash) : s;
+    }
+
     public static boolean isRootOperationAllowed(
             String mode,
             String model,
             String device,
             int sdkInt,
             boolean romBundledImsPresent) {
-        if ("rollback".equals(mode)) {
+        if ("rollback".equals(mode) || "restore_rom_ims".equals(mode)) {
             return isPassportFamilyIdentity(model, device, sdkInt) || isPrivVeniceIdentity(model, device, sdkInt);
         }
         if ("deploy_efs_only".equals(mode)
@@ -1078,6 +1097,10 @@ public final class VolteManagerLogic {
                 + "\"$TMP_PROV\" --inspect-state > " + backupQuoted + "/efs-inspect-before.txt\n"
                 + "\"$TMP_PROV\" --provision-stage6a > " + backupQuoted + "/efs-provision-stage6a.txt\n"
                 + "cat " + backupQuoted + "/efs-provision-stage6a.txt\n"
+                + "if pm path " + IMS_PKG + " 2>/dev/null | grep -qE '^package:/(system|system_ext|product|vendor)/'; then\n"
+                + "  am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
+                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op apply_override --es cmd apply_override --ez reboot_required true --include-stopped-packages || true\n"
+                + "fi\n"
                 + "echo 'DEPLOY_STAGE6A_EFS_ONLY_OK'\n";
     }
 
@@ -1183,6 +1206,40 @@ public final class VolteManagerLogic {
                 + "chmod 0700 \"$TMP_PROV\"\n"
                 + "\"$TMP_PROV\" --rollback-all\n"
                 + "echo 'ROLLBACK_OK'\n";
+    }
+
+    public static String buildRootRestoreRomImsScript() {
+        return "set -e\n"
+                + passportDeviceGuardLines()
+                + "(timeout 8 content call --uri content://org.octolab.qcom32ims.status --method clear_override || true) >/dev/null 2>&1 || true\n"
+                + "am broadcast -n org.octolab.qcom32ims/.VolteAdminReceiver "
+                + "-a org.octolab.qcom32ims.ACTION_ADMIN --es op clear_override --es cmd clear_override --include-stopped-packages || true\n"
+                + "rm -f /data/user_de/0/com.android.phone/files/carrierconfig-org.octolab.qcom32ims-*.xml "
+                + "/data/user_de/0/com.android.phone/files/*override*.xml || true\n"
+                + "sync || true\n"
+                + "pm uninstall org.octolab.qcom32ims || true\n"
+                + "OLD_PR=$(stat -c %Y /data/system/users/0/package-restrictions.xml 2>/dev/null || true)\n"
+                + "RESTORED_ANY=0\n"
+                + "for RPKG in " + ROM_BUNDLED_IMS_PKG + "; do\n"
+                + "  if pm path \"$RPKG\" >/dev/null 2>&1; then\n"
+                + "    pm enable --user 0 \"$RPKG\" >/dev/null 2>&1 || pm enable \"$RPKG\" >/dev/null 2>&1 || true\n"
+                + "    RESTORED_ANY=1\n"
+                + "  fi\n"
+                + "done\n"
+                + "if [ \"$RESTORED_ANY\" = \"1\" ] && [ -n \"$OLD_PR\" ]; then\n"
+                + "  I=0\n"
+                + "  while [ \"$I\" -lt 24 ]; do\n"
+                + "    CUR_PR=$(stat -c %Y /data/system/users/0/package-restrictions.xml 2>/dev/null || true)\n"
+                + "    if [ -n \"$CUR_PR\" ] && [ \"$CUR_PR\" != \"$OLD_PR\" ]; then break; fi\n"
+                + "    sleep 0.5\n"
+                + "    I=$((I + 1))\n"
+                + "  done\n"
+                + "  sync || true\n"
+                + "fi\n"
+                + "if [ -f " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " ] && grep -q 'Qcom32 VoLTE' " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " 2>/dev/null; then\n"
+                + "  rm -f " + ROM_IMS_SUPERVISOR_DISABLE_FLAG + " && sync || true\n"
+                + "fi\n"
+                + "echo 'RESTORE_ROM_IMS_OK'\n";
     }
 
     private static String veniceDeviceGuardLines() {

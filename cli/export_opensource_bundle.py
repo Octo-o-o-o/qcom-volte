@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Export the standalone public source-available Git repository bundle AND package v2.0.0-r1 release assets
+"""Export the standalone public source-available Git repository bundle AND package v2.0.1-r1 release assets
 for `qcom-volte` (formerly `qcom32-volte`, now supporting Multi-ABI 32-bit + 64-bit legacy Qualcomm platforms).
 
 Outputs:
   1. `dist/qcom-volte-opensource/` — Clean public Git repository tree (zero research clutter, zero keys, zero PII)
-  2. `dist/release-v2.0.0-r1/` (when built artifacts exist under `build/release/` & `build/windows/`):
-       - `qcom-volte-2.0.0-r1-windows-x64.exe` (+ `.sha256`)
-       - `QcomVolteManager-2.0.0-r1.apk` (+ `.sha256`)
-       - `QcomVolteIms-2.10-r1-platform.apk` (+ `.sha256`)
-       - `qcom-volte-2.0.0-r1-portable.zip` (+ `.sha256`)
-       - `qcom-volte-2.0.0-r1-source.zip` (+ `.sha256`)
+  2. `dist/release-v2.0.1-r1/` (when built artifacts exist under `build/release/` & `build/windows/`):
+       - `qcom-volte-2.0.1-r1-windows-x64.exe` (+ `.sha256`)
+       - `QcomVolteManager-2.0.1-r1.apk` (+ `.sha256`)
+       - `QcomVolteIms-2.11-r1-platform.apk` (+ `.sha256`)
+       - `qcom-volte-2.0.1-r1-portable.zip` (+ `.sha256`)
+       - `qcom-volte-2.0.1-r1-source.zip` (+ `.sha256`)
        - `SHA256SUMS.txt`
 """
 from __future__ import annotations

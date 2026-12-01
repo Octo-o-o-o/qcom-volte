@@ -89,15 +89,15 @@
             <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>MULTI-ABI QUALCOMM (MSM8974 ARM32 + MSM8992 ARM64) · VERIFIED: PASSPORT &amp; PRIV</p>
             <h1 id="hero-title">Native 4G VoLTE &amp; Android 11 / 12<br><code>ImsService</code> for <em>Legacy Snapdragon.</em></h1>
             <p class="hero-lead">Qcom VoLTE (the v2.0 multi-architecture evolution of Qcom32 VoLTE) is a source-available Android 11 / 12 (API 30–32) IMS and modem project (PolyForm Noncommercial 1.0.0; commercial license available). Verified on one <strong>BlackBerry Passport <code>wolverine</code></strong> (32-bit, China Unicom 46001 on Android 11 + community Android 12 bundling <code>com.passport.volte</code>) and one <strong>BlackBerry Priv <code>venice</code></strong> (64-bit <code>MSM8992</code>, China Unicom 46001 &amp; China Telecom 46003/46011 MO/MT calls, cold reboot &amp; 5.1 s airplane recovery verified; China Mobile 46000 pending live SIM check). Other Passport editions (<code>oslo</code>, <code>wichita</code>, <code>keian</code>, <code>wseries</code>, <code>windermere</code>) default to read-only.</p>
-            <p class="hero-note"><strong>⚠️ Emergency calls are not supported or certified; keep another phone.</strong> On LTE-only networks 110/112/911 may be unreachable. Back up modem EFS independently and keep it off-device before writing; use at your own risk. Inspection logs are not restorable backups and fixed rollback cannot guarantee original values. Independently back up modemst1, modemst2 and fsg. v1.2.4-r1 and earlier still permit one-click writes on unverified editions, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v2.0.0-r1. The v1.2.4 preflight/auto-rollback and v1.2.6 baseband-check fixes have offline/mock evidence only, not tests on a failing real device.</p>
+            <p class="hero-note"><strong>⚠️ Emergency calls are not supported or certified; keep another phone.</strong> On LTE-only networks 110/112/911 may be unreachable. Back up modem EFS independently and keep it off-device before writing; use at your own risk. Inspection logs are not restorable backups and fixed rollback cannot guarantee original values. Independently back up modemst1, modemst2 and fsg. v1.2.4-r1 and earlier still permit one-click writes on unverified editions, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v2.0.1-r1. The v1.2.4 preflight/auto-rollback and v1.2.6 baseband-check fixes have offline/mock evidence only, not tests on a failing real device.</p>
             <div class="hero-actions">
-              <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">
+              <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">
                 <span class="button-copy"><span>Download Windows Activator EXE</span><small>Recommended · Passport ARM32 + Priv ARM64 · No Magisk Needed</small></span>
                 <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
               </a>
               <a class="button button-secondary" href="#methods">Explore All 4 Methods</a>
             </div>
-            <p class="hero-note">Published release: <strong data-release-version>v2.0.0-r1</strong> · Adds BlackBerry Priv (<code>venice</code> ARM64) + Android 12 dual safe modes (EFS-only / Official replace) · unverified editions read-only by default. <a href="guide.html">Setup guide</a></p>
+            <p class="hero-note">Published release: <strong data-release-version>v2.0.1-r1</strong> · Plain-language UX, native ROM-integrated VoLTE detection &amp; zero-EFS switch-back (<code>restore-rom-ims</code>) · unverified editions stay read-only. <a href="guide.html">Setup guide</a></p>
             <p class="hero-note">Single Multi-ABI Fat APK (<code>armeabi-v7a</code> + <code>arm64-v8a</code>); seamless in-place upgrade from v1.x. <a href="guide.html#priv">Priv 64-bit notes</a> · <a href="guide.html#android12">Android 12 notes</a> · <a href="guide.html#radio-diagnostics">Read-only radio check</a> · <a href="guide.html#silver-edition">Silver Edition workflow</a></p>
           </div>
 
@@ -106,7 +106,7 @@
             <figure class="software-figure">
               <div class="software-topbar"><span>QCOM VOLTE MULTI-ABI STACK · OCTOLAB</span><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
               <img src="../assets/og-card.png" width="1200" height="630" alt="Qcom VoLTE Passport and Priv multi-architecture Android 11 and 12 VoLTE stack overview">
-              <figcaption><span><i class="status-dot" aria-hidden="true"></i>Verified: Passport wolverine (ARM32) · Priv venice (ARM64 Unicom + Telecom calls)</span><small>v2.0.0-r1 source</small></figcaption>
+              <figcaption><span><i class="status-dot" aria-hidden="true"></i>Verified: Passport wolverine (ARM32) · Priv venice (ARM64 Unicom + Telecom calls)</span><small>v2.0.1-r1 source</small></figcaption>
             </figure>
             <div class="signal-note" aria-hidden="true">
               <svg viewBox="0 0 90 44"><path d="M2 36h12l7-24 9 29 10-36 10 31h12l7-15 7 15h12"/></svg>
@@ -175,7 +175,7 @@
           <article class="method-card method-card-primary">
             <div class="method-top"><span>METHOD 01 · WINDOWS X64</span><span class="badge badge-recommended">Recommended · No Magisk</span></div>
             <h3>Standalone Windows Desktop Activator</h3>
-            <p class="method-sub">qcom-volte-2.0.0-r1-windows-x64.exe</p>
+            <p class="method-sub">qcom-volte-2.0.1-r1-windows-x64.exe</p>
             <p>Bundles ADB, Passport ARM32 &amp; Priv ARM64 payloads, the Multi-ABI Fat APK, Android 12 dual-mode picker, and the read-only inspection panel.</p>
             <ul>
               <li>Enable <strong>USB debugging</strong> + <strong>Rooted debugging</strong> in LineageOS Developer Options</li>
@@ -191,7 +191,7 @@
           <article class="method-card">
             <div class="method-top"><span>METHOD 02 · ON-DEVICE APK</span><span class="badge badge-neutral">Zero-su Dashboard + AI Check</span></div>
             <h3>Android Companion Manager App</h3>
-            <p class="method-sub">QcomVolteManager-2.0.0-r1.apk (org.octolab.qcom32volte)</p>
+            <p class="method-sub">QcomVolteManager-2.0.1-r1.apk (org.octolab.qcom32volte)</p>
             <p>Standalone user-space app (signed with its own key so it never collides with <code>UID 1001</code>) embedding SHA-256-verified ARM32 + ARM64 payloads and the Read-Only Porting panel.</p>
             <ul>
               <li><strong>Works without Magisk or USB</strong>: view live carrier PLMN, <code>rild_ims0</code>, <code>QMI_IMSA</code> status, or run a 100% read-only readiness check &amp; copy an AI porting prompt</li>
@@ -206,7 +206,7 @@
           <article class="method-card">
             <div class="method-top"><span>METHOD 03 · PORTABLE CLI &amp; GUI</span><span class="badge badge-neutral">macOS / Linux / Power Users</span></div>
             <h3>Cross-Platform Portable Bundle</h3>
-            <p class="method-sub">qcom-volte-2.0.0-r1-portable.zip</p>
+            <p class="method-sub">qcom-volte-2.0.1-r1-portable.zip</p>
             <p>Zero-dependency Python 3 CLI and Tkinter GUI paired with prebuilt ARM32 + ARM64 binaries, signed Multi-ABI APKs, and <code>devices/</code> profiles.</p>
             <ul>
               <li><code>python3 cli/volte_ctl.py status</code> / <code>inspect-device</code> / <code>list-models</code></li>
@@ -273,7 +273,7 @@
               <tr>
                 <td>Android Stack &amp; Caller ID</td>
                 <td>Zero Android app code (README mentions of <code>qcril.db</code> and boot scripts are unimplemented in its 4 shell scripts).</td>
-                <td>Clean-room Multi-ABI Fat APK v2.10 (<code>rild_ims0</code> protobuf engine, persistent <code>CarrierConfig</code>, 3GPP <code>CLIP→OIR</code> + <code>TOA=145</code> Caller ID fix).</td>
+                <td>Clean-room Multi-ABI Fat APK v2.11 (<code>rild_ims0</code> protobuf engine, Android 11/12 persistent <code>CarrierConfig</code>, 3GPP <code>CLIP→OIR</code> + <code>TOA=145</code> Caller ID fix).</td>
               </tr>
               <tr>
                 <td>Root &amp; Rollback Safety</td>
@@ -345,8 +345,8 @@
         <div class="section-heading">
           <h2 id="download-title">Pick your package,<br><em>verify its checksum, and start.</em></h2>
           <div class="release-summary">
-            <p>Current Release<br><strong data-release-version>v2.0.0-r1</strong> · Personal Non-Commercial Free / Commercial Paid</p>
-            <a class="text-link" data-release-link href="https://github.com/Octo-o-o-o/qcom-volte/releases/tag/v2.0.0-r1" target="_blank" rel="noopener noreferrer">Release Notes<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+            <p>Current Release<br><strong data-release-version>v2.0.1-r1</strong> · Personal Non-Commercial Free / Commercial Paid</p>
+            <a class="text-link" data-release-link href="https://github.com/Octo-o-o-o/qcom-volte/releases/tag/v2.0.1-r1" target="_blank" rel="noopener noreferrer">Release Notes<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
           </div>
         </div>
 
@@ -357,8 +357,8 @@
             <p class="platform-spec"><span>Windows 10 / 11 · x64</span><span>Passport ARM32 + Priv ARM64 · No Magisk</span></p>
             <p>Bundles Passport &amp; Priv EFS/QMI payloads, Multi-ABI Fat APK, Android 12 ROM-bundled IMS dual-mode picker, and read-only checks.</p>
             <div class="download-actions">
-              <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download Windows EXE</a>
-              <a class="checksum-link" data-download="windows-sha" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">SHA-256 Checksum<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+              <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download Windows EXE</a>
+              <a class="checksum-link" data-download="windows-sha" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">SHA-256 Checksum<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
             </div>
             <small class="package-note">Unsigned independent binary; verify the SHA-256 hash before running if Windows SmartScreen prompts.</small>
           </article>
@@ -369,40 +369,40 @@
             <p class="platform-spec"><span>QcomVolteManager.apk</span><span>Android 11 / 12 ARM32 &amp; ARM64 · Zero-su Status</span></p>
             <p>Reads live status on Passport &amp; Priv (including ROM-bundled <code>com.passport.volte</code>) and offers zero-write readiness checks.</p>
             <div class="download-actions">
-              <a class="button button-primary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/QcomVolteManager-2.0.0-r1.apk" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download Companion APK</a>
-              <a class="checksum-link" data-download="manager-sha" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/QcomVolteManager-2.0.0-r1.apk.sha256" target="_blank" rel="noopener noreferrer">SHA-256 Checksum<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+              <a class="button button-primary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download Companion APK</a>
+              <a class="checksum-link" data-download="manager-sha" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk.sha256" target="_blank" rel="noopener noreferrer">SHA-256 Checksum<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
             </div>
-            <small class="package-note">Embeds SHA-256-verified Multi-ABI Fat <code>QcomVolteIms</code> v2.10 and both ARM32 + ARM64 provisioners.</small>
+            <small class="package-note">Embeds SHA-256-verified Multi-ABI Fat <code>QcomVolteIms</code> v2.11 and both ARM32 + ARM64 provisioners.</small>
           </article>
         </div>
 
         <div class="source-download">
           <p><strong>macOS / Linux / Free Community ROM Maintainers:</strong> Portable CLI/GUI bundle, platform-signed Multi-ABI IMS APK, and clean source archive.</p>
           <div>
-            <a data-download="portable" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-portable.zip" target="_blank" rel="noopener noreferrer">Portable CLI/GUI ZIP</a>
-            <a data-download="rom-apk" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/QcomVolteIms-2.11-r1-platform.apk" target="_blank" rel="noopener noreferrer">QcomVolteIms Multi-ABI APK</a>
-            <a data-download="source" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-source.zip" target="_blank" rel="noopener noreferrer">Source ZIP</a>
-            <a data-download="portable-sha" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">Portable ZIP SHA-256</a>
-            <a data-download="rom-apk-sha" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/QcomVolteIms-2.11-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">IMS APK SHA-256</a>
-            <a data-download="source-sha" href="https://qcom-downloads.octoooo.com/v2.0.0-r1/qcom-volte-2.0.0-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">Source ZIP SHA-256</a>
-            <a data-release-checksums href="https://qcom-downloads.octoooo.com/v2.0.0-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
+            <a data-download="portable" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip" target="_blank" rel="noopener noreferrer">Portable CLI/GUI ZIP</a>
+            <a data-download="rom-apk" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk" target="_blank" rel="noopener noreferrer">QcomVolteIms Multi-ABI APK</a>
+            <a data-download="source" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip" target="_blank" rel="noopener noreferrer">Source ZIP</a>
+            <a data-download="portable-sha" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">Portable ZIP SHA-256</a>
+            <a data-download="rom-apk-sha" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">IMS APK SHA-256</a>
+            <a data-download="source-sha" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">Source ZIP SHA-256</a>
+            <a data-release-checksums href="https://qcom-downloads.octoooo.com/v2.0.1-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
           </div>
         </div>
 
         <div class="mirror-note">
           <p><strong>Served directly via Cloudflare R2 (<code>qcom-downloads.octoooo.com</code>).</strong> Identical files and checksums are also mirrored on GitHub Releases:</p>
           <p>
-            <a data-github-download="windows" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/qcom-volte-2.0.0-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">GitHub Windows EXE</a> ·
-            <a data-github-download="manager" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/QcomVolteManager-2.0.0-r1.apk" target="_blank" rel="noopener noreferrer">GitHub Companion APK</a> ·
-            <a data-github-download="portable" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/qcom-volte-2.0.0-r1-portable.zip" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP</a> ·
-            <a data-github-download="rom-apk" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/QcomVolteIms-2.11-r1-platform.apk" target="_blank" rel="noopener noreferrer">GitHub IMS APK</a> ·
-            <a data-github-download="source" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/qcom-volte-2.0.0-r1-source.zip" target="_blank" rel="noopener noreferrer">GitHub Source ZIP</a> ·
-            <a data-github-download="windows-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/qcom-volte-2.0.0-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">GitHub Windows EXE SHA-256</a> ·
-            <a data-github-download="manager-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/QcomVolteManager-2.0.0-r1.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub Manager APK SHA-256</a> ·
-            <a data-github-download="portable-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/qcom-volte-2.0.0-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP SHA-256</a> ·
-            <a data-github-download="rom-apk-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/QcomVolteIms-2.11-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub IMS APK SHA-256</a> ·
-            <a data-github-download="source-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/qcom-volte-2.0.0-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Source ZIP SHA-256</a> ·
-            <a href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.0-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">GitHub SHA-256</a>
+            <a data-github-download="windows" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">GitHub Windows EXE</a> ·
+            <a data-github-download="manager" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk" target="_blank" rel="noopener noreferrer">GitHub Companion APK</a> ·
+            <a data-github-download="portable" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP</a> ·
+            <a data-github-download="rom-apk" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk" target="_blank" rel="noopener noreferrer">GitHub IMS APK</a> ·
+            <a data-github-download="source" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip" target="_blank" rel="noopener noreferrer">GitHub Source ZIP</a> ·
+            <a data-github-download="windows-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">GitHub Windows EXE SHA-256</a> ·
+            <a data-github-download="manager-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub Manager APK SHA-256</a> ·
+            <a data-github-download="portable-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP SHA-256</a> ·
+            <a data-github-download="rom-apk-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub IMS APK SHA-256</a> ·
+            <a data-github-download="source-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Source ZIP SHA-256</a> ·
+            <a href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">GitHub SHA-256</a>
           </p>
         </div>
       </div>
@@ -444,8 +444,8 @@
             <details><summary>How is BlackBerry Priv (venice / 64-bit) verified?<span aria-hidden="true"></span></summary><p>One Priv running LineageOS 18.1 (Android 11) + stock <code>AAQ289</code> (<code>MPSS.BO.2.6</code>) baseband is live-verified for <strong>China Unicom 46001 &amp; China Telecom 46003/46011 MO/MT voice calls</strong>, unattended cold reboot, and 5.1 s airplane-mode recovery; China Mobile 46000 IMS config is ready and pending live SIM check. See <a href="guide.html#priv">Priv 64-bit notes</a>.</p></details>
             <details><summary>Magisk / Root?<span aria-hidden="true"></span></summary><p>Both tested Passport and Priv LineageOS builds use built-in ADB Root for desktop use; Magisk is not required and Rooted debugging can be turned off afterward.</p></details>
             <details><summary>Are Silver and other Passport editions verified?<span aria-hidden="true"></span></summary><p>No. oslo, wichita, keian, wseries and windermere are not hardware verified (one Silver Edition completed experimental calls on the prepared ROM); source defaults to read-only with rollback available.</p></details>
-            <details><summary>Is Android 12 (LineageOS 19.1) supported? What about ROM-bundled IMS?<span aria-hidden="true"></span></summary><p>Yes (API 30–32). One <code>wolverine</code> unit completed two-way China Unicom 46001 calls on community LineageOS 19.1 bundling <code>com.passport.volte</code>. Starting in <code>v2.0.0-r1</code>, tools offer explicit <strong>Mode A (<code>--efs-only</code> to reuse built-in IMS)</strong> and <strong>Mode B (<code>--replace-rom-bundled-ims</code>, reversible via rollback)</strong>. Standalone deploy on clean Android 12 ROMs without bundled IMS is not yet live-verified.</p></details>
-            <details><summary>How do existing v1.x (Qcom32 VoLTE) devices upgrade to v2.0.0-r1?<span aria-hidden="true"></span></summary><p>Seamlessly. Technical package IDs <code>org.octolab.qcom32ims</code> and <code>org.octolab.qcom32volte</code> are preserved so APKs upgrade in place with zero EFS writes.</p></details>
+            <details><summary>Is Android 12 (LineageOS 19.1) supported? What if my ROM already includes VoLTE?<span aria-hidden="true"></span></summary><p>Yes (API 30–32). One <code>wolverine</code> unit completed two-way China Unicom 46001 calls, dual-mode switching, zero-EFS restore, and 8h+ soak on community LineageOS 19.1 bundling <code>com.passport.volte</code>. <code>v2.0.1-r1</code> recognizes both renamed ROM forks (<code>com.passport.volte</code>) and natively integrated official <code>org.octolab.qcom32ims</code>: if VoLTE already works, no action is needed; otherwise pick <strong>Option A (<code>--efs-only</code>, works on <code>release-keys</code>)</strong> or <strong>Option B (smooth switch to official v2.11, switch back anytime with zero EFS writes via <code>restore-rom-ims</code>)</strong>. Standalone deploy on clean Android 12 ROMs without bundled IMS is not yet live-verified.</p></details>
+            <details><summary>How do existing v1.x (Qcom32 VoLTE) devices upgrade to v2.0.1-r1?<span aria-hidden="true"></span></summary><p>Seamlessly. Technical package IDs <code>org.octolab.qcom32ims</code> and <code>org.octolab.qcom32volte</code> are preserved so APKs upgrade in place with zero EFS writes.</p></details>
             <details><summary>What if radio is unavailable after reboot or baseband is flagged incompatible?<span aria-hidden="true"></span></summary><p>Passport enforces legacy daemon (imsqmidaemon) and <code>DI.4.0.1</code> + <code>AAAAANAZM</code> / <code>AAB982</code> checks; Priv enforces <code>AAQ289</code> / <code>MPSS.BO.2.6</code>. If <code>/dev/diag</code> fails during rollback, restore off-device backups or flash stock baseband first. These protections have offline/mock evidence only and do not guarantee restored signal or original bytes.</p></details>
             <details><summary>Does rollback restore original bytes? Are emergency calls supported?<span aria-hidden="true"></span></summary><p>Rollback cannot guarantee per-device original bytes; independently back up <code>modemst1</code>/<code>modemst2</code>/<code>fsg</code> first. Emergency calling (911/112/110) is not supported or certified; keep another phone.</p></details>
           </div>

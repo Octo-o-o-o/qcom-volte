@@ -8,15 +8,15 @@
 >
 > **先独立备份本机基带 EFS 并存到手机之外。** 工具自动保存的只是检查日志和哈希，不是可完整回灌的原始备份。写入有风险，使用者自行承担；固定/对称回滚不保证恢复任意设备的每字节原值。
 >
-> `v1.2.4-r1` 及更早版本不含本次机型门禁，仍允许未经验证的版本一键写入；`v1.2.4-r1` 与 `v1.2.5-r1` 还会误判拦截 `wolverine` 真机运行时基带串 `.DI.4.0.1-00158-M8974AAAAANAZM-1`。请升级至 `v2.0.0-r1`，勿用旧版在未验证机型上写入。
+> `v1.2.4-r1` 及更早版本不含本次机型门禁，仍允许未经验证的版本一键写入；`v1.2.4-r1` 与 `v1.2.5-r1` 还会误判拦截 `wolverine` 真机运行时基带串 `.DI.4.0.1-00158-M8974AAAAANAZM-1`。请升级至 `v2.0.1-r1`，勿用旧版在未验证机型上写入。
 
 Passport 电信 `46003`/`46011` 验证 LTE 与 IMS（另有一台 `46011` 免提双向通话、听筒无声仍在排查；EPS-only 防掉线观察 149 秒无掉线）；Passport 移动未测（机身无 TDD B38–41）。IMS 短信未实现；VoWiFi、视频、紧急呼叫、补充业务及非中国运营商不支持或未测试。
 
-## 机型门禁与 ROM 内置 IMS 双安全模式
+## 机型门禁与系统内置 VoLTE 友好模式
 
-`wolverine`（Passport 32 位，Android 11 / 12，API 30–32）与 `venice`（Priv 64 位，Android 11，API 30）支持一键部署、升级和回滚。
-- **Android 12 ROM 内置 IMS 双模式**：若社区 Android 12 ROM 已内置 `com.passport.volte`，工具默认阻断直接叠加安装，同时在 `v2.0.0-r1` 提供显式安全二选一：`deploy --efs-only`（仅写基带 EFS 复用内置 IMS，兼容 `release-keys`）或 `deploy --replace-rom-bundled-ims` / 零 EFS `upgrade-apk --replace-rom-bundled-ims --reboot`（不动 `/system_ext`，停用内置包与内置守护脚本后替换为官方 `org.octolab.qcom32ims`，失败自动复原且零 EFS 写入，需 `test-keys`，回滚可恢复内置包）。
-- **Passport 未验证版本**：`oslo`、`wichita`、`keian`、`wseries`、`windermere` 默认只读，桌面 GUI 和 Android 管理端不提供激活；CLI 实验部署须双重显式确认；回滚保持可用。
+`wolverine`（Passport 32 位，Android 11 / 12，API 30–32）与 `venice`（Priv 64 位，Android 11，API 30）支持一键开启、平滑升级与回滚。
+- **Android 12 系统内置 VoLTE（改名版或原生官方版）**：工具自动识别 `com.passport.volte` 以及系统分区原生集成的 `org.octolab.qcom32ims`。若已正常通话直接提示无需重复操作；否则提供安全选项：`deploy --efs-only`（只开启基带，复用系统内置，兼容 `release-keys`）、`deploy --replace-rom-bundled-ims` / 零 EFS `upgrade-apk --replace-rom-bundled-ims --reboot`（暂停内置并切换官方 `org.octolab.qcom32ims` v2.11，需 `test-keys`），以及零 EFS 一键切回 `restore-rom-ims`（卸载官方版并恢复系统内置版，保留已开启的基带）。
+- **Passport 未验证版本**：`oslo`、`wichita`、`keian`、`wseries`、`windermere` 默认只读，桌面 GUI 和 Android 管理端不提供开启；CLI 实验写入须双重显式确认；回滚保持可用。
 - **基带预检**：Passport 拦截遗留 `imsqmidaemon` 并要求 `DI.4.0.1` + `AAAAANAZM` 与固件 `build_id:AAB982`；Priv 要求 `MPSS.BO.2.6` / `M8994FAAAANAZM` 与固件 `build_id:AAQ289`（全链路绝不发送 `QMI_IMSS 0x0053`，保持 `qp_ims_config[3]=00`）。
 
 ## 基本操作
@@ -28,8 +28,9 @@ python3 cli/volte_ctl.py self-test
 python3 cli/volte_ctl.py status
 python3 cli/volte_ctl.py inspect-device
 python3 cli/volte_ctl.py deploy                           # 自动选择 Passport ARM32 或 Priv ARM64
-python3 cli/volte_ctl.py deploy --efs-only                # Android 12 内置 IMS 模式 A
-python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims # Android 12 内置 IMS 模式 B
+python3 cli/volte_ctl.py deploy --efs-only                # 系统已自带 VoLTE：只开启基带
+python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims # 系统已自带 VoLTE：开启基带并切换官方 v2.11
+python3 cli/volte_ctl.py restore-rom-ims                  # 零基带写入：切回系统内置 VoLTE
 python3 cli/volte_ctl.py install-manager
 ```
 
@@ -39,7 +40,7 @@ GUI 用 `python3 cli/gui.py`；Windows 发行 EXE 双击打开 GUI。CLI 发行�
 
 | 组件 | 保留 VoLTE 时的处理 |
 | --- | --- |
-| 手机伴侣 `QcomVolteManager-2.0.0-r1.apk`（`org.octolab.qcom32volte`，应用名 **Qcom VoLTE**） | 可在 Android 设置的应用列表中卸载。需要查看状态或用手机管理时可以重装。 |
+| 手机端状态 App `QcomVolteManager-2.0.1-r1.apk`（`org.octolab.qcom32volte`，应用名 **Qcom VoLTE**） | 可在 Android 设置的应用列表中卸载。需要查看状态或用手机管理时可以重装。 |
 | Windows EXE、便携工具、手机上的安装包文件 | 可删除。电脑可以断开，USB 调试和 Root 调试可以关闭。 |
 | 双架构 IMS 服务 `QcomVolteIms-2.11-r1-platform.apk`（`org.octolab.qcom32ims`，应用名 **Qcom VoLTE IMS**） | 保留并保持启用。Android 拨号器通过它与基带交换 VoLTE 注册和来去电状态。ROM 集成时同样保留内置的 IMS 服务和配套探针。 |
 

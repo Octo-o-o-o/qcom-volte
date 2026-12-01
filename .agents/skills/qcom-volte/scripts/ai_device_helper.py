@@ -733,13 +733,28 @@ def classify_device_props(
 
     if matched_prof is not None and matched_prof.get("status") == "verified":
         rom_bundled_list = gates.get("rom_bundled_ims_packages") if isinstance(gates.get("rom_bundled_ims_packages"), list) else []
+        rom_disabled_list = gates.get("rom_bundled_ims_disabled_packages") if isinstance(gates.get("rom_bundled_ims_disabled_packages"), list) else []
         rom_bundled_present = bool(rom_bundled_list) or props.get("rom_bundled_ims_present") == "true"
+        ims_sys_preinstalled = bool(gates.get("ims_system_preinstalled") or props.get("ims_system_preinstalled") == "true")
         if volte_healthy:
-            bundled_note = (
-                f" (via ROM-bundled `{', '.join(rom_bundled_list)}`; do NOT install standalone `org.octolab.qcom32ims` alongside it)"
-                if rom_bundled_present and rom_bundled_list
-                else (" (via ROM-bundled IMS; do NOT install standalone `org.octolab.qcom32ims`)" if rom_bundled_present else "")
-            )
+            rec_cmds = [
+                "python3 cli/volte_ctl.py status",
+                "python3 cli/volte_ctl.py install-manager",
+            ]
+            if rom_bundled_present:
+                pkg_label = ", ".join(rom_bundled_list) if rom_bundled_list else "ROM-bundled IMS"
+                bundled_note = (
+                    f" (via ROM-bundled `{pkg_label}` — no action needed unless the user wants to switch smoothly to official `org.octolab.qcom32ims` with zero EFS writes)"
+                )
+                if rom_sig["prebuilt_apk_compatible"]:
+                    rec_cmds.append("python3 cli/volte_ctl.py upgrade-apk --replace-rom-bundled-ims --reboot")
+            elif ims_sys_preinstalled:
+                bundled_note = " (via ROM-integrated official `org.octolab.qcom32ims` — already working, no action needed)"
+            elif rom_disabled_list:
+                bundled_note = " (via official `org.octolab.qcom32ims`; ROM built-in IMS is paused and can be restored anytime with zero EFS writes)"
+                rec_cmds.append("python3 cli/volte_ctl.py restore-rom-ims")
+            else:
+                bundled_note = ""
             return {
                 "route": "ALREADY_ACTIVE_HEALTHY",
                 "reason": f"Verified profile `{matched_prof['profile_id']}` is matched and live VoLTE stack is already REGISTERED & healthy{bundled_note}. Do NOT re-run EFS provisioning unnecessarily.",
@@ -747,10 +762,7 @@ def classify_device_props(
                 "catalog_family": fam["family_id"] if fam else None,
                 "rom_signature": rom_sig,
                 "warnings": warnings,
-                "recommended_commands": [
-                    "python3 cli/volte_ctl.py status",
-                    "python3 cli/volte_ctl.py install-manager",
-                ],
+                "recommended_commands": rec_cmds,
             }
         ims_installed = bool(gates.get("ims_package_installed") or props.get("ims_package_installed") == "true" or rom_bundled_present)
         airplane_on = (props.get("airplane_mode") or "").strip() == "1"
@@ -786,9 +798,9 @@ def classify_device_props(
                 "reason": (
                     f"ROM already bundles an active fork of Qcom32VolteIms ({pkg_desc}). "
                     "Default standalone `deploy` / `upgrade-apk` remain blocked to prevent dual-IMS `rild_ims0` contention. "
-                    "Use `deploy --efs-only` to provision modem EFS and reuse the built-in IMS (works on release-keys too), "
+                    "Use `deploy --efs-only` to enable modem VoLTE and reuse the built-in IMS (works on release-keys too), "
                     "or use `deploy --replace-rom-bundled-ims` / `upgrade-apk --replace-rom-bundled-ims --reboot` to non-destructively "
-                    "disable the ROM-bundled IMS + supervisor and switch to official `org.octolab.qcom32ims` (requires test-keys; reversible via `rollback`)."
+                    "pause the ROM-bundled IMS and switch to official `org.octolab.qcom32ims` (requires test-keys; switch back anytime with zero EFS writes via `restore-rom-ims`)."
                 ),
                 "matched_profile": matched_prof["profile_id"],
                 "catalog_family": fam["family_id"] if fam else None,
@@ -796,6 +808,11 @@ def classify_device_props(
                 "warnings": warnings,
                 "recommended_commands": rec_cmds,
             }
+        if ims_sys_preinstalled and not rom_sig["prebuilt_apk_compatible"]:
+            warnings.append(
+                "ROM natively integrates official `org.octolab.qcom32ims` signed with its own platform key (`release-keys`). "
+                "Use `python3 cli/volte_ctl.py deploy --efs-only` to enable modem VoLTE without replacing the ROM's built-in official APK."
+            )
         if legacy_hits and matched_prof["profile_id"] != "blackberry-priv-venice":
             return {
                 "route": "NEEDS_ROM_UPGRADE_LEGACY_IMS_DAEMON",
@@ -886,16 +903,21 @@ def classify_device_props(
                     "python3 cli/volte_ctl.py install-manager",
                 ],
             }
+        rec_deploy_cmd = (
+            "python3 cli/volte_ctl.py deploy --efs-only"
+            if (ims_sys_preinstalled and not rom_sig["prebuilt_apk_compatible"])
+            else "python3 cli/volte_ctl.py deploy"
+        )
         return {
             "route": "VERIFIED_PROFILE_READY",
-            "reason": f"Verified profile `{matched_prof['profile_id']}` matched on Android 11 with SIM LOADED. Stage 6A provisioning is available after an independent off-device EFS backup; inspection logs cannot restore original bytes.",
+            "reason": f"Verified profile `{matched_prof['profile_id']}` matched on Android {props.get('ro.build.version.release') or '11/12'} with SIM LOADED. Modem provisioning is available after an independent off-device EFS backup; inspection logs cannot restore original bytes.",
             "matched_profile": matched_prof["profile_id"],
             "catalog_family": fam["family_id"] if fam else None,
             "rom_signature": rom_sig,
             "warnings": warnings,
             "recommended_commands": [
                 "python3 cli/volte_ctl.py self-test",
-                "python3 cli/volte_ctl.py deploy",
+                rec_deploy_cmd,
                 "python3 cli/volte_ctl.py install-manager",
             ],
         }
@@ -1148,6 +1170,11 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
         )
     ) and "mImsRegistered=true" in tel_dbg
 
+    ims_sys_preinstalled = any(
+        ln.strip().startswith("package:")
+        and any(ln.strip()[len("package:"):].strip().startswith(pref) for pref in ("/system/", "/system_ext/", "/product/", "/vendor/"))
+        for ln in ims_pm.splitlines()
+    )
     gates = {
         "rild_ims0_socket_present": "rild_ims0" in rild_sock_out and "No such file" not in rild_sock_out,
         "dev_diag_present": "/dev/diag" in diag_node_out and "No such file" not in diag_node_out,
@@ -1156,6 +1183,7 @@ def run_live_inspect(repo_root: Path, adb_explicit: str | None, serial: str | No
         "modem_has_ims_symbols": modem_has_syms if modem_checked else None,
         "adb_root_currently_uid0": props["adb_uid"] == "0",
         "ims_package_installed": bool(ims_pm),
+        "ims_system_preinstalled": ims_sys_preinstalled,
         "rom_bundled_ims_packages": rom_bundled_pkgs,
         "rom_bundled_ims_installed_packages": rom_bundled_installed,
         "rom_bundled_ims_disabled_packages": rom_bundled_disabled,

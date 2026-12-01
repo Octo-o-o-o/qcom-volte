@@ -469,6 +469,26 @@ public final class VolteManagerLogicTest {
                 && privRbSh.contains("pm uninstall org.octolab.qcom32ims"),
                 "Priv rollback script cleans EFS, Profile 3, and APK symmetrically");
 
+        // 9b. v2.0.1-r1 helpers: system-preinstalled detection, short version label, zero-EFS restore-rom-ims script
+        check(VolteManagerLogic.isSystemPreinstalledPackagePath("/system_ext/priv-app/Qcom32VolteIms/Qcom32VolteIms.apk"),
+                "System-ext APK path recognized as preinstalled");
+        check(!VolteManagerLogic.isSystemPreinstalledPackagePath("/data/app/org.octolab.qcom32ims/base.apk"),
+                "Data APK path not flagged as system preinstalled");
+        check("2.11".equals(VolteManagerLogic.formatShortImsVersion("2.11-qcom32-volte")),
+                "Short IMS version parsed cleanly");
+        check(VolteManagerLogic.isRootOperationAllowed("restore_rom_ims", "Passport", "wolverine", 32, false),
+                "wolverine allows zero-EFS restore_rom_ims");
+        String restoreRomSh = VolteManagerLogic.buildRootRestoreRomImsScript();
+        check(restoreRomSh.contains("pm uninstall org.octolab.qcom32ims")
+                && restoreRomSh.contains(VolteManagerLogic.ROM_BUNDLED_IMS_PKG)
+                && restoreRomSh.contains("pm enable --user 0")
+                && restoreRomSh.contains("package-restrictions.xml")
+                && restoreRomSh.contains(VolteManagerLogic.ROM_IMS_SUPERVISOR_DISABLE_FLAG)
+                && restoreRomSh.contains("RESTORE_ROM_IMS_OK")
+                && !restoreRomSh.contains("--provision-stage6a")
+                && !restoreRomSh.contains("--rollback-all"),
+                "restore-rom-ims script restores built-in ROM IMS with zero EFS writes");
+
         String zhReport = VolteManagerLogic.buildReadOnlyPortingReport(
                 "samsung", "SM-G900F", "klte", "msm8974", "armeabi-v7a", 30, "test-keys",
                 "Enforcing", true, true, true, true, Boolean.TRUE, false);
