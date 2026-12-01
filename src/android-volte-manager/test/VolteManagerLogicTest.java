@@ -475,7 +475,9 @@ public final class VolteManagerLogicTest {
         check(!VolteManagerLogic.isSystemPreinstalledPackagePath("/data/app/org.octolab.qcom32ims/base.apk"),
                 "Data APK path not flagged as system preinstalled");
         check("2.11".equals(VolteManagerLogic.formatShortImsVersion("2.11-qcom32-volte")),
-                "Short IMS version parsed cleanly");
+                "Short IMS version parsed cleanly (2.11)");
+        check("2.12".equals(VolteManagerLogic.formatShortImsVersion("2.12-qcom32-volte")),
+                "Short IMS version parsed cleanly (2.12)");
         check(VolteManagerLogic.isRootOperationAllowed("restore_rom_ims", "Passport", "wolverine", 32, false),
                 "wolverine allows zero-EFS restore_rom_ims");
         String restoreRomSh = VolteManagerLogic.buildRootRestoreRomImsScript();

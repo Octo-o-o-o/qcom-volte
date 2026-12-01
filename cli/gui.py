@@ -4,7 +4,7 @@
 Runs identically:
   - From source (`python cli/gui.py` or `Start-GUI.cmd`)
   - From portable ZIP (`python3 cli/gui.py`)
-  - From standalone Windows x64 EXE (`qcom-volte-2.0.1-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
+  - From standalone Windows x64 EXE (`qcom-volte-2.0.2-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
 
 Supports:
   - `--self-test <report.json>` for automated offline build & packaging verification without touching any connected phone
@@ -35,8 +35,8 @@ if str(SCRIPT_DIR) not in sys.path:
 import device_readiness  # noqa: E402
 import volte_ctl  # noqa: E402
 
-APP_VERSION = "2.0.1-r1"
-TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.11"
+APP_VERSION = "2.0.2-r1"
+TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.12"
 WEBSITE_URL = "https://qcom-volte.octoooo.com/"
 SISTER_URL = "https://bb10-volte.octoooo.com/"
 GITHUB_URL = "https://github.com/Octo-o-o-o/qcom-volte"
@@ -208,7 +208,7 @@ STRINGS = {
         "rom_choice_efs_desc": "Leaves ROM apps untouched and works with any ROM signature. Enables modem VoLTE and reboots.",
         "rom_choice_rep_btn": f"Option B (Switch to Latest Official v{TARGET_IMS_SHORT} · Reversible)",
         "rom_choice_rep_desc": (
-            "Leaves system files untouched: pauses the built-in package, installs official v2.11 first "
+            f"Leaves system files untouched: pauses the built-in package, installs official v{TARGET_IMS_SHORT} first "
             "(auto-restores with zero modem changes if signing doesn't match), then enables modem VoLTE and reboots. "
             "You can switch back to ROM built-in anytime without touching modem settings."
         ),
@@ -217,7 +217,7 @@ STRINGS = {
         "confirm_replace_apk_msg": (
             f"Switch from built-in ROM VoLTE ({{summary}}) to official v{TARGET_IMS_SHORT}:\n\n"
             "• Zero modem EFS writes and zero system partition changes;\n"
-            "• Pauses built-in VoLTE and installs official v2.11 (auto-restores if install fails);\n"
+            f"• Pauses built-in VoLTE and installs official v{TARGET_IMS_SHORT} (auto-restores if install fails);\n"
             "• Reboots to apply; switch back to ROM built-in anytime from the same button without touching modem settings.\n\n"
             "Continue?"
         ),

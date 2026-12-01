@@ -11,7 +11,7 @@
 >
 > **Modem EFS writes are risky.** Make an independent device-specific EFS backup (for example `modemst1`, `modemst2`, `fsg`) first, keep it off-device, and use at your own risk. The tool automatically saves an inspection log and hashes, **not a complete restorable backup**. Rollback performs fixed/symmetric cleanup and does not guarantee restoration of every original byte.
 >
-> **v1.2.4-r1 and earlier lack the unverified-edition gate** (still permitting one-click writes on unverified editions), and **v1.2.4-r1 / v1.2.5-r1 falsely reject the real-device `.DI.4.0.1` runtime baseband string and unrooted read-only checks**. Upgrade to `v2.0.1-r1`.
+> **v1.2.4-r1 and earlier lack the unverified-edition gate** (still permitting one-click writes on unverified editions), and **v1.2.4-r1 / v1.2.5-r1 falsely reject the real-device `.DI.4.0.1` runtime baseband string and unrooted read-only checks**. Upgrade to `v2.0.2-r1`.
 
 ## Verification checklist
 
@@ -30,7 +30,7 @@
 
 1. Insert a VoLTE-enabled SIM card, then enable **USB debugging** and **Rooted debugging** in Developer Options.
 2. Back up your modem EFS off-device first, connect via USB, and click **1. Check Status** -> **2. Enable VoLTE**.
-3. **ROM already includes VoLTE?** The helper automatically recognizes both renamed ROM forks (`com.passport.volte`) and ROM-integrated official `org.octolab.qcom32ims`. If VoLTE is already working, no action is needed; otherwise pick **Option A (Enable Modem Only)**, or switch smoothly between official v2.11 and ROM built-in anytime with **zero modem EFS writes**.
+3. **ROM already includes VoLTE?** The helper automatically recognizes both renamed ROM forks (`com.passport.volte`) and ROM-integrated official `org.octolab.qcom32ims`. If VoLTE is already working, no action is needed; otherwise pick **Option A (Enable Modem Only)**, or switch smoothly between official v2.12 and ROM built-in anytime with **zero modem EFS writes**.
 
 Deployment is enabled by default only on verified **Passport `wolverine`** (Android 11 / 12, API 30–32) and **Priv `venice`** (Android 11, API 30). Other Passport codenames (`oslo`, `wichita`, `keian`, `wseries`, `windermere`) stay read-only by default (rollback kept; CLI experimental opt-ins required).
 
@@ -39,7 +39,7 @@ python3 cli/volte_ctl.py status                           # Read-only status che
 python3 cli/volte_ctl.py inspect-device                   # 100% read-only compatibility audit
 python3 cli/volte_ctl.py deploy                           # Auto-selects Passport ARM32 or Priv ARM64
 python3 cli/volte_ctl.py deploy --efs-only                # ROM already has VoLTE: enable modem only
-python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims # ROM already has VoLTE: enable modem & switch to official v2.11
+python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims # ROM already has VoLTE: enable modem & switch to official v2.12
 python3 cli/volte_ctl.py restore-rom-ims                  # Zero EFS writes: switch back to built-in ROM VoLTE
 python3 cli/volte_ctl.py rollback                         # Device-specific EFS cleanup & uninstall
 python3 cli/gui.py                                        # Launch desktop helper GUI
@@ -47,24 +47,27 @@ python3 cli/gui.py                                        # Launch desktop helpe
 
 After activation, you can uninstall the optional **Qcom VoLTE** companion (`org.octolab.qcom32volte`) and turn off Rooted debugging. Keep **Qcom VoLTE IMS** (`org.octolab.qcom32ims`) enabled.
 
-## v2.0.1-r1 — Plain-language UX, ROM-integrated official IMS detection & zero-EFS restore
+## v2.0.2-r1 — Fix Stuck Call Screen After Declining Incoming Calls (`QcomVolteIms` v2.12)
 
-- **Smarter ROM VoLTE detection**: Detects both renamed forks (`com.passport.volte`) and ROM-integrated official `org.octolab.qcom32ims` under `/system_ext/priv-app/` along with version labels; clearly tells users when built-in VoLTE already works and handles `release-keys` ROMs gently up front.
-- **Zero-EFS switch back (`restore-rom-ims`)**: Desktop GUI, Phone Helper APK, and CLI now let users switch back from official `org.octolab.qcom32ims` to their ROM's built-in VoLTE in one click with zero modem EFS writes (with Android 12 PMS ABX flush waiting).
-- **Clearer plain-language copy everywhere**: Rewrote all desktop, mobile, and guide prompts for everyday users while preserving every safety boundary and keeping `QcomVolteIms` v2.11 regression-free.
+- **Root-cause fix for incoming-call reject hang & blocked subsequent calls**: Previous releases (`v2.3`–`v2.11`) reported `callSessionInitiatedFailed(143)` when declining an incoming call. In Android 11/12 `ImsPhoneCallTracker.onCallStartFailed()`, the handler returns immediately when `mPendingMO == null` (always true for MT calls), leaving `mRingingCall` and Telecom stuck in `RINGING` indefinitely — locking the screen on an empty in-call UI while rejecting all subsequent incoming and outgoing calls. `v2.12` now reports `callSessionTerminated(143, LOCAL_CALL_DECLINE)` per the AOSP/CAF contract so `onCallTerminated()` cleanly disconnects with `INCOMING_REJECTED` and returns to `IDLE`.
+- **Three related call-lifecycle fixes in the same pass**:
+  - `hasLiveCalls()` now includes `rejectedCallIndices` so the 2-second safety poll clears rejected slots before returning to 45-second idle sleep, and a distinct caller reusing the same `callIndex` is accepted immediately;
+  - Early incoming disconnects before `dispatchIncomingCall` / `setListener` skip zombie call delivery and replay cached terminal events once `setListener` binds;
+  - Outgoing calls canceled before a `callIndex` binds now fire `callSessionInitiatedFailed` so `mPendingMO` is cleared cleanly instead of blocking future dials.
+- **Verification note**: The `v2.12` call-lifecycle fixes are verified via decompiled Android 11 `telephony-common.jar` analysis, historical live logcat replay, and offline host unit tests; **live hardware confirmation by the reporting user is pending**. Modem provisioners and verified device scope are unchanged from `v2.0.1-r1`, and existing installations upgrade in place with zero EFS writes.
 
-## v2.0.1-r1 downloads
+## v2.0.2-r1 downloads
 
 Each asset also has an individual `.sha256` file.
 
 | Asset | R2 mirror (`qcom-downloads.octoooo.com`) | GitHub Release |
 | --- | --- | --- |
-| Windows EXE | [Download](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe.sha256) |
-| Manager APK | [Download](https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk.sha256) |
-| Multi-ABI IMS APK 2.11 | [Download](https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk.sha256) |
-| Portable ZIP | [Download](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip.sha256) |
-| Source ZIP | [Download](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip.sha256) |
-| Checksums | [SHA256SUMS.txt](https://qcom-downloads.octoooo.com/v2.0.1-r1/SHA256SUMS.txt) | [SHA256SUMS.txt](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/SHA256SUMS.txt) |
+| Windows EXE | [Download](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe.sha256) |
+| Manager APK | [Download](https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk.sha256) |
+| Multi-ABI IMS APK 2.12 | [Download](https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteIms-2.12-r1-platform.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteIms-2.12-r1-platform.apk.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/QcomVolteIms-2.12-r1-platform.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/QcomVolteIms-2.12-r1-platform.apk.sha256) |
+| Portable ZIP | [Download](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-portable.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-portable.zip.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-portable.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-portable.zip.sha256) |
+| Source ZIP | [Download](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-source.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-source.zip.sha256) | [Download](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-source.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-source.zip.sha256) |
+| Checksums | [SHA256SUMS.txt](https://qcom-downloads.octoooo.com/v2.0.2-r1/SHA256SUMS.txt) | [SHA256SUMS.txt](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/SHA256SUMS.txt) |
 
 ## Local checks
 

@@ -82,7 +82,13 @@ public final class CallStateEngine {
         private volatile boolean locallyTerminating;
         private volatile boolean locallyRejected;
         private volatile boolean cancelPendingOnBind;
+        private volatile boolean frameworkStartSignaled;
+        private volatile int rejectVendorCause = RilImsWire.CALL_FAIL_USER_REJECT;
         private volatile boolean terminalNotified;
+        private int terminalImsReason;
+        private int terminalVendorExtra;
+        private String terminalMessage = "";
+        private boolean terminalWasStartFailed;
         private volatile String peerNumber = "";
         private volatile int numberPresentation = RilImsWire.RIL_CLIP_ALLOWED;
         private volatile String peerName = "";
@@ -95,7 +101,33 @@ public final class CallStateEngine {
         }
 
         public void setCallbacks(SessionCallbacks callbacks) {
-            this.callbacks = callbacks;
+            boolean replayTerminal = false;
+            boolean wasStartFailed = false;
+            int reason = 0;
+            int extra = 0;
+            String msg = "";
+            synchronized (this) {
+                this.callbacks = callbacks;
+                if (callbacks != null && this.terminalNotified) {
+                    replayTerminal = true;
+                    wasStartFailed = this.terminalWasStartFailed;
+                    reason = this.terminalImsReason;
+                    extra = this.terminalVendorExtra;
+                    msg = this.terminalMessage;
+                }
+            }
+            if (replayTerminal) {
+                if (wasStartFailed) {
+                    callbacks.onInitiatedFailed(reason, extra, msg);
+                } else {
+                    callbacks.onTerminated(reason, extra, msg);
+                }
+            }
+        }
+
+        public boolean isTerminatedOrInvalid() {
+            int st = sessionState;
+            return terminalNotified || st == SESSION_STATE_TERMINATED || st == SESSION_STATE_INVALID;
         }
 
         public String getCallId() {
@@ -163,12 +195,7 @@ public final class CallStateEngine {
             if (sessionState != SESSION_STATE_IDLE) return;
             String normalized = RilImsWire.normalizeDialAddress(rawCallee);
             if (normalized.isEmpty()) {
-                sessionState = SESSION_STATE_TERMINATED;
-                terminalNotified = true;
-                SessionCallbacks cb = callbacks;
-                if (cb != null) {
-                    cb.onInitiatedFailed(RilImsWire.IMS_REASON_LOCAL_ILLEGAL_ARGUMENT, 0, "empty_callee");
-                }
+                notifyStartFailedOnce(this, RilImsWire.IMS_REASON_LOCAL_ILLEGAL_ARGUMENT, 0, "empty_callee");
                 return;
             }
             this.peerNumber = normalized;
@@ -191,7 +218,7 @@ public final class CallStateEngine {
             sessionState = SESSION_STATE_ESTABLISHING;
             rilClient.sendAnswer(resp -> {
                 if (resp.error != 0) {
-                    terminateSessionWithFailCauseLookup(this, resp.error, false, false);
+                    terminateSessionWithFailCauseLookup(this, resp.error, false);
                 }
             });
         }
@@ -205,6 +232,7 @@ public final class CallStateEngine {
             int vendorReject = (imsReason == RilImsWire.IMS_REASON_SIP_BUSY)
                     ? RilImsWire.CALL_FAIL_USER_BUSY
                     : RilImsWire.CALL_FAIL_USER_REJECT;
+            this.rejectVendorCause = vendorReject;
             if (idx > 0) {
                 synchronized (lock) {
                     rejectedCallIndices.put(idx, this);
@@ -237,7 +265,8 @@ public final class CallStateEngine {
                     synchronized (lock) {
                         pendingMoSessions.remove(this);
                     }
-                    notifyTerminatedOnce(this, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "cancelled_before_bind");
+                    notifyTerminalForCurrentPhase(
+                            this, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "cancelled_before_bind");
                 });
             }
         }
@@ -384,7 +413,7 @@ public final class CallStateEngine {
 
     public boolean hasLiveCalls() {
         synchronized (lock) {
-            return !pendingMoSessions.isEmpty() || !boundSessions.isEmpty();
+            return !pendingMoSessions.isEmpty() || !boundSessions.isEmpty() || !rejectedCallIndices.isEmpty();
         }
     }
 
@@ -405,10 +434,10 @@ public final class CallStateEngine {
             rejectedCallIndices.clear();
         }
         for (SessionHandle s : toFailStart) {
-            notifyStartFailedOnce(s, RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, 1, "backend_disconnected");
+            notifyTerminalForCurrentPhase(s, RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, 1, "backend_disconnected");
         }
         for (SessionHandle s : toTerminate) {
-            notifyTerminatedOnce(s, RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, 1, "backend_disconnected");
+            notifyTerminalForCurrentPhase(s, RilImsWire.IMS_REASON_LOCAL_IMS_SERVICE_DOWN, 1, "backend_disconnected");
         }
     }
 
@@ -425,6 +454,7 @@ public final class CallStateEngine {
                 int dir = playLocalTone ? RilImsWire.DIRECTION_INACTIVE : RilImsWire.DIRECTION_SEND_RECEIVE;
                 SessionCallbacks cb = s.callbacks;
                 if (cb != null) {
+                    s.frameworkStartSignaled = true;
                     cb.onProgressing(s.audioQuality, dir);
                 }
             }
@@ -471,15 +501,22 @@ public final class CallStateEngine {
                     boundSessions.put(dc.index, session);
                     cancelledPending = session.cancelPendingOnBind;
                 } else if (session == null && dc.isMt
-                        && !rejectedCallIndices.containsKey(dc.index)
                         && (dc.state == RilImsWire.CALL_STATE_INCOMING || dc.state == RilImsWire.CALL_STATE_WAITING)) {
-                    session = new SessionHandle(Integer.toString(dc.index), true);
-                    session.callIndex = dc.index;
-                    session.sessionState = SESSION_STATE_ESTABLISHING;
-                    applyDriverCallMetadata(session, dc);
-                    session.lastDriverState = dc.state;
-                    boundSessions.put(dc.index, session);
-                    newlyCreatedIncoming = true;
+                    SessionHandle rejected = rejectedCallIndices.get(dc.index);
+                    if (rejected != null && !rejected.peerNumber.isEmpty() && !dc.number.isEmpty()
+                            && !rejected.peerNumber.equals(dc.number)) {
+                        rejectedCallIndices.remove(dc.index, rejected);
+                        rejected = null;
+                    }
+                    if (rejected == null) {
+                        session = new SessionHandle(Integer.toString(dc.index), true);
+                        session.callIndex = dc.index;
+                        session.sessionState = SESSION_STATE_ESTABLISHING;
+                        applyDriverCallMetadata(session, dc);
+                        session.lastDriverState = dc.state;
+                        boundSessions.put(dc.index, session);
+                        newlyCreatedIncoming = true;
+                    }
                 }
                 if (dc.state != RilImsWire.CALL_STATE_END) {
                     seenLiveIndices.add(dc.index);
@@ -529,15 +566,15 @@ public final class CallStateEngine {
                 }
             }
             for (SessionHandle stale : timedOutPending) {
-                terminateSessionWithFailCauseLookup(stale, 0, true, false);
+                terminateSessionWithFailCauseLookup(stale, 0, false);
             }
             for (SessionHandle vanished : vanishedSessions) {
                 if (vanished.locallyRejected) {
                     notifyRejectComplete(vanished);
                 } else if (vanished.locallyTerminating) {
-                    notifyTerminatedOnce(vanished, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "local_hangup");
+                    notifyTerminalForCurrentPhase(vanished, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "local_hangup");
                 } else {
-                    terminateSessionWithFailCauseLookup(vanished, 0, false, false);
+                    terminateSessionWithFailCauseLookup(vanished, 0, false);
                 }
             }
         }
@@ -608,12 +645,14 @@ public final class CallStateEngine {
         switch (dc.state) {
             case RilImsWire.CALL_STATE_DIALING: {
                 if (prev == null && cb != null) {
+                    s.frameworkStartSignaled = true;
                     cb.onProgressing(s.audioQuality, RilImsWire.DIRECTION_SEND_RECEIVE);
                 }
                 break;
             }
             case RilImsWire.CALL_STATE_ALERTING: {
                 if ((prev == null || prev != RilImsWire.CALL_STATE_ALERTING) && cb != null) {
+                    s.frameworkStartSignaled = true;
                     cb.onProgressing(s.audioQuality, audioDir);
                 }
                 break;
@@ -623,6 +662,7 @@ public final class CallStateEngine {
                     if (prev != null && prev == RilImsWire.CALL_STATE_HOLDING) {
                         cb.onResumed();
                     } else if (prev == null || prev != RilImsWire.CALL_STATE_ACTIVE) {
+                        s.frameworkStartSignaled = true;
                         cb.onInitiated(s.audioQuality);
                     }
                 }
@@ -642,12 +682,12 @@ public final class CallStateEngine {
                 if (s.locallyRejected) {
                     notifyRejectComplete(s);
                 } else if (s.locallyTerminating) {
-                    notifyTerminatedOnce(s, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "local_hangup");
+                    notifyTerminalForCurrentPhase(s, RilImsWire.IMS_REASON_USER_TERMINATED, 0, "local_hangup");
                 } else if (dc.failCause != null) {
                     int mapped = RilImsWire.mapFailCauseToImsReason(dc.failCause, 0, false);
-                    notifyTerminatedOnce(s, mapped, dc.failCause, "call_end_cause_" + dc.failCause);
+                    notifyTerminalForCurrentPhase(s, mapped, dc.failCause, "call_end_cause_" + dc.failCause);
                 } else {
-                    terminateSessionWithFailCauseLookup(s, 0, false, false);
+                    terminateSessionWithFailCauseLookup(s, 0, false);
                 }
                 break;
             }
@@ -660,57 +700,72 @@ public final class CallStateEngine {
         synchronized (lock) {
             pendingMoSessions.remove(s);
         }
-        terminateSessionWithFailCauseLookup(s, rilError, true, false);
+        terminateSessionWithFailCauseLookup(s, rilError, false);
+    }
+
+    private boolean shouldReportAsStartFailure(SessionHandle s) {
+        return !s.isMt && !s.frameworkStartSignaled;
+    }
+
+    private void notifyTerminalForCurrentPhase(SessionHandle s, int imsReason, int extra, String msg) {
+        if (shouldReportAsStartFailure(s)) {
+            notifyStartFailedOnce(s, imsReason, extra, msg);
+        } else {
+            notifyTerminatedOnce(s, imsReason, extra, msg);
+        }
     }
 
     private void terminateSessionWithFailCauseLookup(
-            SessionHandle s, int rilError, boolean asStartFailure, boolean locallyTerminated) {
+            SessionHandle s, int rilError, boolean locallyTerminated) {
         rilClient.queryLastCallFailCause((vendorCause, failQueryErr) -> {
             int mapped = RilImsWire.mapFailCauseToImsReason(vendorCause, rilError, locallyTerminated);
             int extra = vendorCause != null ? vendorCause : rilError;
             String msg = String.format(Locale.ROOT, "rilErr=%d,vendorCause=%s", rilError, String.valueOf(vendorCause));
-            if (asStartFailure) {
-                notifyStartFailedOnce(s, mapped, extra, msg);
-            } else {
-                notifyTerminatedOnce(s, mapped, extra, msg);
-            }
+            notifyTerminalForCurrentPhase(s, mapped, extra, msg);
         });
     }
 
     private void notifyRejectComplete(SessionHandle s) {
-        synchronized (s) {
-            if (s.terminalNotified) return;
-            s.terminalNotified = true;
-            s.sessionState = SESSION_STATE_TERMINATED;
-        }
         synchronized (lock) {
             if (s.callIndex > 0) boundSessions.remove(s.callIndex, s);
         }
-        SessionCallbacks cb = s.callbacks;
-        if (cb != null) {
-            cb.onInitiatedFailed(RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE, RilImsWire.CALL_FAIL_USER_REJECT, "user_rejected");
-        }
+        int vendorCause = s.rejectVendorCause > 0 ? s.rejectVendorCause : RilImsWire.CALL_FAIL_USER_REJECT;
+        // Android 11/12 ImsPhoneCallTracker.onCallStartFailed() only disconnects when mPendingMO != null
+        // (always null for MT calls). Incoming rejections must fire callSessionTerminated so
+        // ImsPhoneCallTracker.onCallTerminated() maps 143 -> DisconnectCause.INCOMING_REJECTED (16),
+        // detaches mRingingCall, and transitions Telephony/Telecom back to IDLE.
+        notifyTerminatedOnce(s, RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE, vendorCause, "user_rejected");
     }
 
     private void notifyStartFailedOnce(SessionHandle s, int imsReason, int extra, String msg) {
+        SessionCallbacks cb;
         synchronized (s) {
             if (s.terminalNotified) return;
             s.terminalNotified = true;
             s.sessionState = SESSION_STATE_TERMINATED;
+            s.terminalWasStartFailed = true;
+            s.terminalImsReason = imsReason;
+            s.terminalVendorExtra = extra;
+            s.terminalMessage = msg == null ? "" : msg;
+            cb = s.callbacks;
         }
-        SessionCallbacks cb = s.callbacks;
         if (cb != null) {
             cb.onInitiatedFailed(imsReason, extra, msg);
         }
     }
 
     private void notifyTerminatedOnce(SessionHandle s, int imsReason, int extra, String msg) {
+        SessionCallbacks cb;
         synchronized (s) {
             if (s.terminalNotified) return;
             s.terminalNotified = true;
             s.sessionState = SESSION_STATE_TERMINATED;
+            s.terminalWasStartFailed = false;
+            s.terminalImsReason = imsReason;
+            s.terminalVendorExtra = extra;
+            s.terminalMessage = msg == null ? "" : msg;
+            cb = s.callbacks;
         }
-        SessionCallbacks cb = s.callbacks;
         if (cb != null) {
             cb.onTerminated(imsReason, extra, msg);
         }

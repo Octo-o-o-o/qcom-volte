@@ -2,8 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.octolab.qcom32ims"
     android:sharedUserId="android.uid.phone"
-    android:versionCode="12"
-    android:versionName="2.11-qcom32-volte">
+    android:versionCode="13"
+    android:versionName="2.12-qcom32-volte">
 
     <uses-sdk
         android:minSdkVersion="30"

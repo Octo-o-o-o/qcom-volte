@@ -25,7 +25,13 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
     private final ImsCallProfile callProfile;
     private final ImsCallProfile localCallProfile;
     private final ImsCallProfile remoteCallProfile;
+    private final Object listenerLock = new Object();
     private volatile ImsCallSessionListener sessionListener;
+    private boolean terminalPending;
+    private boolean terminalPendingWasStartFailed;
+    private ImsReasonInfo terminalPendingReason;
+    private boolean terminalDelivered;
+    private boolean closed;
 
     Qcom32CallSession(
             CallStateEngine.SessionHandle handle,
@@ -106,14 +112,72 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
         }
     }
 
+    private void dispatchTerminalToListener(boolean startFailed, ImsReasonInfo reason) {
+        final ImsCallSessionListener target;
+        synchronized (listenerLock) {
+            if (closed || terminalDelivered) {
+                return;
+            }
+            ImsCallSessionListener l = sessionListener;
+            if (l == null) {
+                terminalPending = true;
+                terminalPendingWasStartFailed = startFailed;
+                terminalPendingReason = reason;
+                return;
+            }
+            terminalDelivered = true;
+            terminalPending = false;
+            target = l;
+        }
+        try {
+            if (startFailed) {
+                target.callSessionInitiatedFailed(reason);
+            } else {
+                target.callSessionTerminated(reason);
+            }
+        } catch (Exception ignored) { }
+    }
+
     @Override
     public void setListener(ImsCallSessionListener listener) {
-        this.sessionListener = listener;
+        final boolean replay;
+        final boolean replayStartFailed;
+        final ImsReasonInfo replayReason;
+        synchronized (listenerLock) {
+            this.sessionListener = listener;
+            if (!closed && listener != null && terminalPending && !terminalDelivered) {
+                replay = true;
+                replayStartFailed = terminalPendingWasStartFailed;
+                replayReason = terminalPendingReason;
+                terminalPending = false;
+                terminalDelivered = true;
+            } else {
+                replay = false;
+                replayStartFailed = false;
+                replayReason = null;
+            }
+        }
+        if (replay && replayReason != null) {
+            mainHandler.post(() -> {
+                try {
+                    if (replayStartFailed) {
+                        listener.callSessionInitiatedFailed(replayReason);
+                    } else {
+                        listener.callSessionTerminated(replayReason);
+                    }
+                } catch (Exception ignored) { }
+            });
+        }
     }
 
     @Override
     public void close() {
-        sessionListener = null;
+        synchronized (listenerLock) {
+            closed = true;
+            sessionListener = null;
+            terminalPending = false;
+            terminalPendingReason = null;
+        }
         handle.close();
     }
 
@@ -310,22 +374,14 @@ public final class Qcom32CallSession extends ImsCallSessionImplBase {
 
         @Override
         public void onInitiatedFailed(int imsReasonCode, int vendorExtraCode, String message) {
-            mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
-                if (l != null) {
-                    l.callSessionInitiatedFailed(new ImsReasonInfo(imsReasonCode, vendorExtraCode, message));
-                }
-            });
+            ImsReasonInfo reason = new ImsReasonInfo(imsReasonCode, vendorExtraCode, message);
+            mainHandler.post(() -> dispatchTerminalToListener(true, reason));
         }
 
         @Override
         public void onTerminated(int imsReasonCode, int vendorExtraCode, String message) {
-            mainHandler.post(() -> {
-                ImsCallSessionListener l = sessionListener;
-                if (l != null) {
-                    l.callSessionTerminated(new ImsReasonInfo(imsReasonCode, vendorExtraCode, message));
-                }
-            });
+            ImsReasonInfo reason = new ImsReasonInfo(imsReasonCode, vendorExtraCode, message);
+            mainHandler.post(() -> dispatchTerminalToListener(false, reason));
         }
 
         @Override

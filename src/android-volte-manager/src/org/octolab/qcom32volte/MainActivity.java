@@ -315,7 +315,7 @@ public final class MainActivity extends Activity {
         boolean hasRomBuiltIn = romBundledImsDetected || romOfficialSystemDetected;
         if (englishMode) {
             titleView.setText("Qcom VoLTE Phone Helper");
-            subtitleView.setText("OCTOLAB · 32/64-Bit · Android 11 / 12 · Service v2.11");
+            subtitleView.setText("OCTOLAB · 32/64-Bit · Android 11 / 12 · Service v2.12");
             langButton.setText("中文");
             refreshButton.setText("Check VoLTE & SIM Status");
             readinessButton.setText("Device Check & Porting Guide (Read-Only)");
@@ -323,18 +323,18 @@ public final class MainActivity extends Activity {
                     ? "Enable Modem / Switch to Official (Root)"
                     : (isVenice ? "Enable VoLTE (Priv venice · Root)" : "Enable VoLTE (Passport wolverine · Root)"));
             if (romBundledImsDetected) {
-                upgradeButton.setText("Switch Smoothly to Official v2.11 (No Modem Changes)");
+                upgradeButton.setText("Switch Smoothly to Official v2.12 (No Modem Changes)");
             } else if (romBundledImsDisabled) {
                 upgradeButton.setText("Update Official / Switch Back to ROM Built-In");
             } else {
-                upgradeButton.setText("Update VoLTE Service v2.11 (No Modem Changes)");
+                upgradeButton.setText("Update VoLTE Service v2.12 (No Modem Changes)");
             }
             rollbackButton.setText("Uninstall & Reset Modem VoLTE");
             copyButton.setText("Copy Redacted Report");
             licenseNoteView.setText("Source-available: PolyForm Noncommercial 1.0.0; commercial license: octoooo@octoooo.com");
         } else {
             titleView.setText("Qcom VoLTE 手机端助手");
-            subtitleView.setText("OCTOLAB · 高通 32/64 位 · Android 11 / 12 · 服务 v2.11");
+            subtitleView.setText("OCTOLAB · 高通 32/64 位 · Android 11 / 12 · 服务 v2.12");
             langButton.setText("English");
             refreshButton.setText("检查当前 VoLTE 与手机卡状态");
             readinessButton.setText("机型识别与适配指引（只读体检）");
@@ -342,11 +342,11 @@ public final class MainActivity extends Activity {
                     ? "开启基带 / 切换官方新版（需 Root）"
                     : (isVenice ? "一键开启 VoLTE（Priv venice · 需 Root）" : "一键开启 VoLTE（Passport wolverine · 需 Root）"));
             if (romBundledImsDetected) {
-                upgradeButton.setText("平滑升级到官方 v2.11（不动基带）");
+                upgradeButton.setText("平滑升级到官方 v2.12（不动基带）");
             } else if (romBundledImsDisabled) {
                 upgradeButton.setText("升级官方版 / 切回系统内置（不动基带）");
             } else {
-                upgradeButton.setText("升级 VoLTE 服务 v2.11（不动基带）");
+                upgradeButton.setText("升级 VoLTE 服务 v2.12（不动基带）");
             }
             rollbackButton.setText("卸载并清理基带设置");
             copyButton.setText("复制脱敏诊断报告");
@@ -688,17 +688,17 @@ public final class MainActivity extends Activity {
                     : (VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix);
             String title = englishMode ? "Built-In ROM VoLTE Detected — Pick an Option" : "检测到系统已内置 VoLTE — 请选择方式";
             String msg = englishMode
-                    ? "Good news: your ROM already includes VoLTE (" + builtInSummary + "); this app bundles official v2.11.\n"
+                    ? "Good news: your ROM already includes VoLTE (" + builtInSummary + "); this app bundles official v2.12.\n"
                     + "Make an off-device EFS backup first, then pick what you prefer:\n\n"
                     + "• Option A (Recommended): Enable modem VoLTE only and keep using your ROM's built-in VoLTE (works on any ROM signature).\n\n"
                     + (canReplace
-                        ? "• Option B (Reversible): Enable modem VoLTE and switch to latest official v2.11 (leaves system files untouched; switch back anytime with zero modem writes)."
+                        ? "• Option B (Reversible): Enable modem VoLTE and switch to latest official v2.12 (leaves system files untouched; switch back anytime with zero modem writes)."
                         : "• Note: Your ROM uses its own signing key (" + Build.TAGS + "), so only Option A is available.")
-                    : "好消息：您的系统已经内置了 VoLTE（" + builtInSummary + "），本工具内置官方版为 v2.11。\n"
+                    : "好消息：您的系统已经内置了 VoLTE（" + builtInSummary + "），本工具内置官方版为 v2.12。\n"
                     + "改动基带前请先做好手机外备份，再按需要选择：\n\n"
                     + "· 方式 A（推荐 · 最省心）：只开启基带 VoLTE，继续使用系统内置版（不挑签名、不动系统应用）。\n\n"
                     + (canReplace
-                        ? "· 方式 B（升级体验 · 可随时切回）：开启基带并切换为官方最新版 v2.11（不删系统文件，以后随时可不动基带切回系统内置版）。"
+                        ? "· 方式 B（升级体验 · 可随时切回）：开启基带并切换为官方最新版 v2.12（不删系统文件，以后随时可不动基带切回系统内置版）。"
                         : "· 提示：您的系统使用作者独立签名（" + Build.TAGS + "），不支持替换安装包，请直接选方式 A。");
             AlertDialog.Builder builder = new AlertDialog.Builder(this)
                     .setTitle(title)
@@ -707,7 +707,7 @@ public final class MainActivity extends Activity {
                     .setNegativeButton(englishMode ? "Not Now" : "先不操作", null);
             if (canReplace) {
                 String modeB = romBundledImsDetected ? "deploy_replace" : "deploy";
-                builder.setNeutralButton(englishMode ? "Option B: Switch to Official v2.11" : "方式 B：切换官方 v2.11", (d, w) -> executeRootOperation(modeB));
+                builder.setNeutralButton(englishMode ? "Option B: Switch to Official v2.12" : "方式 B：切换官方 v2.12", (d, w) -> executeRootOperation(modeB));
             }
             builder.show();
             return;
@@ -716,10 +716,10 @@ public final class MainActivity extends Activity {
         String msg = englishMode
                 ? "Verified on one Passport wolverine (Unicom 46001) and one Priv venice (Unicom/Telecom).\n"
                 + "Modem changes carry risk — back up your modem EFS off-device first (the saved log is not a restorable backup).\n\n"
-                + "This checks ROM & baseband compatibility, enables modem VoLTE, installs official v2.11, and asks you to reboot. Continue?"
+                + "This checks ROM & baseband compatibility, enables modem VoLTE, installs official v2.12, and asks you to reboot. Continue?"
                 : "本功能已在一台 Passport wolverine（联通 46001）与一台 Priv venice（联通/电信）上实测通过。\n"
                 + "改动基带存在风险，请先自行做好手机外独立备份（自动保存的仅为检查日志，不是完整原值备份）。\n\n"
-                + "接下来将核对基带、写入 VoLTE 基带配置并安装官方服务 v2.11，完成后需重启手机。是否继续？";
+                + "接下来将核对基带、写入 VoLTE 基带配置并安装官方服务 v2.12，完成后需重启手机。是否继续？";
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(msg)
@@ -745,15 +745,15 @@ public final class MainActivity extends Activity {
         if (romBundledImsDetected) {
             String verSuffix = installedImsVerShort.isEmpty() ? "" : (" v" + installedImsVerShort);
             new AlertDialog.Builder(this)
-                    .setTitle(englishMode ? "Switch Smoothly to Official v2.11" : "平滑升级到官方 v2.11（不动基带）")
+                    .setTitle(englishMode ? "Switch Smoothly to Official v2.12" : "平滑升级到官方 v2.12（不动基带）")
                     .setMessage(englishMode
-                            ? "Switch from ROM built-in (" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix + ") to official v2.11:\n\n"
+                            ? "Switch from ROM built-in (" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix + ") to official v2.12:\n\n"
                             + "• Zero modem EFS writes and zero system partition changes;\n"
-                            + "• Pauses built-in VoLTE and installs official v2.11 (auto-restores if install fails);\n"
+                            + "• Pauses built-in VoLTE and installs official v2.12 (auto-restores if install fails);\n"
                             + "• Reboot once to apply; switch back to ROM built-in anytime from this same button without touching modem settings."
-                            : "即将把系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix + "）平滑切换为官方最新版 v2.11：\n\n"
+                            : "即将把系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + verSuffix + "）平滑切换为官方最新版 v2.12：\n\n"
                             + "· 完全不动基带，也不删系统文件；\n"
-                            + "· 自动暂停系统内置版并安装官方 v2.11（如安装失败会自动复原）；\n"
+                            + "· 自动暂停系统内置版并安装官方 v2.12（如安装失败会自动复原）；\n"
                             + "· 重启后生效，之后随时可点同一按钮「切回系统内置版」（同样不动基带）。")
                     .setPositiveButton(englishMode ? "Switch Now" : "立即切换", (d, w) -> executeRootOperation("upgrade_replace"))
                     .setNegativeButton(englishMode ? "Not Now" : "先不操作", null)
@@ -764,21 +764,21 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle(englishMode ? "Manage Official VoLTE (No Modem Changes)" : "官方 VoLTE 管理（不动基带）")
                     .setMessage(englishMode
-                            ? "Official VoLTE v2.11 is active and built-in ROM VoLTE (" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + ") is safely paused.\n"
+                            ? "Official VoLTE v2.12 is active and built-in ROM VoLTE (" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + ") is safely paused.\n"
                             + "Neither option touches modem EFS:"
-                            : "当前运行官方 VoLTE v2.11，系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "）已安全暂停。\n"
+                            : "当前运行官方 VoLTE v2.12，系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "）已安全暂停。\n"
                             + "以下两项均不改动手机基带，可放心选择：")
-                    .setPositiveButton(englishMode ? "Reinstall Official v2.11" : "原位更新官方 v2.11", (d, w) -> executeRootOperation("upgrade"))
+                    .setPositiveButton(englishMode ? "Reinstall Official v2.12" : "原位更新官方 v2.12", (d, w) -> executeRootOperation("upgrade"))
                     .setNeutralButton(englishMode ? "Switch Back to ROM Built-In" : "切回系统内置版", (d, w) -> executeRootOperation("restore_rom_ims"))
                     .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                     .show();
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle(englishMode ? "Update VoLTE Service v2.11" : "升级 VoLTE 服务 v2.11")
+                .setTitle(englishMode ? "Update VoLTE Service v2.12" : "升级 VoLTE 服务 v2.12")
                 .setMessage(englishMode
-                        ? "Updates official VoLTE service to v2.11 in place without touching modem settings (no reboot needed)."
-                        : "仅原位更新官方 VoLTE 服务到 v2.11，不改动任何基带设置（无需重启）。")
+                        ? "Updates official VoLTE service to v2.12 in place without touching modem settings (no reboot needed)."
+                        : "仅原位更新官方 VoLTE 服务到 v2.12，不改动任何基带设置（无需重启）。")
                 .setPositiveButton(englishMode ? "Update Now" : "确认更新", (d, w) -> executeRootOperation("upgrade"))
                 .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                 .show();

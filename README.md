@@ -11,7 +11,7 @@
 >
 > **基带写入有风险。** 修改前独立备份本机 modem EFS（如 `modemst1`、`modemst2`、`fsg`），将备份保存在手机之外，风险自负。当前工具自动保存的是 EFS 检查日志和哈希，**不是可完整回灌的原始备份**；回滚执行固定/对称清理，不保证恢复每机原值。请核实自己的恢复方案。
 >
-> **v1.2.4-r1 及更早版本缺少未验证机型门禁**（仍允许对未经验证的版本一键写入），且 **v1.2.4-r1 / v1.2.5-r1 会误判拦截真机 `.DI.4.0.1` 运行时基带串与非 Root 只读体检**；请升级至 `v2.0.1-r1`，勿用旧版在未验证机型上写入。
+> **v1.2.4-r1 及更早版本缺少未验证机型门禁**（仍允许对未经验证的版本一键写入），且 **v1.2.4-r1 / v1.2.5-r1 会误判拦截真机 `.DI.4.0.1` 运行时基带串与非 Root 只读体检**；请升级至 `v2.0.2-r1`，勿用旧版在未验证机型上写入。
 
 ## 验证范围
 
@@ -30,7 +30,7 @@
 
 1. 插入已开通 VoLTE 的手机卡，在手机「设置 → 系统 → 开发者选项」中打开 **USB 调试** 和 **Root 调试**；
 2. 提前在手机外做好独立基带备份，再连电脑打开 Windows 一键版（或命令行），先点 **「1. 检查状态」** 再点 **「2. 一键开启 VoLTE」**；
-3. 如果您的 Android 12 社区系统已经自带了 VoLTE（内置 `com.passport.volte` 或原生集成官方 `org.octolab.qcom32ims`），软件会自动识别当前版本与是否已经正常通话：已正常则提示无需重复操作，还没开基带可一键选 **「方式 A：只开启基带」**，想体验官方最新版 v2.11 也可随时 **零基带写入平滑升级或一键切回系统内置版**。
+3. 如果您的 Android 12 社区系统已经自带了 VoLTE（内置 `com.passport.volte` 或原生集成官方 `org.octolab.qcom32ims`），软件会自动识别当前版本与是否已经正常通话：已正常则提示无需重复操作，还没开基带可一键选 **「方式 A：只开启基带」**，想体验官方最新版 v2.12 也可随时 **零基带写入平滑升级或一键切回系统内置版**。
 
 默认仅对已验证的 **Passport `wolverine`**（Android 11 / 12，API 30–32）与 **Priv `venice`**（Android 11，API 30）开放一键开启；其他 Passport 代号（`oslo`、`wichita`、`keian`、`wseries`、`windermere`）默认只读保护（保留回滚与 CLI 双确认实验入口），其他高通老旗舰提供 100% 只读体检与 `.agents/skills/qcom-volte/` AI 适配向导。
 
@@ -39,7 +39,7 @@ python3 cli/volte_ctl.py status                           # 只读检查当前�
 python3 cli/volte_ctl.py inspect-device                   # 100% 只读机型体检
 python3 cli/volte_ctl.py deploy                           # 自动匹配 Passport / Priv 开启 VoLTE（需先独立备份）
 python3 cli/volte_ctl.py deploy --efs-only                # 系统已自带 VoLTE：只开启基带，复用系统内置版
-python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims # 系统已自带 VoLTE：开启基带并切换官方 v2.11
+python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims # 系统已自带 VoLTE：开启基带并切换官方 v2.12
 python3 cli/volte_ctl.py restore-rom-ims                  # 零基带写入：卸载官方版并一键切回系统内置版
 python3 cli/volte_ctl.py rollback                         # 卸载并按机型执行固定 / 对称基带清理
 python3 cli/gui.py                                        # 启动图形界面
@@ -47,25 +47,27 @@ python3 cli/gui.py                                        # 启动图形界面
 
 开启成功后可卸载手机端状态 App **Qcom VoLTE**（`org.octolab.qcom32volte`）并关闭 Root 调试；请保留后台服务 **Qcom VoLTE IMS**（`org.octolab.qcom32ims`）。完整说明见 [安装与回滚](docs/guide/INSTALL_AND_ROLLBACK.md)。
 
-## v2.0.1-r1：全端白话文案升级、系统原生集成识别与零基带一键切回
+## v2.0.2-r1：修复拒接来电后通话界面卡死及后续无法呼入（`QcomVolteIms` v2.12）
 
-- **系统内置 VoLTE 智能识别（兼容未来原生集成）**：同时识别改名内置版（`com.passport.volte`）与系统分区原生集成的官方版（`/system_ext/priv-app/` 下的 `org.octolab.qcom32ims`）及当前版本号；若已正常通话直接提示「无需重复操作」，并在 `release-keys` 系统上提前给出友好引导而非报错。
-- **新增零基带写入一键切回（`restore-rom-ims`）**：桌面 GUI、手机端管理 App 与 CLI 统一支持不动基带、不删系统文件地从官方版一键切回系统内置 VoLTE（自动处理 Android 12 `package-restrictions.xml` 落盘等待）。
-- **全面简化用户提示文案**：把桌面端、手机端、弹窗与说明全面改为更直观易懂的大白话，并修正手机端旧版通知文案。
-- **延续 `v2.0.0-r1` 双架构底座**：`QcomVolteIms` v2.11 Multi-ABI Fat APK（`armeabi-v7a` + `arm64-v8a`）与 Passport / Priv 基带供给器保持零回归稳定状态。
+- **根治拒接来电卡死界面且无法再次接听/拨号**：此前版本（`v2.3`–`v2.11`）在拒接来电后上报 `callSessionInitiatedFailed(143)`，而 Android 11/12 `ImsPhoneCallTracker.onCallStartFailed()` 仅在 `mPendingMO != null`（呼出）时处理，导致被叫 `mRingingCall` 与 Telecom 连接长期滞留在 `RINGING` 状态——屏幕反复锁死在无按钮的通话界面，后续来电被框架拒绝、去电也被阻断。`v2.12` 改为按 AOSP/CAF 契约上报 `callSessionTerminated(143, LOCAL_CALL_DECLINE)`，使 `ImsPhoneCallTracker.onCallTerminated()` 正常完成 `INCOMING_REJECTED` 断开并回到 `IDLE`。
+- **同步修复 3 项关联通话状态机隐患**：
+  - `hasLiveCalls()` 计入待清理的 `rejectedCallIndices`，避免 2 秒快速轮询过早退回 45 秒空闲睡眠；被新来电号码复用同 `callIndex` 时立即放行不误屏蔽；
+  - 来电在 `notifyIncomingCall` / `setListener` 绑定前即提前结束时，跳过僵尸来电投递并在 `setListener` 补发终止回调，防止无监听残留；
+  - 未绑定 `callIndex` 前即取消的去电改为上报 `callSessionInitiatedFailed` 清理 `mPendingMO`，避免卡住后续呼出。
+- **验证边界说明**：上述 `v2.12` 通话状态机修复已通过真机提取 `telephony-common.jar` 反编译核验、历史实机 logcat 复盘与离线主机单元测试验证，**待受影响用户真机实测确认**；基带工具与已验证机型范围较 `v2.0.1-r1` 无变更，支持零基带写入原位升级。
 
-## v2.0.1-r1 下载
+## v2.0.2-r1 下载
 
 每个文件均提供独立的 `.sha256` 校验文件。
 
 | 文件 | R2 镜像 (`qcom-downloads.octoooo.com`) | GitHub Release |
 | --- | --- | --- |
-| Windows EXE | [下载](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe.sha256) |
-| Manager APK | [下载](https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk.sha256) |
-| Multi-ABI IMS APK 2.11 | [下载](https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/QcomVolteIms-2.11-r1-platform.apk.sha256) |
-| 便携包 | [下载](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-portable.zip.sha256) |
-| 源码包 | [下载](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/qcom-volte-2.0.1-r1-source.zip.sha256) |
-| 全部校验和 | [SHA256SUMS.txt](https://qcom-downloads.octoooo.com/v2.0.1-r1/SHA256SUMS.txt) | [SHA256SUMS.txt](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.1-r1/SHA256SUMS.txt) |
+| Windows EXE | [下载](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe.sha256) |
+| Manager APK | [下载](https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk.sha256) |
+| Multi-ABI IMS APK 2.12 | [下载](https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteIms-2.12-r1-platform.apk) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteIms-2.12-r1-platform.apk.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/QcomVolteIms-2.12-r1-platform.apk) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/QcomVolteIms-2.12-r1-platform.apk.sha256) |
+| 便携包 | [下载](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-portable.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-portable.zip.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-portable.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-portable.zip.sha256) |
+| 源码包 | [下载](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-source.zip) · [SHA-256](https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-source.zip.sha256) | [下载](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-source.zip) · [SHA-256](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/qcom-volte-2.0.2-r1-source.zip.sha256) |
+| 全部校验和 | [SHA256SUMS.txt](https://qcom-downloads.octoooo.com/v2.0.2-r1/SHA256SUMS.txt) | [SHA256SUMS.txt](https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.2-r1/SHA256SUMS.txt) |
 
 ## 本地验证
 

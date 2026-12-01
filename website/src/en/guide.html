@@ -60,13 +60,13 @@
   <main id="main">
     <section class="guide-hero" aria-labelledby="guide-title">
       <div class="shell">
-        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v2.0.1-r1</span></p>
+        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v2.0.2-r1</span></p>
         <h1 id="guide-title">From device inspection to Multi-ABI installation and rollback</h1>
         <p class="guide-intro">Verified on BlackBerry Passport wolverine (32-bit, Unicom Android 11/12) and BlackBerry Priv venice (64-bit, Unicom &amp; Telecom calls verified; Mobile pending).</p>
-        <p class="hero-note"><strong>⚠️ Emergency calls are not supported or certified; keep another phone.</strong> On LTE-only networks 110/112/911 may be unreachable. Back up modem EFS independently and keep it off-device before writing; use at your own risk. Inspection logs are not restorable backups and fixed rollback cannot guarantee original values. Independently back up modemst1, modemst2 and fsg. v1.2.4-r1 and earlier still permit one-click writes on unverified editions, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v2.0.1-r1. The v1.2.4 preflight/auto-rollback and v1.2.6 baseband-check fixes have offline/mock evidence only, not tests on a failing real device.</p>
+        <p class="hero-note"><strong>⚠️ Emergency calls are not supported or certified; keep another phone.</strong> On LTE-only networks 110/112/911 may be unreachable. Back up modem EFS independently and keep it off-device before writing; use at your own risk. Inspection logs are not restorable backups and fixed rollback cannot guarantee original values. Independently back up modemst1, modemst2 and fsg. v1.2.4-r1 and earlier still permit one-click writes on unverified editions, and v1.2.4-r1 / v1.2.5-r1 falsely reject .DI.4.0.1 runtime basebands; upgrade to v2.0.2-r1. The v1.2.4 preflight/auto-rollback and v1.2.6 baseband-check fixes have offline/mock evidence only, not tests on a failing real device.</p>
         <div class="guide-actions">
-          <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/qcom-volte-2.0.1-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>Download Windows EXE</span><small>Recommended · Passport ARM32 + Priv ARM64 · No Magisk</small></span></a>
-          <a class="button button-secondary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.1-r1/QcomVolteManager-2.0.1-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>Download Companion APK</span><small>Zero-su Dashboard + AI Check</small></span></a>
+          <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.2-r1/qcom-volte-2.0.2-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>Download Windows EXE</span><small>Recommended · Passport ARM32 + Priv ARM64 · No Magisk</small></span></a>
+          <a class="button button-secondary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.2-r1/QcomVolteManager-2.0.2-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>Download Companion APK</span><small>Zero-su Dashboard + AI Check</small></span></a>
         </div>
       </div>
     </section>
@@ -118,7 +118,7 @@
         <section class="guide-section" id="method-windows">
           <h2>03. Method 1: Windows Desktop One-Click EXE (Recommended)</h2>
           <ol class="step-list">
-            <li>Download and launch <code>qcom-volte-2.0.1-r1-windows-x64.exe</code> (no Python or ADB install required).</li>
+            <li>Download and launch <code>qcom-volte-2.0.2-r1-windows-x64.exe</code> (no Python or ADB install required).</li>
             <li>Verify your device serial appears in “ADB Device” and click <strong>“1. Check Status (Read-Only)”</strong> (or click <strong>“Multi-Arch Device Check &amp; AI Porting”</strong> on other Qualcomm phones).</li>
             <li>Once Passport <code>wolverine</code> or Priv <code>venice</code> is matched, click <strong>“2. Activate VoLTE (Passport / Priv)”</strong> (if Android 12 bundles <code>com.passport.volte</code>, a safe dual-mode picker opens).</li>
             <li>The tool routes ARM32 or ARM64 modem provisioning automatically, installs the Multi-ABI Fat APK, and reboots to verify registration; the inspection log is not a restorable backup.</li>
@@ -129,7 +129,7 @@
         <section class="guide-section" id="method-manager">
           <h2>04. Method 2: On-Device Companion App</h2>
           <ol class="step-list">
-            <li>Install <code>QcomVolteManager-2.0.1-r1.apk</code> (launcher icon: <strong>Qcom VoLTE</strong>).</li>
+            <li>Install <code>QcomVolteManager-2.0.2-r1.apk</code> (launcher icon: <strong>Qcom VoLTE</strong>).</li>
             <li><strong>Without Magisk (Zero-su Dashboard + AI Check):</strong> Tap “Refresh Live Status” anytime to read carrier PLMN, <code>rild_ims0</code>, <code>QMI_IMSA</code> bearer/registration, and framework IMS state over <code>content://org.octolab.qcom32ims.status</code> (or ROM-bundled <code>content://com.passport.volte.status</code>).</li>
             <li>On-device activation supports verified Passport <code>wolverine</code> and Priv <code>venice</code>; other Passport editions remain read-only with rollback available.</li>
           </ol>
@@ -137,7 +137,7 @@
 
         <section class="guide-section" id="method-cli">
           <h2>05. Method 3: macOS / Linux / Cross-Platform Portable ZIP</h2>
-          <p>Extract <code>qcom-volte-2.0.1-r1-portable.zip</code> (requires Python 3.9+ and <code>adb</code>):</p>
+          <p>Extract <code>qcom-volte-2.0.2-r1-portable.zip</code> (requires Python 3.9+ and <code>adb</code>):</p>
           <pre class="code-block"><code>python3 cli/volte_ctl.py self-test
 python3 cli/volte_ctl.py list-models
 python3 cli/volte_ctl.py status
@@ -194,10 +194,10 @@ $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
 
         <section class="guide-section" id="android12">
           <h2>Android 12 (LineageOS 19.1) &amp; Built-In ROM VoLTE</h2>
-          <p>One Passport <code>wolverine</code> completed LTE attach, IMS registration, two-way China Unicom 46001 calls, dual-mode switching, zero-EFS restore, rollback, and 8h+ soak on a community LineageOS 19.1 build (<code>Permissive</code>, bundling <code>com.passport.volte</code>). <code>v2.0.1-r1</code> recognizes both renamed ROM forks (<code>com.passport.volte</code>) and natively integrated official <code>org.octolab.qcom32ims</code> — telling you when built-in VoLTE already works, or offering three safe choices:</p>
+          <p>One Passport <code>wolverine</code> completed LTE attach, IMS registration, two-way China Unicom 46001 calls, dual-mode switching, zero-EFS restore, rollback, and 8h+ soak on a community LineageOS 19.1 build (<code>Permissive</code>, bundling <code>com.passport.volte</code>). <code>v2.0.2-r1</code> recognizes both renamed ROM forks (<code>com.passport.volte</code>) and natively integrated official <code>org.octolab.qcom32ims</code> — telling you when built-in VoLTE already works, or offering three safe choices:</p>
           <ol class="step-list">
             <li><strong>Option A (<code>deploy --efs-only</code>, Recommended):</strong> Enables modem VoLTE and reboots while keeping your ROM’s built-in VoLTE untouched (works on <code>release-keys</code> too).</li>
-            <li><strong>Option B (<code>deploy --replace-rom-bundled-ims</code> or zero-EFS <code>upgrade-apk --replace-rom-bundled-ims --reboot</code>):</strong> Leaves <code>/system_ext</code> untouched, pauses built-in VoLTE, verifies official v2.11 install first (auto-restoring on failure), and reboots (<code>test-keys</code> required).</li>
+            <li><strong>Option B (<code>deploy --replace-rom-bundled-ims</code> or zero-EFS <code>upgrade-apk --replace-rom-bundled-ims --reboot</code>):</strong> Leaves <code>/system_ext</code> untouched, pauses built-in VoLTE, verifies official v2.12 install first (auto-restoring on failure), and reboots (<code>test-keys</code> required).</li>
             <li><strong>Switch Back Anytime (<code>restore-rom-ims</code>):</strong> Uninstalls standalone official VoLTE and re-enables your ROM’s built-in VoLTE with zero modem EFS writes (waits for Android 12 package-state flush before reboot).</li>
           </ol>
           <p>Standalone deploy on clean Android 12 ROMs without bundled IMS and <code>SELinux=Enforcing</code> Android 12 are not yet live-verified.</p>
@@ -228,10 +228,10 @@ $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
         <section class="guide-section" id="verify">
           <h2>11. Verify SHA-256 Checksums</h2>
           <pre class="code-block"><code># Windows PowerShell:
-Get-FileHash "$HOME\Downloads\qcom-volte-2.0.1-r1-windows-x64.exe" -Algorithm SHA256
+Get-FileHash "$HOME\Downloads\qcom-volte-2.0.2-r1-windows-x64.exe" -Algorithm SHA256
 
 # macOS / Linux:
-shasum -a 256 ~/Downloads/qcom-volte-2.0.1-r1-portable.zip</code></pre>
+shasum -a 256 ~/Downloads/qcom-volte-2.0.2-r1-portable.zip</code></pre>
         </section>
       </div>
     </div>

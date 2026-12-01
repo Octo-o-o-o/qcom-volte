@@ -59,6 +59,10 @@ public final class Qcom32MmTelFeature extends MmTelFeature {
 
     void dispatchIncomingCall(CallStateEngine.SessionHandle handle, boolean isCallWaiting) {
         mainHandler.post(() -> {
+            if (handle.isTerminatedOrInvalid()) {
+                handle.close();
+                return;
+            }
             ImsCallProfile profile = Qcom32CallSession.buildDefaultVoiceProfile(
                     ImsCallProfile.SERVICE_TYPE_NORMAL, ImsCallProfile.CALL_TYPE_VOICE);
             Qcom32CallSession session = new Qcom32CallSession(handle, profile, mainHandler);

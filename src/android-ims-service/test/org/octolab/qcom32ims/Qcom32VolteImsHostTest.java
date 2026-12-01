@@ -498,15 +498,17 @@ public final class Qcom32VolteImsHostTest {
             awaitCond(() -> moCb.terminatedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED_BY_REMOTE,
                     "MO remote hangup -> 510");
 
-            // 3. MO cancel before bind -> REQ_8 -> 501
+            // 3. MO cancel before bind -> REQ_8 -> onInitiatedFailed(501) so ImsPhoneCallTracker clears mPendingMO
             RecordingCallbacks cancelCb = new RecordingCallbacks();
             CallStateEngine.SessionHandle moCancel = engine.createOutgoingSession();
             moCancel.setCallbacks(cancelCb);
             srv.dialDelayMs = 150L;
             moCancel.startOutgoing("10010", 0, RilImsWire.IMS_CALL_DOMAIN_PS);
             moCancel.terminate(RilImsWire.IMS_REASON_USER_TERMINATED);
-            awaitCond(() -> cancelCb.terminatedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED,
-                    "MO cancel before bind -> 501");
+            awaitCond(() -> cancelCb.initFailedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED,
+                    "MO cancel before bind -> onInitiatedFailed(501) to clear mPendingMO");
+            check(cancelCb.initFailedCount.get() == 1 && cancelCb.terminatedCount.get() == 0,
+                    "MO cancel before bind fires only onInitiatedFailed once");
             srv.dialDelayMs = 0L;
 
             // 4. MO dial failure -> REQ_5 returns CALL_FAIL_USER_BUSY (501) -> SIP_BUSY (338)
@@ -553,7 +555,7 @@ public final class Qcom32VolteImsHostTest {
             awaitCond(() -> mt1Cb.terminatedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED,
                     "MT local hangup -> 501");
 
-            // 6. MT incoming call with delayed mid-ring Caller ID update -> local decline -> REQ_4(502) -> onInitiatedFailed(143)
+            // 6. MT incoming call with delayed mid-ring Caller ID update -> local decline -> REQ_4(502) -> onTerminated(143)
             srv.activeCallsPayload = buildCallListPayload(
                     buildSingleCallProtoFull(
                             3, RilImsWire.CALL_STATE_INCOMING, RilImsWire.TOA_UNKNOWN,
@@ -580,14 +582,20 @@ public final class Qcom32VolteImsHostTest {
 
             byte[] stillRinging = srv.activeCallsPayload;
             mt2.rejectIncoming(RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE);
-            awaitCond(() -> mt2Cb.initFailedReason.get() == RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE,
-                    "MT decline -> 143");
+            awaitCond(() -> mt2Cb.terminatedReason.get() == RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE,
+                    "MT decline -> onTerminated(143) so ImsPhoneCallTracker disconnects mRingingCall");
+            check(mt2Cb.terminatedCount.get() == 1 && mt2Cb.initFailedCount.get() == 0,
+                    "MT decline fires onTerminated once and never onInitiatedFailed");
+            check(mt2Cb.terminatedExtra.get() == RilImsWire.CALL_FAIL_USER_REJECT,
+                    "MT decline carries CALL_FAIL_USER_REJECT extra");
             int incomingCount = incomingHandles.size();
             mt2.close();
             engine.onCallListSnapshot(RilImsWire.decodeCallList(stillRinging), true);
             check(incomingHandles.size() == incomingCount, "stale rejected MT does not ring again");
+            check(engine.hasLiveCalls(), "hasLiveCalls stays true while rejected index awaits modem teardown");
             srv.activeCallsPayload = new byte[0];
             engine.onCallListSnapshot(Collections.emptyList(), true);
+            check(!engine.hasLiveCalls(), "hasLiveCalls returns false once modem removes rejected MT");
             engine.onCallListSnapshot(RilImsWire.decodeCallList(stillRinging), false);
             check(incomingHandles.size() == incomingCount + 1, "modem can reuse index after removing rejected MT");
             CallStateEngine.SessionHandle retry = incomingHandles.get(incomingCount);
@@ -595,10 +603,69 @@ public final class Qcom32VolteImsHostTest {
             retry.setCallbacks(retryCb);
             srv.nextHangupRilError = 2;
             retry.rejectIncoming(RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE);
-            awaitCond(() -> retryCb.initFailedReason.get() == RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE,
-                    "failed reject completes old framework session");
+            awaitCond(() -> retryCb.terminatedReason.get() == RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE,
+                    "failed reject completes old framework session via onTerminated(143)");
+            check(retryCb.terminatedCount.get() == 1 && retryCb.initFailedCount.get() == 0,
+                    "failed reject fires onTerminated once and never onInitiatedFailed");
             engine.onCallListSnapshot(RilImsWire.decodeCallList(stillRinging), false);
             check(incomingHandles.size() == incomingCount + 2, "failed reject permits modem's still-ringing call");
+
+            // 7. Reject where CALL_STATE_END arrives before HANGUP reply + distinct caller reusing rejected index
+            CallStateEngine.SessionHandle mt3 = incomingHandles.get(incomingCount + 1);
+            RecordingCallbacks mt3Cb = new RecordingCallbacks();
+            mt3.setCallbacks(mt3Cb);
+            mt3.rejectIncoming(RilImsWire.IMS_REASON_SIP_BUSY);
+            byte[] mt3End = buildCallListPayload(
+                    buildSingleCallProtoFull(
+                            3, RilImsWire.CALL_STATE_END, RilImsWire.TOA_UNKNOWN,
+                            true, "18688" + "887777", RilImsWire.RIL_CLIP_ALLOWED,
+                            "Unicom Caller", RilImsWire.RIL_CLIP_ALLOWED, "Codec=AMR_WB", RilImsWire.CALL_FAIL_NORMAL));
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(mt3End), false);
+            awaitCond(() -> mt3Cb.terminatedReason.get() == RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE,
+                    "MT reject + early CALL_STATE_END -> onTerminated(143)");
+            Thread.sleep(60L);
+            check(mt3Cb.terminatedCount.get() == 1 && mt3Cb.initFailedCount.get() == 0,
+                    "MT reject + early END fires onTerminated exactly once");
+            check(mt3Cb.terminatedExtra.get() == RilImsWire.CALL_FAIL_USER_BUSY,
+                    "MT SIP_BUSY reject carries CALL_FAIL_USER_BUSY extra");
+
+            // Reject call #4, keep stale index #4 in rejectedCallIndices, then immediately receive a different caller on #4
+            byte[] callerA = buildCallListPayload(
+                    buildSingleCallProtoFull(
+                            4, RilImsWire.CALL_STATE_INCOMING, RilImsWire.TOA_UNKNOWN,
+                            true, "18612" + "345678", RilImsWire.RIL_CLIP_ALLOWED,
+                            "", RilImsWire.RIL_CLIP_ALLOWED, "Codec=AMR_WB", null));
+            byte[] callerB = buildCallListPayload(
+                    buildSingleCallProtoFull(
+                            4, RilImsWire.CALL_STATE_INCOMING, RilImsWire.TOA_UNKNOWN,
+                            true, "18688" + "887777", RilImsWire.RIL_CLIP_ALLOWED,
+                            "", RilImsWire.RIL_CLIP_ALLOWED, "Codec=AMR_WB", null));
+            srv.activeCallsPayload = callerA;
+            int beforeReuseCount = incomingHandles.size();
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(callerA), true);
+            check(incomingHandles.size() == beforeReuseCount + 1, "caller A incoming created on index 4");
+            CallStateEngine.SessionHandle mtA = incomingHandles.get(beforeReuseCount);
+            RecordingCallbacks mtACb = new RecordingCallbacks();
+            mtA.setCallbacks(mtACb);
+            mtA.rejectIncoming(RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE);
+            awaitCond(() -> mtACb.terminatedReason.get() == RilImsWire.IMS_REASON_LOCAL_CALL_DECLINE,
+                    "caller A rejected via onTerminated(143)");
+            engine.onCallListSnapshot(RilImsWire.decodeCallList(callerB), false);
+            check(incomingHandles.size() == beforeReuseCount + 2,
+                    "distinct caller B reusing rejected index 4 is accepted immediately");
+
+            // 8. Early remote disconnect BEFORE callbacks attach replays terminal notification once on setCallbacks
+            CallStateEngine.SessionHandle mtB = incomingHandles.get(beforeReuseCount + 1);
+            srv.activeCallsPayload = new byte[0];
+            srv.lastFailCause = RilImsWire.CALL_FAIL_NORMAL;
+            engine.onCallListSnapshot(Collections.emptyList(), true);
+            awaitCond(mtB::isTerminatedOrInvalid, "early-disconnected MT marked terminated before callbacks attach");
+            RecordingCallbacks lateMtBCb = new RecordingCallbacks();
+            mtB.setCallbacks(lateMtBCb);
+            check(lateMtBCb.terminatedCount.get() == 1 && lateMtBCb.initFailedCount.get() == 0,
+                    "late setCallbacks replays missed MT termination exactly once");
+            check(lateMtBCb.terminatedReason.get() == RilImsWire.IMS_REASON_USER_TERMINATED_BY_REMOTE,
+                    "late setCallbacks preserves remote termination reason 510");
 
             check(srv.countRequest(26) == 0 && srv.countRequest(30) == 0, "zero 26/30 in CallStateEngine test");
         } finally {
@@ -703,7 +770,10 @@ public final class Qcom32VolteImsHostTest {
         final AtomicInteger lastAudioQuality = new AtomicInteger(-1);
         final AtomicInteger lastAudioDirection = new AtomicInteger(-1);
         final AtomicInteger initFailedReason = new AtomicInteger(-1);
+        final AtomicInteger initFailedCount = new AtomicInteger();
         final AtomicInteger terminatedReason = new AtomicInteger(-1);
+        final AtomicInteger terminatedExtra = new AtomicInteger(-1);
+        final AtomicInteger terminatedCount = new AtomicInteger();
         final AtomicReference<String> lastProfileNumber = new AtomicReference<>("");
 
         @Override
@@ -730,11 +800,14 @@ public final class Qcom32VolteImsHostTest {
         @Override
         public void onInitiatedFailed(int imsReasonCode, int vendorExtraCode, String message) {
             initFailedReason.set(imsReasonCode);
+            initFailedCount.incrementAndGet();
         }
 
         @Override
         public void onTerminated(int imsReasonCode, int vendorExtraCode, String message) {
             terminatedReason.set(imsReasonCode);
+            terminatedExtra.set(vendorExtraCode);
+            terminatedCount.incrementAndGet();
         }
 
         @Override
