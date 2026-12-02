@@ -66,13 +66,13 @@
   <main id="main">
     <section class="guide-hero" aria-labelledby="guide-title">
       <div class="shell">
-        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v2.0.4-r1</span></p>
+        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v2.0.5-r1</span></p>
         <h1 id="guide-title">从检查设备到双架构安装与回滚</h1>
-        <p class="guide-intro">已验证黑莓 Passport wolverine（32 位，联通 Android 11 / 12）与黑莓 Priv venice（64 位 Android 11，联通+电信通话已测，移动待测）。</p>
-        <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定/对称回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带，且 v2.0.0-r1–v2.0.3-r1 的 Priv ARM64 PIE 缺少 PT_INTERP；请升级至 v2.0.4-r1。v1.2.4 的预检和自动回滚、v1.2.6 的基带识别修正以及 v2.0.4-r1 的 Priv ARM64 C 与 IMS v2.14 加固仅经离线/模拟验证，未在故障真机上验证。</p>
+        <p class="guide-intro">已验证黑莓 Passport wolverine（32 位，联通 Android 11 / 12）与黑莓 Priv venice（64 位 Android 11，<code>AAQ289</code> 联通+电信通话已测，移动待测），同时在全端开放 Passport 实验版本与 Priv 同源离线审计基带（写前强制口令确认与原始 EFS 备份）。</p>
+        <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定/对称回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带，v2.0.0-r1–v2.0.3-r1 的 Priv ARM64 PIE 缺少 PT_INTERP，且 <strong>v2.0.4-r1（IMS v2.14）存在 RADIO_STATE_ON（2 与实机 10 错配）导致实机持续 IMS 未注册的回归</strong>；请立即升级至 v2.0.5-r1（IMS v2.15）。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
         <div class="guide-actions">
-          <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.4-r1/qcom-volte-2.0.4-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载 Windows 一键版 EXE</span><small>推荐 · Passport 32 位 + Priv 64 位 · 无需 Magisk</small></span></a>
-          <a class="button button-secondary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.4-r1/QcomVolteManager-2.0.4-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载手机端管理 APK</span><small>免 su 实时状态面板 + 多机型体检</small></span></a>
+          <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载 Windows 一键版 EXE</span><small>推荐 · Passport 32 位 + Priv 64 位 · 无需 Magisk</small></span></a>
+          <a class="button button-secondary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/QcomVolteManager-2.0.5-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载手机端管理 APK</span><small>免 su 实时状态面板 + 多机型体检</small></span></a>
         </div>
       </div>
     </section>
@@ -105,8 +105,8 @@
         <section class="guide-section" id="prepare">
           <h2>01. 前提条件与已验证设备 Profile</h2>
           <ol class="step-list">
-            <li><strong>Passport（32 位）：</strong>一台 SQW100-1 <code>wolverine</code> 验证；<code>oslo</code>、<code>wichita</code>、<code>keian</code>、<code>wseries</code>、<code>windermere</code> 默认只读，回滚保留。源码部署检查旧 IMS 守护进程，运行时基带须含 <code>DI.4.0.1</code>（如 <code>.DI.4.0.1-00158-M8974AAAAANAZM-1</code>）和 <code>AAAAANAZM</code>，Root 下固件 <code>build_id</code> 为 <code>AAB982</code>（离线/模拟验证防护）。</li>
-            <li><strong>Priv（64 位）：</strong>一台 <code>venice</code>（STV100，骁龙 808 <code>MSM8992</code>，LineageOS 18.1 Android 11）验证；部署预检要求基带为 <code>MPSS.BO.2.6</code> 或 <code>M8994FAAAANAZM</code> 且固件 <code>build_id:AAQ289</code>。</li>
+            <li><strong>Passport（32 位）：</strong>一台 SQW100-1 <code>wolverine</code> 完整验证；<code>oslo</code>、<code>wichita</code>、<code>keian</code>、<code>wseries</code>、<code>windermere</code> 现已在桌面 GUI、手机管理端与 CLI 开放实验性激活（须输入风险确认口令并先自动拉取原始 EFS 分区备份，回滚保留）。源码部署检查旧 IMS 守护进程，运行时基带须含 <code>DI.4.0.1</code>（如 <code>.DI.4.0.1-00158-M8974AAAAANAZM-1</code>）和 <code>AAAAANAZM</code>，Root 下固件 <code>build_id</code> 为 <code>AAB982</code>（离线/模拟验证防护）。</li>
+            <li><strong>Priv（64 位）：</strong>一台 <code>venice</code>（STV100，骁龙 808 <code>MSM8992</code>，LineageOS 18.1 Android 11）在原厂 <code>AAQ289</code>（<code>MPSS.BO.2.6</code> / <code>M8994FAAAANAZM</code>）基带完成实测；同源 5 镜像离线审计通过的 <code>AAV985</code>、<code>AAW068</code>、<code>AAQ280</code>、<code>AAQ281</code> 同样无需降级即可在口令确认 + 自动原始 EFS 备份后激活。</li>
             <li><strong>SIM 卡要求：</strong>已插入开通了 VoLTE 高清语音业务的 4G/5G USIM 卡，且处于机身射频支持的 LTE 频段内并正常驻留 <code>LTE</code>。</li>
             <li><strong>保持空闲状态：</strong>执行写入与重启前，请确认当前没有正在进行的通话，电量建议高于 30%，并使用可靠的数据线连接电脑。</li>
           </ol>
@@ -127,41 +127,44 @@
         <section class="guide-section" id="method-windows">
           <h2>03. 方式一：Windows 桌面一键激活工具（最推荐）</h2>
           <ol class="step-list">
-            <li>下载 <code>qcom-volte-2.0.4-r1-windows-x64.exe</code> 并双击运行（无需安装 Python 或 ADB）。</li>
+            <li>下载 <code>qcom-volte-2.0.5-r1-windows-x64.exe</code> 并双击运行（无需安装 Python 或 ADB）。</li>
             <li>确认顶部「当前手机」下拉框已识别到手机序列号，点击 <strong>「1. 检查状态」</strong>（其他高通老旗舰可点击 <strong>「机型检测与适配指引」</strong> 查看 4 道门禁体检并复制 AI 提示词）。</li>
-            <li>匹配 Passport <code>wolverine</code> 或 Priv <code>venice</code> 后点击 <strong>「2. 一键开启 VoLTE」</strong>（若 Android 12 ROM 已内置 <code>com.passport.volte</code> 或原生集成官方版，按钮显示为 <strong>「2. 开启基带 / 切换官方新版」</strong>，点开即可二选一）。</li>
-            <li>程序按实时识别结果动态匹配 32 位或 64 位基带供给并安装双架构 Fat APK，随后正常重启核验；检查日志不能替代完整原值备份。</li>
+            <li>匹配 Passport（<code>wolverine</code> 及 <code>oslo</code> 等实验版本）或 Priv（<code>AAQ289</code> 及 <code>AAV985</code>/<code>AAW068</code>/<code>AAQ280</code>/<code>AAQ281</code>）后点击 <strong>「2. 一键开启 VoLTE」</strong>（实验版本/基带会弹出二次风险确认框并先自动拉取原始 EFS 分区备份；若 Android 12 ROM 已内置 <code>com.passport.volte</code> 或原生集成官方版，按钮显示为 <strong>「2. 开启基带 / 切换官方新版」</strong>，点开即可二选一）。</li>
+            <li>程序按实时识别结果动态匹配 32 位或 64 位基带供给并安装双架构 Fat APK v2.15，随后正常重启核验；常规检查日志不能替代完整原值备份。</li>
             <li>（推荐）点击 <strong>「安装手机端状态 App」</strong>，随时在手机屏幕离线查看实时状态。</li>
           </ol>
         </section>
 
         <section class="guide-section" id="method-manager">
           <h2>04. 方式二：手机端独立状态与管理 App</h2>
-          <p>安装 <code>QcomVolteManager-2.0.4-r1.apk</code>（桌面图标名称 <strong>Qcom VoLTE</strong>）：</p>
+          <p>安装 <code>QcomVolteManager-2.0.5-r1.apk</code>（桌面图标名称 <strong>Qcom VoLTE</strong>）：</p>
           <ol class="step-list">
             <li><strong>无 Magisk 场景（免 su 实时状态面板 + 多机型只读体检）：</strong>打开应用点击「刷新状态」，通过带调用方校验的只读 <code>content://org.octolab.qcom32ims.status</code>（或 ROM 内置 <code>content://com.passport.volte.status</code>）接口读取当前 SIM 运营商、<code>rild_ims0</code>、<code>QMI_IMSA</code> 与系统注册状态。</li>
-            <li>机内一键激活支持 Passport <code>wolverine</code> 与 Priv <code>venice</code>；其他 Passport 版本保持只读并保留回滚。</li>
+            <li>机内一键激活支持 Passport 各版与 Priv 5 版基带（实验项写前须输入风险口令并先自动将原始 EFS 分区备份至 <code>/sdcard/Download/QcomVolte-EFS-Backup-*</code>，并保留回滚）。</li>
           </ol>
         </section>
 
         <section class="guide-section" id="method-cli">
           <h2>05. 方式三：macOS / Linux / 跨平台便携包（CLI &amp; GUI）</h2>
-          <p>下载并解压 <code>qcom-volte-2.0.4-r1-portable.zip</code>（内置 ARM32 + ARM64 载荷、双架构 APK 与 <code>devices/</code> Profile 库，仅需 Python 3.9+ 与 <code>adb</code>）：</p>
+          <p>下载并解压 <code>qcom-volte-2.0.5-r1-portable.zip</code>（内置 ARM32 + ARM64 载荷、双架构 APK 与 <code>devices/</code> Profile 库，仅需 Python 3.9+ 与 <code>adb</code>）：</p>
           <pre class="code-block"><code># 1. 离线自检 / 查看机型目录
 python3 cli/volte_ctl.py self-test
 python3 cli/volte_ctl.py list-models
 
-# 2. 只读检查状态或执行 100% 只读四门禁体检
+# 2. 只读检查状态、四门禁体检或独立备份原始 EFS 分区
 python3 cli/volte_ctl.py status
 python3 cli/volte_ctl.py inspect-device
+python3 cli/volte_ctl.py backup-efs
 
-# 3. 独立备份后自动按机型（Passport 32位 / Priv 64位）激活 VoLTE
+# 3. 按机型开启 VoLTE（Passport 主型号 / 实验代号 / Priv 离线审计基带）
 python3 cli/volte_ctl.py deploy
+python3 cli/volte_ctl.py deploy --experimental-unverified-edition
+python3 cli/volte_ctl.py deploy --experimental-priv-baseband
 
-# 4. 系统已自带 VoLTE（改名内置版或原生集成官方版）：
+# 4. 系统已自带 VoLTE 或从旧版（含 v2.14）零基带原位升级：
 python3 cli/volte_ctl.py deploy --efs-only
 python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims
-python3 cli/volte_ctl.py upgrade-apk --reboot   # 零基带写入：原位升级至官方 v2.14
+python3 cli/volte_ctl.py upgrade-apk --reboot   # 零基带写入：原位升级至官方 v2.15
 python3 cli/volte_ctl.py restore-rom-ims        # 零基带写入：切回系统内置版
 
 # 5. 安装手机端状态 App 或启动跨平台桌面图形界面
@@ -171,22 +174,22 @@ python3 cli/gui.py</code></pre>
 
         <section class="guide-section" id="priv">
           <h2>06. 黑莓 Priv（venice / MSM8992 · 64 位 ARM64）专章</h2>
-          <p>黑莓 Priv 搭载 64 位骁龙 808（<code>MSM8992</code>）与 <code>AAQ289</code>（<code>MPSS.BO.2.6</code>）基带，与 Passport 共有同一套 <code>rild_ims0</code> Protobuf 接口，因此直接复用同一枚 Multi-ABI Fat APK（内置 <code>arm64-v8a/libimsa_probe.so</code>），但基带侧需绕开四个关键差异：</p>
+          <p>黑莓 Priv 搭载 64 位骁龙 808（<code>MSM8992</code>）与 <code>AAQ289</code>（<code>MPSS.BO.2.6</code>）及同源离线审计 <code>AAV985</code>/<code>AAW068</code>/<code>AAQ280</code>/<code>AAQ281</code> 基带，与 Passport 共有同一套 <code>rild_ims0</code> Protobuf 接口，因此直接复用同一枚 Multi-ABI Fat APK v2.15（内置 <code>arm64-v8a/libimsa_probe.so</code>），但基带侧需绕开四个关键差异：</p>
           <ol class="step-list">
-            <li><strong>64 位 Linux 3.10 <code>/dev/diag</code> 协议：</strong><code>venice_efs_provision_arm64</code> 采用 64 位指针式 <code>ioctl</code> 并在回包中保留 <code>CALLBACK_MODE (6)</code> + <code>DATA_TYPE_RAW</code>；<code>v2.0.4-r1</code> 同时修复了 <code>v2.0.0-r1</code>–<code>v2.0.3-r1</code> ARM64 PIE 缺少 <code>PT_INTERP=/system/bin/linker64</code> 的致命链接缺陷。</li>
+            <li><strong>64 位 Linux 3.10 <code>/dev/diag</code> 协议：</strong><code>venice_efs_provision_arm64</code> 采用 64 位指针式 <code>ioctl</code> 并在回包中保留 <code>CALLBACK_MODE (6)</code> + <code>DATA_TYPE_RAW</code>；同时已修复 <code>v2.0.0-r1</code>–<code>v2.0.3-r1</code> ARM64 PIE 缺少 <code>PT_INTERP=/system/bin/linker64</code> 的链接缺陷与 <code>v2.0.4-r1</code>（v2.14）<code>RADIO_STATE_ON=10</code> 回归。</li>
             <li><strong><code>QMI_WDS Profile 3</code> + <code>QMI_DSD</code> APN 注册：</strong>LineageOS 18.1 缺少原厂 QtiTelephonyService，需由 <code>venice_qmi_ctl_arm64</code> 创建 IPV4V6 <code>ims</code> Profile 3 并向 <code>QMI_DSD (0x0032)</code> 注册 <code>ims</code> APN，否则 <code>SetHoSysPref</code> 会拿 <code>3gwap</code> 拦截 IMS PDN。</li>
             <li><strong>Standalone Hexagon DCM（<code>ims_hybrid_enable=00</code>）：</strong>写入 53 项 EFS/DS（含 <code>/data/ps_sys_data_configurations.txt</code>），避开 LineageOS 缺失 <code>cnd</code> 导致的 <code>netmgrd</code> 崩溃。</li>
             <li><strong>严禁发送 <code>QMI_IMSS 0x0053</code>：</strong>在 <code>MPSS.BO.2.6</code> 上 <code>qp_ims_config[3]</code> 为 OMA-DM 禁用掩码（必须保持 <code>0x00</code>），调用 <code>0x0053</code> 会误写 <code>0x0d</code> 导致 <code>dm_volte_disabled=1</code>。本工具全链路保证不发 <code>0x0053</code>。</li>
           </ol>
-          <div class="callout">实测范围：一台 STV100 <code>venice</code> 已实测通过<strong>中国联通 46001</strong>（真实 <code>SIP/2.0 200 OK</code>、冷重启、5.1 秒飞行模式自恢复、主被叫通话）与<strong>中国电信 46003/46011</strong>（主被叫通话）；中国移动 46000 配置已就绪，待实卡复核。<code>v2.0.4-r1</code> 的 ARM64 C 修复已通过离线 ELF/单测核验，待真机复核。</div>
+          <div class="callout">实测与基带范围：一台 STV100 <code>venice</code>（<code>AAQ289</code>）已实测通过<strong>中国联通 46001</strong>与<strong>中国电信 46003/46011</strong>主被叫通话；经 5 镜像离线二进制审计，同源 <code>AAV985</code>/<code>AAW068</code>/<code>AAQ280</code>/<code>AAQ281</code> 基带现已开放激活（无需降级至 <code>AAQ289</code>，写前强制口令确认 + 自动原始 EFS 分区备份，外部用户已在 <code>AAW068</code> 电信 46011 反馈 <code>v2.0.5-r1</code> 正常）；中国移动 46000 配置已就绪，待实卡复核。</div>
         </section>
 
         <section class="guide-section" id="android12">
           <h2>07. Android 12（LineageOS 19.1）与系统内置 VoLTE 友好切换</h2>
-          <p>一台 Passport <code>wolverine</code> 在社区 LineageOS 19.1（<code>Permissive</code>，内置 <code>com.passport.volte</code> v2.10）与联通 46001 上完成了 LTE 驻留、IMS 注册、双向通话、双模式切换、零基带切回、对称回滚与 8 小时+ 驻留实测。<code>v2.0.4-r1</code> 同时识别改名内置版（<code>com.passport.volte</code>）与系统原生集成的官方版（<code>org.octolab.qcom32ims</code>）：若已正常通话直接提示无需重复操作；否则提供三种清晰选择：</p>
+          <p>一台 Passport <code>wolverine</code> 在社区 LineageOS 19.1（<code>Permissive</code>，内置 <code>com.passport.volte</code> v2.10）与联通 46001 上完成了 LTE 驻留、IMS 注册、双向通话、双模式切换、零基带切回、对称回滚与 8 小时+ 驻留实测。<code>v2.0.5-r1</code> 同时识别改名内置版（<code>com.passport.volte</code>）与系统原生集成的官方版（<code>org.octolab.qcom32ims</code>）：若已正常通话直接提示无需重复操作；否则提供三种清晰选择：</p>
           <ol class="step-list">
             <li><strong>方式 A（<code>deploy --efs-only</code>，推荐）：</strong>只开启基带 VoLTE 并重启，继续用系统内置版，不动系统应用、兼容 <code>release-keys</code>。</li>
-            <li><strong>方式 B（<code>deploy --replace-rom-bundled-ims</code> / 零基带 <code>upgrade-apk --replace-rom-bundled-ims --reboot</code>）：</strong>不删系统文件，安全暂停内置版并切换为官方最新版 v2.14（若签名不匹配会自动复原且不动基带，需 <code>test-keys</code>）。</li>
+            <li><strong>方式 B（<code>deploy --replace-rom-bundled-ims</code> / 零基带 <code>upgrade-apk --replace-rom-bundled-ims --reboot</code>）：</strong>不删系统文件，安全暂停内置版并切换为官方最新版 v2.15（若签名不匹配会自动复原且不动基带，需 <code>test-keys</code>）。</li>
             <li><strong>随时零基带切回（<code>restore-rom-ims</code>）：</strong>在桌面端、手机端 App 或命令行点一下即可卸载官方版、重新启用系统内置版并保留已开启的基带设置（零基带写入，自动等待 Android 12 系统状态落盘）。</li>
           </ol>
           <p>无内置 IMS 的纯净 Android 12 独立部署与 <code>SELinux=Enforcing</code> Android 12 尚未真机验证。</p>
@@ -207,8 +210,8 @@ $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
         </section>
 
         <section class="guide-section" id="silver-edition">
-          <h2>09. 银色版 Passport（oslo）实验流程</h2>
-          <p>一台银色版用定向修订的 LineageOS 18.1 20251205、AAB982 和联通 46001 完成了呼入、呼出。CLI 可用 <code>prepare-oslo-rom</code> 检查本机；确认自身 EFS 备份和 Recovery 后，再用 <code>prepare-oslo-rom --apply</code> 处理匹配的旧 IMS 配置。激活仍须走 CLI 实验双确认。</p>
+          <h2>09. 银色版 Passport（oslo）与实验版本流程</h2>
+          <p>一台银色版用定向修订的 LineageOS 18.1 20251205、AAB982 和联通 46001 完成了呼入、呼出；外部用户亦已在 <code>oslo</code> 电信 46011 上使用 <code>v2.0.5-r1</code>（<code>v2.15</code>）确认正常。若旧 ROM 含冲突 <code>imsqmidaemon</code>，可先运行 <code>prepare-oslo-rom</code> 检查并用 <code>prepare-oslo-rom --apply</code> 处理。自 <code>v2.0.5-r1</code> 起，桌面 GUI、手机管理端与 CLI 均直接开放激活，只需输入风险确认口令并由工具自动完成原始 EFS 分区机外备份即可继续。</p>
         </section>
 
         <section class="guide-section" id="after-activation">
@@ -220,8 +223,8 @@ $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
           <h2>11. 换卡与验证范围</h2>
           <ol class="step-list">
             <li>换卡效果取决于具体 SIM、运营商及网络，不能保证自动注册或通话。</li>
-            <li><strong>Passport：</strong>联通 46001 在一台 wolverine 和一台实验 oslo 完成通话验证；电信 46003/46011 已验证 LTE 和 IMS，一台 46011 免提双向有声、听筒无声，EPS-only 防掉线 149 秒无掉线；移动未测（FDD B3/B8 仅理论，机身无 TDD B38–41）。</li>
-            <li><strong>Priv：</strong>联通 46001 与电信 46003/46011 主被叫通话均已实测通过；移动 46000 配置已就绪、待实卡复核。</li>
+            <li><strong>Passport：</strong>联通 46001 在一台 wolverine 和一台实验 oslo 完成通话验证；电信 46003/46011 已验证 LTE 和 IMS，一台 46011 免提双向有声、听筒无声，EPS-only 防掉线 149 秒无掉线，另有外部用户反馈 <code>oslo</code> 电信 46011 在 <code>v2.0.5-r1</code> 下正常；移动未测（FDD B3/B8 仅理论，机身无 TDD B38–41）。</li>
+            <li><strong>Priv：</strong><code>AAQ289</code> 联通 46001 与电信 46003/46011 主被叫通话均已实测通过，另有外部用户反馈 <code>AAW068</code> 电信 46011 在 <code>v2.0.5-r1</code> 下正常；移动 46000 配置已就绪、待实卡复核。</li>
             <li>IMS 短信未实现；紧急呼叫、VoWiFi、视频、补充业务和非中国运营商不支持或未测试。</li>
           </ol>
         </section>
@@ -252,10 +255,10 @@ $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
         <section class="guide-section" id="verify">
           <h2>15. 校验下载文件 SHA-256</h2>
           <pre class="code-block"><code># Windows PowerShell:
-Get-FileHash "$HOME\Downloads\qcom-volte-2.0.4-r1-windows-x64.exe" -Algorithm SHA256
+Get-FileHash "$HOME\Downloads\qcom-volte-2.0.5-r1-windows-x64.exe" -Algorithm SHA256
 
 # macOS / Linux:
-shasum -a 256 ~/Downloads/qcom-volte-2.0.4-r1-portable.zip</code></pre>
+shasum -a 256 ~/Downloads/qcom-volte-2.0.5-r1-portable.zip</code></pre>
         </section>
       </div>
     </div>

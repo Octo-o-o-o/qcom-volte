@@ -4,7 +4,7 @@
 Runs identically:
   - From source (`python cli/gui.py` or `Start-GUI.cmd`)
   - From portable ZIP (`python3 cli/gui.py`)
-  - From standalone Windows x64 EXE (`qcom-volte-2.0.4-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
+  - From standalone Windows x64 EXE (`qcom-volte-2.0.5-r1-windows-x64.exe`, with bundled Python/Tk/ADB/Multi-ABI Payloads)
 
 Supports:
   - `--self-test <report.json>` for automated offline build & packaging verification without touching any connected phone
@@ -35,8 +35,8 @@ if str(SCRIPT_DIR) not in sys.path:
 import device_readiness  # noqa: E402
 import volte_ctl  # noqa: E402
 
-APP_VERSION = "2.0.4-r1"
-TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.14"
+APP_VERSION = "2.0.5-r1"
+TARGET_IMS_SHORT = volte_ctl.format_short_ims_version(volte_ctl.EXPECTED_VERSION) or "2.15"
 WEBSITE_URL = "https://qcom-volte.octoooo.com/"
 SISTER_URL = "https://bb10-volte.octoooo.com/"
 GITHUB_URL = "https://github.com/Octo-o-o-o/qcom-volte"
@@ -63,7 +63,7 @@ STRINGS = {
         "title": f"Qcom VoLTE · 高通老旗舰 4G VoLTE 助手 v{APP_VERSION}",
         "eyebrow": "QCOM VOLTE · ANDROID 11 / 12 · 32-BIT & 64-BIT",
         "headline": "高通老旗舰 Android 11 / 12 原生 4G VoLTE 助手",
-        "subhead": "已实测：黑莓 Passport wolverine（联通 46001）与黑莓 Priv venice（联通/电信，移动待测）；其他型号默认只读保护。",
+        "subhead": "已实测：黑莓 Passport wolverine（联通 46001）与 Priv venice（联通/电信，移动待测）；Passport 银色版等版本支持实验一键开启（自动备份 EFS + 二次确认）；其他型号只读。",
         "lang_btn": "English",
         "web_btn": "官网",
         "bb10_btn": "BB10 项目",
@@ -82,7 +82,7 @@ STRINGS = {
         "state_rom_official_healthy": "系统已原生集成官方 VoLTE（{ver}）且运行正常，无需重复操作",
         "state_rom_replaced": "当前运行官方 VoLTE（v{target}）· 系统内置版已安全暂停，随时可不动基带切回",
         "state_radio_unavailable": "手机当前无信号 / 未读到 SIM 卡（可点下方「卸载并清理基带」排查，不保证恢复原值或信号）",
-        "actions_box": "常用操作（Passport wolverine 与 Priv venice 可一键开启 / 升级 / 还原；其他版本默认只读保护）",
+        "actions_box": "常用操作（Passport 全版本与 Priv venice 可一键开启 / 升级 / 还原；实验版本写入前自动备份原机 EFS 并需二次确认）",
         "btn_status": "1. 检查状态",
         "btn_deploy": "2. 一键开启 VoLTE",
         "btn_deploy_rom_bundled": "2. 开启基带 / 切换官方新版",
@@ -100,7 +100,7 @@ STRINGS = {
             "本功能已在一台 Passport wolverine（联通 46001）与一台 Priv venice（联通/电信）上实测通过。\n"
             "改动基带配置存在风险，请先自行做好手机外的基带备份（工具自动保存的仅为检查日志，不是完整原值备份）。\n\n"
             "接下来将自动完成：\n"
-            "1. 检查系统与基带版本（Passport 需 AAB982；Priv 需 AAQ289）；\n"
+            "1. 检查系统与基带版本（Passport 需 AAB982；Priv 已实测 AAQ289，同分支 AAV985/AAW068/AAQ280/AAQ281 需二次输入确认并自动备份原机 EFS）；\n"
             "2. 写入 VoLTE 基带配置（不会改动您的应用与个人数据）；\n"
             f"3. 安装官方 VoLTE 服务 v{TARGET_IMS_SHORT} 并写入自启配置；\n"
             "4. 正常重启手机并自动检查是否注册成功。\n\n"
@@ -156,7 +156,7 @@ STRINGS = {
         "title": f"Qcom VoLTE · 4G VoLTE Helper for Legacy Qualcomm v{APP_VERSION}",
         "eyebrow": "QCOM VOLTE · ANDROID 11 / 12 · 32-BIT & 64-BIT",
         "headline": "Native 4G VoLTE Helper for Legacy Qualcomm Android 11 / 12",
-        "subhead": "Verified on BlackBerry Passport wolverine (Unicom 46001) & Priv venice (Unicom/Telecom; Mobile pending); other models stay read-only.",
+        "subhead": "Verified: BlackBerry Passport wolverine (Unicom 46001) & Priv venice (Unicom/Telecom); Passport Silver Edition & siblings support experimental enable (auto EFS backup + confirmation); other models read-only.",
         "lang_btn": "中文",
         "web_btn": "Website",
         "bb10_btn": "BB10 Project",
@@ -175,7 +175,7 @@ STRINGS = {
         "state_rom_official_healthy": "ROM-integrated official VoLTE ({ver}) is already working normally — no action needed",
         "state_rom_replaced": "Running official VoLTE (v{target}) · Built-in ROM VoLTE is safely paused and can be restored anytime (zero EFS writes)",
         "state_radio_unavailable": "No cellular signal / SIM not ready (cleanup is available below; original bytes/signal are not guaranteed)",
-        "actions_box": "Actions (Passport wolverine & Priv venice: enable, upgrade, restore; other editions stay read-only)",
+        "actions_box": "Actions (Passport editions & Priv venice: enable, upgrade, restore; experimental editions require auto EFS backup + typed confirmation)",
         "btn_status": "1. Check Status",
         "btn_deploy": "2. Enable VoLTE",
         "btn_deploy_rom_bundled": "2. Enable Modem / Switch to Official",
@@ -193,7 +193,7 @@ STRINGS = {
             "Verified on one Passport wolverine (Unicom 46001) and one Priv venice (Unicom/Telecom).\n"
             "Modem changes carry risk — back up your modem EFS off-device first (the saved log is not a restorable backup).\n\n"
             "Steps to run:\n"
-            "1. Verify ROM & baseband compatibility (Passport: AAB982; Priv: AAQ289);\n"
+            "1. Verify ROM & baseband compatibility (Passport: AAB982; Priv: AAQ289 verified; AAV985/AAW068/AAQ280/AAQ281 require typed confirmation + auto raw EFS backup);\n"
             "2. Enable VoLTE in modem settings (your apps & personal files stay untouched);\n"
             f"3. Install official VoLTE service v{TARGET_IMS_SHORT} and auto-start config;\n"
             "4. Reboot normally and verify VoLTE registration.\n\n"
@@ -311,6 +311,10 @@ def verify_embedded_payloads() -> dict[str, object]:
     }
 
 
+def is_experimental_confirmation_valid(typed: str) -> bool:
+    return (typed or "").strip() == volte_ctl.EXPERIMENTAL_CONFIRMATION
+
+
 class PassportVolteApp:
     def __init__(self, root: tk.Tk, auto_refresh_devices: bool = True, headless: bool = False):
         self.root = root
@@ -318,6 +322,7 @@ class PassportVolteApp:
         self.lang = "zh"
         self.busy = False
         self.device_write_route = "unknown"
+        self.device_codename = ""
         self.device_profile_id = ""
         self.device_build_tags = ""
         self.rom_bundled_ims = False
@@ -329,6 +334,7 @@ class PassportVolteApp:
         self.last_volte_healthy: bool | None = None
         self.last_result: dict[str, object] | None = None
         self.last_error: str | None = None
+        self._last_deploy_opts: dict[str, object] | None = None
         self.msg_queue: queue.Queue[tuple[str, object]] = queue.Queue()
 
         self.root.configure(bg=PALETTE["canvas"])
@@ -579,9 +585,21 @@ class PassportVolteApp:
             )
             return
         if self.device_write_route == "experimental":
-            self.lbl_status_banner.configure(
-                text=volte_ctl.EXPERIMENTAL_BANNER + " · Read-only / 只读", bg="#fff3cf", fg=PALETTE["warn"]
-            )
+            dev_tag = f" ({self.device_codename})" if self.device_codename else ""
+            if self.last_volte_healthy is True:
+                txt = (
+                    f"[实验版本{dev_tag}] " + self._t("state_healthy")
+                    if self.lang == "zh"
+                    else f"[EXPERIMENTAL{dev_tag}] " + self._t("state_healthy")
+                )
+                self.lbl_status_banner.configure(text=txt, bg="#e4f5eb", fg=PALETTE["ok"])
+            else:
+                txt = (
+                    f"EXPERIMENTAL — 实验性 Passport 版本{dev_tag}（写入前自动备份原机 EFS 并需二次确认）"
+                    if self.lang == "zh"
+                    else f"EXPERIMENTAL — Unverified Passport Edition{dev_tag} (Auto EFS Backup + Confirmation)"
+                )
+                self.lbl_status_banner.configure(text=txt, bg="#fff3cf", fg=PALETTE["warn"])
             return
         ver_lbl = self._current_ver_label()
         if self.rom_official_system and not self.rom_bundled_ims:
@@ -668,7 +686,7 @@ class PassportVolteApp:
         for btn in (self.btn_status, self.btn_deploy, self.btn_upgrade, self.btn_readiness, self.btn_manager, self.btn_rollback):
             btn.configure(state=state)
         if not flag:
-            writable = self.device_write_route == "verified"
+            writable = self.device_write_route in ("verified", "experimental")
             can_rollback = self.device_write_route != "other"
             self._update_action_button_labels()
             self.btn_deploy.configure(state=tk.NORMAL if writable else tk.DISABLED)
@@ -681,6 +699,7 @@ class PassportVolteApp:
     def _inspect_selected_identity(self) -> None:
         serial = self._selected_serial()
         self.device_write_route = "unknown"
+        self.device_codename = ""
         self.device_profile_id = ""
         self.device_build_tags = ""
         self.rom_bundled_ims = False
@@ -728,6 +747,8 @@ class PassportVolteApp:
         self.txt_log.see(tk.END)
 
     def _apply_identity_dict(self, res_ident: dict[str, object]) -> None:
+        if "device" in res_ident:
+            self.device_codename = str(res_ident.get("device") or "")
         if "matched_profile" in res_ident:
             self.device_profile_id = str(res_ident.get("matched_profile") or "")
         if "verified_efs_profile" in res_ident or "experimental_unverified_edition" in res_ident:
@@ -765,6 +786,7 @@ class PassportVolteApp:
                 serial, route, rom_state, ims_state, build_tags, device, sdk_int, profile_id = payload
                 if serial == self._selected_serial():
                     self.device_write_route = route
+                    self.device_codename = str(device or "")
                     self.device_profile_id = str(profile_id or "")
                     self.device_build_tags = str(build_tags or "")
                     active_pkgs = list(rom_state.get("active", [])) if isinstance(rom_state, dict) else []
@@ -811,6 +833,7 @@ class PassportVolteApp:
                             "系统内置版已安全暂停，随时可不动基带切回。"
                         )
             elif kind == "done":
+                self._last_deploy_opts = None
                 res = payload if isinstance(payload, dict) else {"result": payload}
                 eff = res.get("status_after") if isinstance(res.get("status_after"), dict) else res
                 res_ident = eff.get("identity") if isinstance(eff, dict) else None
@@ -830,7 +853,36 @@ class PassportVolteApp:
                 self.last_error = err_txt
                 self._append_log(f"ERROR: {err_txt}")
                 self.lbl_status_banner.configure(text=f"Error: {err_txt[:72]}", bg="#fceaea", fg=PALETTE["danger"])
-                if not self.headless:
+                if (
+                    isinstance(payload, volte_ctl.ExperimentalPrivBasebandError)
+                    and not self.headless
+                    and isinstance(self._last_deploy_opts, dict)
+                ):
+                    opts = dict(self._last_deploy_opts)
+                    self._last_deploy_opts = None
+                    if self._confirm_experimental_priv_baseband_dialog(payload):
+                        apk_opt = opts.get("apk")
+                        efs_only_opt = bool(opts.get("efs_only"))
+                        replace_opt = bool(opts.get("replace_rom_bundled_ims"))
+                        self._append_log(
+                            f"[Experimental Priv Opt-In] Confirmed {payload.firmware_build_id} ({payload.baseband}); "
+                            "starting mandatory off-device raw EFS partition backup before any modem write..."
+                        )
+                        self._run_bg(
+                            lambda adb, prog: volte_ctl.run_deploy_flow(
+                                adb,
+                                apk_opt if isinstance(apk_opt, Path) else None,
+                                None,
+                                on_progress=prog,
+                                efs_only=efs_only_opt,
+                                replace_rom_bundled_ims=replace_opt,
+                                qmi_ctl_path=None,
+                                experimental_priv_baseband=True,
+                                acknowledged_unverified_write=True,
+                            )
+                        )
+                elif not self.headless:
+                    self._last_deploy_opts = None
                     messagebox.showerror("Qcom VoLTE", err_txt)
         self.root.after(50, self._poll_queue)
 
@@ -1078,13 +1130,260 @@ class PassportVolteApp:
                 messagebox.showerror("Qcom VoLTE", err_txt)
             return None
 
+    def _confirm_experimental_priv_baseband_dialog(self, err: volte_ctl.ExperimentalPrivBasebandError) -> bool:
+        """Fail-closed typed-confirmation modal for offline-audited Priv MPSS.BO.2.6.2.C2 basebands."""
+        font_family = "Microsoft YaHei UI" if os.name == "nt" else "Sans"
+        mono_family = "Consolas" if os.name == "nt" else "Monospace"
+        confirmed = {"ok": False}
+        fw_id = err.firmware_build_id or "UNKNOWN"
+        bb_str = err.baseband or "unknown"
+        phrase = volte_ctl.EXPERIMENTAL_CONFIRMATION
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title(
+            f"实验性 Priv 基带确认（{fw_id}）"
+            if self.lang == "zh"
+            else f"Experimental Priv Baseband Confirmation ({fw_id})"
+        )
+        dlg.configure(bg=PALETTE["canvas"])
+        dlg.transient(self.root)
+        dlg.grab_set()
+        dlg.resizable(False, False)
+
+        wrap = tk.Frame(dlg, bg=PALETTE["canvas"], padx=20, pady=16)
+        wrap.pack(fill=tk.BOTH, expand=True)
+
+        tk.Label(
+            wrap,
+            text=volte_ctl.EXPERIMENTAL_BANNER,
+            bg="#fff3cf",
+            fg=PALETTE["warn"],
+            padx=12,
+            pady=6,
+            font=(font_family, 10, "bold"),
+            anchor="w",
+        ).pack(fill=tk.X, pady=(0, 12))
+
+        body = (
+            f"检测到您的 BlackBerry Priv 当前基带为：{fw_id}（{bb_str}）。\n\n"
+            "【状态说明（当前未改动任何基带 EFS 项）】\n"
+            f"· `{fw_id}` 与已真机实测的 `AAQ289` 同属高通 `MPSS.BO.2.6.2.C2` 分支，已完成离线 5 镜像比对，"
+            "内置 `SW_DEFAULT`/`HW_DEFAULT` MCFG 与核心 VoLTE 子系统一致——您无需降刷回 `AAQ289`。\n"
+            f"· 但 `{fw_id}` 尚未在真机上实测验收，因此默认处于安全拦截状态。\n\n"
+            "【继续前自动执行的安全保护】\n"
+            "1. 在写入任何 EFS 项之前，工具将自动把本机原始 `modemst1` / `modemst2` / `fsg` / `fsc` 等分区备份到电脑并校验 SHA-256（若备份失败会立刻中止，零写入）；\n"
+            "2. 如激活后不注册或异常，随时可点主界面「卸载并清理基带设置」执行对称回滚（不受 AAQ289 门禁阻断）。\n\n"
+            f"若您确认自愿承担实验写入风险，请在下方手动输入完整确认短语：\n{phrase}"
+            if self.lang == "zh"
+            else f"Detected BlackBerry Priv baseband: {fw_id} ({bb_str}).\n\n"
+            "[Status — ZERO EFS items modified so far]\n"
+            f"• `{fw_id}` belongs to the same Qualcomm `MPSS.BO.2.6.2.C2` family as live-verified `AAQ289` and passed offline "
+            "binary comparison (100% identical embedded `SW_DEFAULT`/`HW_DEFAULT` MCFG and core VoLTE subsystems) — "
+            "you do NOT need to downgrade to `AAQ289`.\n"
+            f"• However, `{fw_id}` has NOT yet been live-verified on real hardware, so default deployment stays blocked.\n\n"
+            "[Mandatory safety steps if you proceed]\n"
+            "1. Before touching any EFS item, this tool will automatically pull a SHA-256-verified raw off-device backup of "
+            "`modemst1`, `modemst2`, `fsg`, and `fsc` to your PC (aborts with zero writes if backup fails).\n"
+            "2. Symmetric rollback remains unconditionally available if needed.\n\n"
+            f"To continue experimentally, manually type this exact phrase below:\n{phrase}"
+        )
+        tk.Label(
+            wrap,
+            text=body,
+            bg=PALETTE["canvas"],
+            fg=PALETTE["text"],
+            font=(font_family, 9),
+            justify=tk.LEFT,
+            wraplength=580,
+        ).pack(anchor="w", pady=(0, 10))
+
+        typed_var = tk.StringVar(value="")
+        ent = tk.Entry(wrap, textvariable=typed_var, width=54, font=(mono_family, 10))
+        ent.pack(fill=tk.X, pady=(0, 12))
+        ent.focus_set()
+
+        btn_row = tk.Frame(wrap, bg=PALETTE["canvas"])
+        btn_row.pack(fill=tk.X)
+
+        def finish(ok: bool) -> None:
+            confirmed["ok"] = ok
+            dlg.destroy()
+
+        btn_go = tk.Button(
+            btn_row,
+            text="备份原始 EFS 并实验开启 VoLTE" if self.lang == "zh" else "Back Up Raw EFS & Run Experimental Enable",
+            command=lambda: finish(True),
+            relief=tk.FLAT,
+            bg=PALETTE["danger"],
+            fg=PALETTE["on_accent"],
+            padx=14,
+            pady=7,
+            cursor="hand2",
+            font=(font_family, 9, "bold"),
+            state=tk.DISABLED,
+        )
+        btn_go.pack(side=tk.RIGHT)
+
+        tk.Button(
+            btn_row,
+            text="取消（保持零写入）" if self.lang == "zh" else "Cancel (Zero Writes)",
+            command=lambda: finish(False),
+            relief=tk.SOLID,
+            bd=1,
+            bg=PALETTE["surface"],
+            fg=PALETTE["text"],
+            padx=14,
+            pady=7,
+            cursor="hand2",
+            font=(font_family, 9),
+        ).pack(side=tk.RIGHT, padx=(0, 8))
+
+        def on_typed(*_args) -> None:
+            ok = is_experimental_confirmation_valid(typed_var.get())
+            btn_go.configure(state=tk.NORMAL if ok else tk.DISABLED)
+
+        typed_var.trace_add("write", on_typed)
+        dlg.protocol("WM_DELETE_WINDOW", lambda: finish(False))
+        self.root.wait_window(dlg)
+        return confirmed["ok"]
+
+    def _confirm_experimental_passport_edition_dialog(self, codename: str) -> bool:
+        """Fail-closed typed-confirmation modal for experimental Passport editions (oslo/wichita/keian/wseries/windermere)."""
+        font_family = "Microsoft YaHei UI" if os.name == "nt" else "Sans"
+        mono_family = "Consolas" if os.name == "nt" else "Monospace"
+        confirmed = {"ok": False}
+        dev_lbl = (codename or "Passport").strip()
+        phrase = volte_ctl.EXPERIMENTAL_CONFIRMATION
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title(
+            f"实验性 Passport 版本确认（{dev_lbl}）"
+            if self.lang == "zh"
+            else f"Experimental Passport Edition Confirmation ({dev_lbl})"
+        )
+        dlg.configure(bg=PALETTE["canvas"])
+        dlg.transient(self.root)
+        dlg.grab_set()
+        dlg.resizable(False, False)
+
+        wrap = tk.Frame(dlg, bg=PALETTE["canvas"], padx=20, pady=16)
+        wrap.pack(fill=tk.BOTH, expand=True)
+
+        tk.Label(
+            wrap,
+            text=volte_ctl.EXPERIMENTAL_BANNER,
+            bg="#fff3cf",
+            fg=PALETTE["warn"],
+            padx=12,
+            pady=6,
+            font=(font_family, 10, "bold"),
+            anchor="w",
+        ).pack(fill=tk.X, pady=(0, 12))
+
+        body = (
+            f"检测到您的黑莓 Passport 版本代号为：{dev_lbl}（如银色版 oslo / AT&T wichita / 保时捷 keian 等）。\n\n"
+            "【状态说明（当前未改动任何基带 EFS 项）】\n"
+            f"· `{dev_lbl}` 与已实测的黑版 `wolverine` 共用同款 MSM8974 / `AAB982` 基带架构，但未在作者本地做完整实验室验收，因此归类为实验版本。\n\n"
+            "【继续前自动执行的安全保护】\n"
+            "1. 先校验手机当前 ROM 与基带（要求 `AAB982` 基带且无冲突旧版 `imsqmidaemon`，不符则零写入拦截）；\n"
+            "2. 在写入任何 EFS 项之前，工具将自动把本机原始 `modemst1` / `modemst2` / `fsg` 分区备份到电脑并校验 SHA-256（若备份失败会立刻中止，零写入）；\n"
+            "3. 若重启后出现无信号将自动触发回滚，主界面「卸载并清理基带设置」也始终可用。\n\n"
+            f"若您确认已插好开通 VoLTE 的 SIM 卡并自愿承担实验写入风险，请在下方手动输入完整确认短语：\n{phrase}"
+            if self.lang == "zh"
+            else f"Detected BlackBerry Passport edition codename: {dev_lbl} (e.g. Silver Edition oslo / AT&T wichita / Porsche keian).\n\n"
+            "[Status — ZERO EFS items modified so far]\n"
+            f"• `{dev_lbl}` shares the MSM8974 / `AAB982` baseband architecture with lab-verified `wolverine`, "
+            "but has not completed full lab verification on this edition and is therefore treated as experimental.\n\n"
+            "[Mandatory safety steps if you proceed]\n"
+            "1. Pre-flight check of `AAB982` baseband & zero conflicting legacy `imsqmidaemon` daemons (aborts with zero writes on mismatch);\n"
+            "2. Before touching any EFS item, this tool will automatically pull a SHA-256-verified raw off-device backup of "
+            "`modemst1`, `modemst2`, and `fsg` to your PC (aborts with zero writes if backup fails);\n"
+            "3. Post-reboot radio-loss auto-rollback and manual rollback remain unconditionally available.\n\n"
+            f"To continue experimentally, manually type this exact phrase below:\n{phrase}"
+        )
+        tk.Label(
+            wrap,
+            text=body,
+            bg=PALETTE["canvas"],
+            fg=PALETTE["text"],
+            font=(font_family, 9),
+            justify=tk.LEFT,
+            wraplength=580,
+        ).pack(anchor="w", pady=(0, 10))
+
+        typed_var = tk.StringVar(value="")
+        ent = tk.Entry(wrap, textvariable=typed_var, width=54, font=(mono_family, 10))
+        ent.pack(fill=tk.X, pady=(0, 12))
+        ent.focus_set()
+
+        btn_row = tk.Frame(wrap, bg=PALETTE["canvas"])
+        btn_row.pack(fill=tk.X)
+
+        def finish(ok: bool) -> None:
+            confirmed["ok"] = ok
+            dlg.destroy()
+
+        btn_go = tk.Button(
+            btn_row,
+            text="备份原始 EFS 并开启 VoLTE" if self.lang == "zh" else "Back Up Raw EFS & Enable VoLTE",
+            command=lambda: finish(True),
+            relief=tk.FLAT,
+            bg=PALETTE["danger"],
+            fg=PALETTE["on_accent"],
+            padx=14,
+            pady=7,
+            cursor="hand2",
+            font=(font_family, 9, "bold"),
+            state=tk.DISABLED,
+        )
+        btn_go.pack(side=tk.RIGHT)
+
+        tk.Button(
+            btn_row,
+            text="取消（保持零写入）" if self.lang == "zh" else "Cancel (Zero Writes)",
+            command=lambda: finish(False),
+            relief=tk.SOLID,
+            bd=1,
+            bg=PALETTE["surface"],
+            fg=PALETTE["text"],
+            padx=14,
+            pady=7,
+            cursor="hand2",
+            font=(font_family, 9),
+        ).pack(side=tk.RIGHT, padx=(0, 8))
+
+        def on_typed(*_args) -> None:
+            ok = is_experimental_confirmation_valid(typed_var.get())
+            btn_go.configure(state=tk.NORMAL if ok else tk.DISABLED)
+
+        typed_var.trace_add("write", on_typed)
+        dlg.protocol("WM_DELETE_WINDOW", lambda: finish(False))
+        self.root.wait_window(dlg)
+        return confirmed["ok"]
+
     def on_deploy(self) -> None:
+        is_exp_passport = self.device_write_route == "experimental"
+        if is_exp_passport:
+            if not self._confirm_experimental_passport_edition_dialog(self.device_codename):
+                return
+            self._append_log(
+                f"[Experimental Passport Opt-In] Confirmed {self.device_codename or 'Passport'}; "
+                "starting mandatory off-device raw EFS partition backup before any modem write..."
+            )
         if self.rom_bundled_ims or self.rom_official_system:
             picked = self._choose_rom_bundled_deploy_mode()
             if picked == "efs_only":
+                self._last_deploy_opts = {"apk": None, "efs_only": True, "replace_rom_bundled_ims": False}
                 self._run_bg(
                     lambda adb, prog: volte_ctl.run_deploy_flow(
-                        adb, None, None, on_progress=prog, efs_only=True, qmi_ctl_path=None
+                        adb,
+                        None,
+                        None,
+                        on_progress=prog,
+                        experimental_unverified_edition=is_exp_passport,
+                        acknowledged_unverified_write=is_exp_passport,
+                        efs_only=True,
+                        qmi_ctl_path=None,
                     )
                 )
             elif picked == "replace":
@@ -1092,20 +1391,41 @@ class PassportVolteApp:
                 if apk is None:
                     return
                 use_replace = bool(self.rom_bundled_ims)
+                self._last_deploy_opts = {"apk": apk, "efs_only": False, "replace_rom_bundled_ims": use_replace}
                 self._run_bg(
                     lambda adb, prog: volte_ctl.run_deploy_flow(
-                        adb, apk, None, on_progress=prog, replace_rom_bundled_ims=use_replace, qmi_ctl_path=None
+                        adb,
+                        apk,
+                        None,
+                        on_progress=prog,
+                        experimental_unverified_edition=is_exp_passport,
+                        acknowledged_unverified_write=is_exp_passport,
+                        replace_rom_bundled_ims=use_replace,
+                        qmi_ctl_path=None,
                     )
                 )
             return
-        if not messagebox.askyesno(self._t("confirm_deploy_title"), self._t("confirm_deploy_msg")):
-            return
+        if not is_exp_passport:
+            if not messagebox.askyesno(self._t("confirm_deploy_title"), self._t("confirm_deploy_msg")):
+                return
         apk = self._resolve_artifact_ui("Qcom32VolteIms.apk")
         if apk is None:
             return
-        self._run_bg(lambda adb, prog: volte_ctl.run_deploy_flow(adb, apk, None, on_progress=prog, qmi_ctl_path=None))
+        self._last_deploy_opts = {"apk": apk, "efs_only": False, "replace_rom_bundled_ims": False}
+        self._run_bg(
+            lambda adb, prog: volte_ctl.run_deploy_flow(
+                adb,
+                apk,
+                None,
+                on_progress=prog,
+                experimental_unverified_edition=is_exp_passport,
+                acknowledged_unverified_write=is_exp_passport,
+                qmi_ctl_path=None,
+            )
+        )
 
     def on_upgrade_apk(self) -> None:
+        is_exp_passport = self.device_write_route == "experimental"
         can_replace = (not self.device_build_tags) or ("test-keys" in self.device_build_tags.lower())
         if (self.rom_bundled_ims or self.rom_official_system) and not can_replace:
             messagebox.showinfo(
@@ -1130,24 +1450,53 @@ class PassportVolteApp:
                 return
             self._run_bg(
                 lambda adb, prog: volte_ctl.run_upgrade_apk_flow(
-                    adb, apk, do_reboot=True, on_progress=prog, replace_rom_bundled_ims=True
+                    adb,
+                    apk,
+                    do_reboot=True,
+                    on_progress=prog,
+                    replace_rom_bundled_ims=True,
+                    experimental_unverified_edition=is_exp_passport,
                 )
             )
             return
         if self.rom_bundled_ims_disabled:
             picked = self._choose_replaced_ims_action()
             if picked == "upgrade_official":
-                self._run_bg(lambda adb, prog: volte_ctl.run_upgrade_apk_flow(adb, apk, do_reboot=False, on_progress=prog))
+                self._run_bg(
+                    lambda adb, prog: volte_ctl.run_upgrade_apk_flow(
+                        adb,
+                        apk,
+                        do_reboot=False,
+                        on_progress=prog,
+                        experimental_unverified_edition=is_exp_passport,
+                    )
+                )
             elif picked == "restore_rom_ims":
                 self._run_bg(lambda adb, prog: volte_ctl.run_restore_rom_ims_flow(adb, do_reboot=True, on_progress=prog))
             return
-        self._run_bg(lambda adb, prog: volte_ctl.run_upgrade_apk_flow(adb, apk, do_reboot=False, on_progress=prog))
+        self._run_bg(
+            lambda adb, prog: volte_ctl.run_upgrade_apk_flow(
+                adb,
+                apk,
+                do_reboot=False,
+                on_progress=prog,
+                experimental_unverified_edition=is_exp_passport,
+            )
+        )
 
     def on_install_manager(self) -> None:
+        is_exp_passport = self.device_write_route == "experimental"
         mgr = self._resolve_artifact_ui("Qcom32VolteManager.apk")
         if mgr is None:
             return
-        self._run_bg(lambda adb, prog: volte_ctl.run_install_manager_flow(adb, mgr, on_progress=prog))
+        self._run_bg(
+            lambda adb, prog: volte_ctl.run_install_manager_flow(
+                adb,
+                mgr,
+                on_progress=prog,
+                experimental_unverified_edition=is_exp_passport,
+            )
+        )
 
     def on_open_readiness_panel(self) -> None:
         font_family = "Microsoft YaHei UI" if os.name == "nt" else "Sans"
@@ -1385,6 +1734,22 @@ def run_self_test(out_json: str) -> int:
     en_matrix = device_readiness.format_catalog_overview("en")
     if GITHUB_URL not in zh_matrix or "Silver Edition" not in en_matrix:
         raise RuntimeError("device_readiness catalog overview missing expected GitHub/Silver Edition markers")
+    if is_experimental_confirmation_valid("yes") or not is_experimental_confirmation_valid(volte_ctl.EXPERIMENTAL_CONFIRMATION):
+        raise RuntimeError("experimental typed-confirmation validator failed")
+    # Verify GUI button gating across verified, experimental Passport (e.g. oslo), and non-Passport routes
+    for route, codename, exp_write, exp_rb in (
+        ("verified", "wolverine", "normal", "normal"),
+        ("experimental", "oslo", "normal", "normal"),
+        ("other", "bacon", "disabled", "disabled"),
+    ):
+        app.device_write_route = route
+        app.device_codename = codename
+        app._set_busy(False)
+        app._refresh_status_banner()
+        if str(app.btn_deploy.cget("state")) != exp_write or str(app.btn_upgrade.cget("state")) != exp_write:
+            raise RuntimeError(f"GUI write button state mismatch for route={route} ({codename})")
+        if str(app.btn_manager.cget("state")) != exp_write or str(app.btn_rollback.cget("state")) != exp_rb:
+            raise RuntimeError(f"GUI manager/rollback button state mismatch for route={route} ({codename})")
     root.destroy()
 
     report = {

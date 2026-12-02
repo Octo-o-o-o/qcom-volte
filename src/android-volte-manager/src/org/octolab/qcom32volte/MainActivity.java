@@ -24,6 +24,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -312,6 +313,7 @@ public final class MainActivity extends Activity {
 
     private void refreshLabels() {
         boolean isVenice = VolteManagerLogic.isPrivVeniceIdentity(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
+        boolean isExpPassport = VolteManagerLogic.isExperimentalPassportEdition(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
         boolean hasRomBuiltIn = romBundledImsDetected || romOfficialSystemDetected;
         String targetVer = VolteManagerLogic.TARGET_IMS_SHORT;
         if (englishMode) {
@@ -321,8 +323,10 @@ public final class MainActivity extends Activity {
             refreshButton.setText("Check VoLTE & SIM Status");
             readinessButton.setText("Device Check & Porting Guide (Read-Only)");
             deployButton.setText(hasRomBuiltIn
-                    ? "Enable Modem / Switch to Official (Root)"
-                    : (isVenice ? "Enable VoLTE (Priv venice · Root)" : "Enable VoLTE (Passport wolverine · Root)"));
+                    ? (isExpPassport ? "Enable Modem / Official (Experimental · Root)" : "Enable Modem / Switch to Official (Root)")
+                    : (isVenice
+                        ? "Enable VoLTE (Priv venice · Root)"
+                        : (isExpPassport ? "Enable VoLTE (Passport Experimental · Root)" : "Enable VoLTE (Passport wolverine · Root)")));
             if (romBundledImsDetected) {
                 upgradeButton.setText("Switch Smoothly to Official " + targetVer + " (No Modem Changes)");
             } else if (romBundledImsDisabled) {
@@ -340,8 +344,10 @@ public final class MainActivity extends Activity {
             refreshButton.setText("检查当前 VoLTE 与手机卡状态");
             readinessButton.setText("机型识别与适配指引（只读体检）");
             deployButton.setText(hasRomBuiltIn
-                    ? "开启基带 / 切换官方新版（需 Root）"
-                    : (isVenice ? "一键开启 VoLTE（Priv venice · 需 Root）" : "一键开启 VoLTE（Passport wolverine · 需 Root）"));
+                    ? (isExpPassport ? "开启基带 / 官方新版（实验版 · 需 Root）" : "开启基带 / 切换官方新版（需 Root）")
+                    : (isVenice
+                        ? "一键开启 VoLTE（Priv venice · 需 Root）"
+                        : (isExpPassport ? "一键开启 VoLTE（Passport 实验版 · 需 Root）" : "一键开启 VoLTE（Passport wolverine · 需 Root）")));
             if (romBundledImsDetected) {
                 upgradeButton.setText("平滑升级到官方 " + targetVer + "（不动基带）");
             } else if (romBundledImsDisabled) {
@@ -364,11 +370,11 @@ public final class MainActivity extends Activity {
                 ? "upgrade_replace"
                 : (romBundledImsDisabled ? "restore_rom_ims" : "upgrade");
         deployButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
-                deployMode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
+                deployMode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected, true));
         upgradeButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
-                upgradeMode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
+                upgradeMode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected, true));
         rollbackButton.setEnabled(!isBusy && VolteManagerLogic.isRootOperationAllowed(
-                "rollback", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected));
+                "rollback", Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledImsDetected, true));
         copyButton.setEnabled(!isBusy);
     }
 
@@ -580,15 +586,20 @@ public final class MainActivity extends Activity {
                             : ("当前运行官方 VoLTE" + vTag + "（系统内置版已暂停，随时可不动基带切回）");
                 }
             }
-            final String finalHeadline = VolteManagerLogic.isExperimentalPassportEdition(model, device, sdk)
-                    ? "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证 · Read-only / 只读"
-                        + (snap.radioUnavailable ? "\n" + uiHeadline : "")
+            final boolean isExpPassportNow = VolteManagerLogic.isExperimentalPassportEdition(model, device, sdk);
+            final String finalHeadline = isExpPassportNow
+                    ? (snap.volteHealthy
+                        ? (englishMode
+                            ? "EXPERIMENTAL · VoLTE Active (" + device + ")"
+                            : "实验版 · VoLTE 已激活就绪（" + device + "）")
+                        : "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证 · Confirm before write"
+                            + (snap.radioUnavailable ? "\n" + uiHeadline : ""))
                     : uiHeadline;
 
             runOnUiThread(() -> {
                 statusBadgeView.setText(finalHeadline);
                 statusBadgeView.setTextColor(snap.radioUnavailable ? COLOR_DANGER
-                        : (snap.volteHealthy && !VolteManagerLogic.isExperimentalPassportEdition(model, device, sdk) ? COLOR_ACCENT : COLOR_TEXT));
+                        : (snap.volteHealthy ? COLOR_ACCENT : COLOR_TEXT));
                 statusDetailsView.setText(details);
                 logView.setText(cleanLog);
                 lastSanitizedReport = cleanLog;
@@ -684,9 +695,100 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void showExperimentalTypedConfirmationDialog(
+            String title, String message, Runnable onConfirmed) {
+        if (isFinishing() || isDestroyed()) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(16);
+        box.setPadding(pad, dp(8), pad, dp(4));
+
+        TextView msgTv = new TextView(this);
+        msgTv.setText(message);
+        msgTv.setTextColor(COLOR_TEXT);
+        msgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        box.addView(msgTv);
+
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint(VolteManagerLogic.EXPERIMENTAL_CONFIRMATION);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        input.setTypeface(Typeface.MONOSPACE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        input.setLayoutParams(lp);
+        box.addView(input);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(scroll)
+                .setPositiveButton(englishMode ? "Back Up EFS & Proceed" : "先自动备份 EFS 并继续", (d, w) -> {
+                    String typed = input.getText() != null ? input.getText().toString() : "";
+                    if (!VolteManagerLogic.isExperimentalConfirmationValid(typed)) {
+                        Toast.makeText(
+                                this,
+                                englishMode
+                                        ? "Confirmation phrase mismatch; cancelled with ZERO modem writes."
+                                        : "确认口令不匹配，已安全取消（未改动基带）。",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    onConfirmed.run();
+                })
+                .setNegativeButton(englishMode ? "Cancel" : "取消", null)
+                .show();
+    }
+
+    private void confirmExperimentalPassportDeploy(String deployMode) {
+        String title = englishMode
+                ? "Experimental Passport Edition (" + Build.DEVICE + ")"
+                : "Passport 实验版本确认（" + Build.DEVICE + "）";
+        String msg = englishMode
+                ? "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE.\n"
+                + "Your Passport edition (" + Build.DEVICE + ") shares the unified wseries AAB982 modem, "
+                + "but only wolverine (SQW100-1) has completed full hardware verification.\n\n"
+                + "Safety protection: before ANY modem EFS write, this app will automatically back up raw "
+                + "modemst1 / modemst2 / fsg partitions with SHA-256 (copying to /sdcard/Download/QcomVolte-EFS-Backup-*). "
+                + "Copy that folder off your phone!\n\n"
+                + "Type the exact phrase below to proceed:\n"
+                + VolteManagerLogic.EXPERIMENTAL_CONFIRMATION
+                : "实验性，未经真机验证（当前代号：" + Build.DEVICE + "）。\n"
+                + "银色版（oslo）等同系 Passport 共享统一 wseries AAB982 基带，但完整真机实测仅覆盖黑版 wolverine。\n\n"
+                + "安全兜底：写入任何基带 EFS 前，将自动先对 modemst1 / modemst2 / fsg 原始分区做 SHA-256 备份（并复制一份到 /sdcard/Download/QcomVolte-EFS-Backup-*，请务必拷出手机保存）。\n\n"
+                + "如确认测试，请完整输入下方口令：\n"
+                + VolteManagerLogic.EXPERIMENTAL_CONFIRMATION;
+        showExperimentalTypedConfirmationDialog(title, msg, () -> executeRootOperation(deployMode, true));
+    }
+
+    private void confirmExperimentalPrivBasebandDeploy(String fwBuildId) {
+        String title = englishMode
+                ? "Offline-Audited Priv Baseband (" + fwBuildId + ")"
+                : "Priv 同分支基带实验确认（" + fwBuildId + "）";
+        String msg = englishMode
+                ? "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE.\n"
+                + "Detected Priv MPSS.BO.2.6.2.C2 firmware " + fwBuildId + ". "
+                + "Offline binary audit confirmed identical SW_DEFAULT/HW_DEFAULT MCFG and core VoLTE subsystems vs verified AAQ289 — you do NOT need to downgrade.\n\n"
+                + "Safety protection: before ANY modem write, this app will automatically back up raw "
+                + "modemst1 / modemst2 / fsg / fsc (and optional partitions) with SHA-256 to /sdcard/Download/QcomVolte-EFS-Backup-*. "
+                + "Copy that folder off your phone!\n\n"
+                + "Type the exact phrase below to proceed:\n"
+                + VolteManagerLogic.EXPERIMENTAL_CONFIRMATION
+                : "实验性，未经真机验证：检测到 Priv 同分支基带 " + fwBuildId + "。\n"
+                + "离线二进制比对已确认其内置 SW_DEFAULT/HW_DEFAULT MCFG 与核心 VoLTE 子系统与已实测 AAQ289 一致，无需降刷 AAQ289。\n\n"
+                + "安全兜底：写入任何基带 EFS 前，将自动先对 modemst1 / modemst2 / fsg / fsc 等原始分区做 SHA-256 备份并保存到 /sdcard/Download/QcomVolte-EFS-Backup-*（请务必拷出手机保存）。\n\n"
+                + "如确认测试，请完整输入下方口令：\n"
+                + VolteManagerLogic.EXPERIMENTAL_CONFIRMATION;
+        showExperimentalTypedConfirmationDialog(title, msg, () -> executeRootOperation("deploy", true));
+    }
+
     private void confirmAndRunDeploy() {
         if (busy || isFinishing() || isDestroyed()) return;
         String targetVer = VolteManagerLogic.TARGET_IMS_SHORT;
+        boolean isExpPassport = VolteManagerLogic.isExperimentalPassportEdition(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
         if (romBundledImsDetected || romOfficialSystemDetected) {
             boolean canReplace = isRomTestKeys();
             String verSuffix = installedImsVerShort.isEmpty() ? "" : (" v" + installedImsVerShort);
@@ -710,13 +812,23 @@ public final class MainActivity extends Activity {
             AlertDialog.Builder builder = new AlertDialog.Builder(this)
                     .setTitle(title)
                     .setMessage(msg)
-                    .setPositiveButton(englishMode ? "Option A: Enable Modem Only" : "方式 A：只开启基带", (d, w) -> executeRootOperation("deploy_efs_only"))
+                    .setPositiveButton(englishMode ? "Option A: Enable Modem Only" : "方式 A：只开启基带", (d, w) -> {
+                        if (isExpPassport) confirmExperimentalPassportDeploy("deploy_efs_only");
+                        else executeRootOperation("deploy_efs_only", false);
+                    })
                     .setNegativeButton(englishMode ? "Not Now" : "先不操作", null);
             if (canReplace) {
                 String modeB = romBundledImsDetected ? "deploy_replace" : "deploy";
-                builder.setNeutralButton(englishMode ? "Option B: Switch to Official " + targetVer : "方式 B：切换官方 " + targetVer, (d, w) -> executeRootOperation(modeB));
+                builder.setNeutralButton(englishMode ? "Option B: Switch to Official " + targetVer : "方式 B：切换官方 " + targetVer, (d, w) -> {
+                    if (isExpPassport) confirmExperimentalPassportDeploy(modeB);
+                    else executeRootOperation(modeB, false);
+                });
             }
             builder.show();
+            return;
+        }
+        if (isExpPassport) {
+            confirmExperimentalPassportDeploy("deploy");
             return;
         }
         String title = englishMode ? "Enable VoLTE" : "确认开启 VoLTE";
@@ -730,7 +842,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(msg)
-                .setPositiveButton(englishMode ? "Enable VoLTE" : "确认开启", (d, w) -> executeRootOperation("deploy"))
+                .setPositiveButton(englishMode ? "Enable VoLTE" : "确认开启", (d, w) -> executeRootOperation("deploy", false))
                 .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                 .show();
     }
@@ -738,6 +850,7 @@ public final class MainActivity extends Activity {
     private void confirmAndRunUpgrade() {
         if (busy || isFinishing() || isDestroyed()) return;
         String targetVer = VolteManagerLogic.TARGET_IMS_SHORT;
+        boolean allowExp = VolteManagerLogic.isExperimentalPassportEdition(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
         if ((romBundledImsDetected || romOfficialSystemDetected) && !isRomTestKeys()) {
             new AlertDialog.Builder(this)
                     .setTitle(englishMode ? "Keep Using ROM Built-In VoLTE" : "建议直接使用系统内置 VoLTE")
@@ -763,7 +876,7 @@ public final class MainActivity extends Activity {
                             + "· 完全不动基带，也不删系统文件；\n"
                             + "· 自动暂停系统内置版并安装官方 " + targetVer + "（如安装失败会自动复原）；\n"
                             + "· 重启后生效，之后随时可点同一按钮「切回系统内置版」（同样不动基带）。")
-                    .setPositiveButton(englishMode ? "Switch Now" : "立即切换", (d, w) -> executeRootOperation("upgrade_replace"))
+                    .setPositiveButton(englishMode ? "Switch Now" : "立即切换", (d, w) -> executeRootOperation("upgrade_replace", allowExp))
                     .setNegativeButton(englishMode ? "Not Now" : "先不操作", null)
                     .show();
             return;
@@ -776,8 +889,8 @@ public final class MainActivity extends Activity {
                             + "Neither option touches modem EFS:"
                             : "当前运行官方 VoLTE " + targetVer + "，系统内置版（" + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + "）已安全暂停。\n"
                             + "以下两项均不改动手机基带，可放心选择：")
-                    .setPositiveButton(englishMode ? "Reinstall Official " + targetVer : "原位更新官方 " + targetVer, (d, w) -> executeRootOperation("upgrade"))
-                    .setNeutralButton(englishMode ? "Switch Back to ROM Built-In" : "切回系统内置版", (d, w) -> executeRootOperation("restore_rom_ims"))
+                    .setPositiveButton(englishMode ? "Reinstall Official " + targetVer : "原位更新官方 " + targetVer, (d, w) -> executeRootOperation("upgrade", allowExp))
+                    .setNeutralButton(englishMode ? "Switch Back to ROM Built-In" : "切回系统内置版", (d, w) -> executeRootOperation("restore_rom_ims", allowExp))
                     .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                     .show();
             return;
@@ -787,7 +900,7 @@ public final class MainActivity extends Activity {
                 .setMessage(englishMode
                         ? "Updates official VoLTE service to " + targetVer + " in place with zero modem EFS writes (a single normal reboot is recommended after updating)."
                         : "仅原位更新官方 VoLTE 服务到 " + targetVer + "，完全不改动基带设置（安装完成后建议正常重启一次手机以确保全部新特性生效）。")
-                .setPositiveButton(englishMode ? "Update Now" : "确认更新", (d, w) -> executeRootOperation("upgrade"))
+                .setPositiveButton(englishMode ? "Update Now" : "确认更新", (d, w) -> executeRootOperation("upgrade", allowExp))
                 .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                 .show();
     }
@@ -799,19 +912,19 @@ public final class MainActivity extends Activity {
                 .setMessage(englishMode
                         ? "Removes the official VoLTE service, re-enables any paused ROM built-in VoLTE, and runs fixed modem cleanup (note: fixed cleanup cannot guarantee restoring original factory bytes on every unit). Continue?"
                         : "即将卸载官方 VoLTE 服务、恢复曾暂停的系统内置版，并执行固定基带清理。\n提示：固定清理不保证把基带恢复到每台手机的出厂原始字节。\n\n确认执行？")
-                .setPositiveButton(englishMode ? "Continue" : "确认清理", (d, w) -> executeRootOperation("rollback"))
+                .setPositiveButton(englishMode ? "Continue" : "确认清理", (d, w) -> executeRootOperation("rollback", false))
                 .setNegativeButton(englishMode ? "Cancel" : "取消", null)
                 .show();
     }
 
-    private void executeRootOperation(String mode) {
+    private void executeRootOperation(String mode, boolean allowExperimental) {
         setBusy(true);
         statusBadgeView.setText(englishMode ? "Working, please keep phone powered..." : "正在处理中，请保持电量充足…");
         worker.execute(() -> {
             try {
                 boolean romBundledNow = isRomBundledImsActive();
                 romBundledImsDetected = romBundledNow;
-                if (!VolteManagerLogic.isRootOperationAllowed(mode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledNow)) {
+                if (!VolteManagerLogic.isRootOperationAllowed(mode, Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT, romBundledNow, allowExperimental)) {
                     if (romBundledNow && ("deploy".equals(mode) || "upgrade".equals(mode))) {
                         throw new IllegalStateException(englishMode
                                 ? "Your ROM already includes " + VolteManagerLogic.ROM_BUNDLED_IMS_PKG + ". Pick Option A (Enable Modem Only) or Option B (Switch to Official) instead."
@@ -819,7 +932,7 @@ public final class MainActivity extends Activity {
                     }
                     throw new IllegalStateException(englishMode
                             ? "Modem writes stay locked on " + Build.MODEL + " (" + Build.DEVICE + ") to protect your cellular signal. Tap 'Device Check & Porting Guide' for a read-only check."
-                            : "当前型号未经真机实测，为保护信号默认锁定基带写入（仅开放只读检查和清理）。");
+                            : "当前型号不支持自动基带写入，请点击「机型识别与适配指引」查看只读体检结果。");
                 }
                 if (!checkSuAvailable()) {
                     throw new IllegalStateException(englishMode
@@ -835,17 +948,17 @@ public final class MainActivity extends Activity {
                     File backupDir = new File(getFilesDir(), "efs-backups/backup-" + stamp);
                     backupDir.mkdirs();
                     if (isVenice) {
-                        script = VolteManagerLogic.buildVeniceRootDeployScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                        script = VolteManagerLogic.buildVeniceRootDeployScript(staged.getAbsolutePath(), backupDir.getAbsolutePath(), allowExperimental);
                     } else if ("deploy_efs_only".equals(mode)) {
-                        script = VolteManagerLogic.buildRootDeployEfsOnlyScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                        script = VolteManagerLogic.buildRootDeployEfsOnlyScript(staged.getAbsolutePath(), backupDir.getAbsolutePath(), allowExperimental);
                     } else if ("deploy_replace".equals(mode)) {
-                        script = VolteManagerLogic.buildRootDeployReplaceRomImsScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                        script = VolteManagerLogic.buildRootDeployReplaceRomImsScript(staged.getAbsolutePath(), backupDir.getAbsolutePath(), allowExperimental);
                     } else {
-                        script = VolteManagerLogic.buildRootDeployScript(staged.getAbsolutePath(), backupDir.getAbsolutePath());
+                        script = VolteManagerLogic.buildRootDeployScript(staged.getAbsolutePath(), backupDir.getAbsolutePath(), allowExperimental);
                     }
                 } else if ("upgrade_replace".equals(mode)) {
                     touchedEfs = false;
-                    script = VolteManagerLogic.buildRootUpgradeReplaceRomImsScript(staged.getAbsolutePath());
+                    script = VolteManagerLogic.buildRootUpgradeReplaceRomImsScript(staged.getAbsolutePath(), allowExperimental);
                 } else if ("restore_rom_ims".equals(mode)) {
                     touchedEfs = false;
                     script = VolteManagerLogic.buildRootRestoreRomImsScript();
@@ -853,7 +966,7 @@ public final class MainActivity extends Activity {
                     touchedEfs = false;
                     script = isVenice
                             ? VolteManagerLogic.buildVeniceRootUpgradeApkScript(staged.getAbsolutePath())
-                            : VolteManagerLogic.buildRootUpgradeApkScript(staged.getAbsolutePath());
+                            : VolteManagerLogic.buildRootUpgradeApkScript(staged.getAbsolutePath(), allowExperimental);
                 } else {
                     script = isVenice
                             ? VolteManagerLogic.buildVeniceRootRollbackScript(staged.getAbsolutePath())
@@ -877,7 +990,21 @@ public final class MainActivity extends Activity {
                     promptNormalReboot(finalTouchedEfs);
                 });
             } catch (Exception e) {
-                String err = VolteManagerLogic.redactSensitiveDigits("ERROR: " + e.getMessage());
+                String rawMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                if (!allowExperimental && "deploy".equals(mode) && rawMsg.contains("ERR_EXPERIMENTAL_PRIV_FIRMWARE_BUILD_ID:")) {
+                    int idx = rawMsg.indexOf("ERR_EXPERIMENTAL_PRIV_FIRMWARE_BUILD_ID:");
+                    String tail = rawMsg.substring(idx + "ERR_EXPERIMENTAL_PRIV_FIRMWARE_BUILD_ID:".length()).trim();
+                    String fwId = tail.split("[\\s\\r\\n]+", 2)[0].trim();
+                    if (fwId.isEmpty()) fwId = "MPSS.BO.2.6";
+                    final String detectedFw = fwId;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        setBusy(false);
+                        confirmExperimentalPrivBasebandDeploy(detectedFw);
+                    });
+                    return;
+                }
+                String err = VolteManagerLogic.redactSensitiveDigits("ERROR: " + rawMsg);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     statusBadgeView.setText(englishMode ? "Stopped safely" : "操作已安全中止");

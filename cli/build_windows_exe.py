@@ -127,6 +127,7 @@ def main() -> int:
     ap.add_argument("--release-dir", default=str(REPO_ROOT / "build/release"), help="Directory containing built phone payloads")
     ap.add_argument("--out-dir", default=str(REPO_ROOT / "build/windows"), help="Output directory for Windows EXE")
     ap.add_argument("--platform-tools", default=None, help="Directory containing adb.exe + AdbWinApi.dll + AdbWinUsbApi.dll")
+    ap.add_argument("--suffix", default="", help="Optional non-release candidate filename suffix (e.g. priv-exp)")
     args = ap.parse_args()
 
     proj = json.loads((REPO_ROOT / "project.json").read_text(encoding="utf-8"))
@@ -136,7 +137,9 @@ def main() -> int:
     ver_tuple = (ver_parts[0], ver_parts[1], ver_parts[2], rev)
     version_label = f"{ver}-r{rev}"
     pkg_slug = proj.get("name") or "qcom-volte"
-    exe_name = f"{pkg_slug}-{version_label}-windows-x64"
+    clean_suffix = args.suffix.strip().strip("-")
+    suffix_part = f"-{clean_suffix}" if clean_suffix else ""
+    exe_name = f"{pkg_slug}-{version_label}{suffix_part}-windows-x64"
 
     release_dir = Path(args.release_dir).expanduser().resolve()
     out_dir = Path(args.out_dir).expanduser().resolve()

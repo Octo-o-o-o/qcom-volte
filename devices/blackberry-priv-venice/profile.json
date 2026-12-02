@@ -43,6 +43,13 @@
     "verified_firmware_build_ids": [
       "AAQ289"
     ],
+    "experimental_offline_audited_firmware_build_ids": [
+      "AAV985",
+      "AAW068",
+      "AAQ280",
+      "AAQ281"
+    ],
+    "experimental_offline_audit_note": "2026-12-02 5-image NON-HLOS binary audit confirmed AAV985/AAQ281 (MPSS.BO.2.6.2.C2-98116) and AAW068/AAQ280 (MPSS.BO.2.6.2.C2-88616) share 100% byte-identical SW_DEFAULT/HW_DEFAULT MCFG blocks (116a4289c8fc8292 / 7ea8d37b8120f6ea) and identical dm_volte_disabled/SetHoSysPref/ds_mppm_efs_parser/PDPRATHandlerVoLTE/ims_settings/hybrid QSR subsystems with verified AAQ289. Not yet live-verified on hardware; default writes stay blocked and require explicit dual confirmation plus mandatory off-device raw EFS partition backup.",
     "stock_ims_daemons_observed": [
       "imsqmidaemon",
       "imsdatadaemon"

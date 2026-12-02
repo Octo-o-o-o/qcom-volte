@@ -1,7 +1,8 @@
 export const REPOSITORY_URL = 'https://github.com/Octo-o-o-o/qcom-volte';
 export const SISTER_REPOSITORY_URL = 'https://github.com/Octo-o-o-o/bb10-volte';
-export const RELEASE_TAG = 'v2.0.4-r1';
+export const RELEASE_TAG = 'v2.0.5-r1';
 // The v1.2.4-r1 and earlier releases predate the edition gate; v1.2.4-r1 and v1.2.5-r1 predate the .DI.4.0.1 runtime baseband fix.
+// v2.0.4-r1 (QcomVolteIms v2.14) had a RADIO_STATE_ON (2 vs 10) regression fixed by v2.0.5-r1 (QcomVolteIms v2.15).
 export const VERIFICATION_SCOPE = Object.freeze({
   verifiedDevice: 'one Passport SQW100-1 wolverine (32-bit) and one Priv STV100 venice (64-bit)',
   verifiedCalls: 'Passport: China Unicom 46001; Priv: China Unicom 46001 & China Telecom 46003/46011',
@@ -34,7 +35,7 @@ export function buildReleaseAssetNames(tag) {
   const isV1 = /^1\./.test(ver);
   const pkgSlug = isV1 ? 'qcom32-volte' : 'qcom-volte';
   const apkPrefix = isV1 ? 'Qcom32Volte' : 'QcomVolte';
-  let imsVer = '2.14';
+  let imsVer = '2.15';
   if (/^1\.2\.[0-3]-/.test(ver) || /^1\.[01]\./.test(ver)) imsVer = '2.7';
   else if (/^1\.2\.[4-6]-/.test(ver)) imsVer = '2.8';
   else if (/^1\.2\.7-/.test(ver)) imsVer = '2.9';
@@ -42,6 +43,7 @@ export function buildReleaseAssetNames(tag) {
   else if (/^2\.0\.[01]-/.test(ver)) imsVer = '2.11';
   else if (/^2\.0\.2-/.test(ver)) imsVer = '2.12';
   else if (/^2\.0\.3-/.test(ver)) imsVer = '2.13';
+  else if (/^2\.0\.4-/.test(ver)) imsVer = '2.14';
   return {
     windows: `${pkgSlug}-${ver}-windows-x64.exe`,
     'windows-sha': `${pkgSlug}-${ver}-windows-x64.exe.sha256`,

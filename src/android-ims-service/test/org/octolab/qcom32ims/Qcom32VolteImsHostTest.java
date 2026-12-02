@@ -23,7 +23,7 @@ import org.passport.imsbridge.legacy.RegistrationObservation;
 import org.passport.imsbridge.legacy.ServiceStatusObservation;
 
 /**
- * Pure-Java JDK-17 host qualification suite for Qcom32VolteIms v2.14.
+ * Pure-Java JDK-17 host qualification suite for Qcom32VolteIms v2.15.
  *
  * Exercises the exact production bytecode of RilImsWire, RilImsCoreClient, CallStateEngine,
  * QmiProbeSummaryParser, and VolteStatusNotificationLogic; cross-checks wire frames byte-for-byte
@@ -55,6 +55,7 @@ public final class Qcom32VolteImsHostTest {
         testQmiProbeSummaryParserAndZeroPiiSanitizer();
         testStatusNotificationStateMachine();
         testV214HardeningRegressions();
+        testV215RealWireRadioStateTen();
         System.out.println("PASS; assertions=" + assertions + "; forbidden_26_30=0");
     }
 
@@ -1171,9 +1172,9 @@ public final class Qcom32VolteImsHostTest {
                 @Override
                 public void connect() throws IOException {
                     if (open.get() && uid == 1001 && sendInitialRadioState) {
-                        // Match real libril-qc-qmi-1.so: emit UNSOL 213 (RADIO_STATE_ON) on connect
+                        // Match real Passport & Priv libril-qc-qmi-1.so: emit UNSOL 213 with literal 10 (RADIO_STATE_ON)
                         sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED,
-                                new RilImsWire.ProtoWriter().varint(1, RilImsWire.RADIO_STATE_ON).toByteArray());
+                                new RilImsWire.ProtoWriter().varint(1, 10).toByteArray());
                     }
                 }
 
@@ -1843,12 +1844,86 @@ public final class Qcom32VolteImsHostTest {
             server.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED,
                     new RilImsWire.ProtoWriter().varint(1, RilImsWire.RADIO_STATE_OFF).toByteArray());
             Thread.sleep(80L);
-            check(!engine.isVoiceImsReady() && cb2.terminatedCount.get() + cb2.initFailedCount.get() == 1,
+            check(!engine.isVoiceImsReady() && !client.isRadioStateConsideredOn()
+                    && cb2.terminatedCount.get() + cb2.initFailedCount.get() == 1,
                     "RADIO_STATE_OFF drops voice readiness and cleans live call");
             server.receivedReqIds.clear();
             Thread.sleep(450L);
             check(!server.receivedReqIds.contains(RilImsWire.REQ_IMS_REGISTRATION_STATE),
                     "RADIO_STATE_OFF suppresses periodic REQ_1 polling");
+        } finally {
+            client.stop();
+            server.closeServer();
+        }
+    }
+
+    private static void testV215RealWireRadioStateTen() throws Exception {
+        // Real Passport (libril-qc-qmi-1.so 0x56d960) & Priv (0x2967d0+0x1dc) send literal 10 (08 0a) for RADIO_STATE_ON
+        check(RilImsWire.RADIO_STATE_ON == 10, "QCRIL imsIF.proto RADIO_STATE_ON constant must equal literal 10");
+        check(RilImsWire.isRadioStateOn(10) && RilImsWire.isRadioStateOn(2)
+                && !RilImsWire.isRadioStateOn(0) && !RilImsWire.isRadioStateOn(1),
+                "isRadioStateOn accepts real QCRIL 10 and alt 2, rejects OFF=0 / UNAVAILABLE=1");
+
+        FakeRildServer server = new FakeRildServer(1001, 525);
+        server.start();
+        final CallStateEngine[] engineRef = new CallStateEngine[1];
+        RilImsCoreClient client = new RilImsCoreClient(server::transport, new RilImsCoreClient.Listener() {
+            @Override public void onBackendConnectionChanged(boolean connected, int peerPid) {
+                if (!connected && engineRef[0] != null) engineRef[0].onBackendDisconnected();
+            }
+            @Override public void onRegistrationAndCapabilityChanged(int regState, boolean voiceOnLte, String s) {
+                if (engineRef[0] != null) engineRef[0].updateModemRegistrationAndCapability(regState, voiceOnLte);
+            }
+            @Override public void onCallListSnapshot(List<RilImsWire.DriverCall> calls, boolean auth) {
+                if (engineRef[0] != null) engineRef[0].onCallListSnapshot(calls, auth);
+            }
+            @Override public void onRingbackTone(boolean playLocal) { }
+            @Override public void onSuppSvcNotification(RilImsWire.SuppSvcInfo info) { }
+            @Override public boolean hasLiveCalls() { return engineRef[0] != null && engineRef[0].hasLiveCalls(); }
+            @Override public void onRadioUnavailable(int radioState) {
+                if (engineRef[0] != null) engineRef[0].onRadioUnavailable(radioState);
+            }
+            @Override public void onDiagnosticLog(String redactedEvent) { }
+        }, 250L, 45000L, 250L, 50L);
+        CallStateEngine engine = new CallStateEngine(client, (h, w) -> { });
+        engineRef[0] = engine;
+
+        try {
+            client.start();
+            // Connect emits literal UNSOL 213 (08 0a / state=10): MUST reach REGISTERED + voiceImsReady, never radio_off_10
+            awaitCond(() -> engine.isVoiceImsReady() && client.getLastRadioState() == 10
+                    && client.isRadioStateConsideredOn()
+                    && !client.getLastServiceSummary().startsWith("radio_off_"),
+                    "initial real-wire UNSOL 213 literal 10 reaches REGISTERED + voiceImsReady");
+
+            // Drop via RADIO_STATE_OFF=0, then recover via exact raw bytes 0x08 0x0a (state=10)
+            server.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED,
+                    new RilImsWire.ProtoWriter().varint(1, RilImsWire.RADIO_STATE_OFF).toByteArray());
+            awaitCond(() -> !engine.isVoiceImsReady() && !client.isRadioStateConsideredOn(),
+                    "RADIO_STATE_OFF drops voice readiness");
+            server.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED, new byte[] { 0x08, 0x0a });
+            awaitCond(() -> engine.isVoiceImsReady() && client.getLastRadioState() == 10
+                    && client.isRadioStateConsideredOn(),
+                    "real-wire UNSOL 213 (08 0a / state=10) immediately restores IMS registration");
+
+            // Drop via RADIO_STATE_UNAVAILABLE=1, then recover via alt fork 0x08 0x02 (state=2)
+            server.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED,
+                    new RilImsWire.ProtoWriter().varint(1, RilImsWire.RADIO_STATE_UNAVAILABLE).toByteArray());
+            awaitCond(() -> !engine.isVoiceImsReady() && !client.isRadioStateConsideredOn(),
+                    "RADIO_STATE_UNAVAILABLE drops voice readiness");
+            server.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED, new byte[] { 0x08, 0x02 });
+            awaitCond(() -> engine.isVoiceImsReady() && client.getLastRadioState() == 2,
+                    "alt-fork UNSOL 213 (08 02 / state=2) also restores IMS registration");
+
+            // Drop via RADIO_STATE_OFF=0, then recover via explicit UNSOL 204 REGISTERED fail-safe
+            server.sendUnsol(RilImsWire.UNSOL_RADIO_STATE_CHANGED,
+                    new RilImsWire.ProtoWriter().varint(1, RilImsWire.RADIO_STATE_OFF).toByteArray());
+            awaitCond(() -> !engine.isVoiceImsReady() && !client.isRadioStateConsideredOn(),
+                    "RADIO_STATE_OFF before UNSOL 204 fail-safe");
+            server.sendUnsol(RilImsWire.UNSOL_RESPONSE_IMS_NETWORK_STATE_CHANGED,
+                    new RilImsWire.ProtoWriter().varint(1, RilImsWire.REG_STATE_REGISTERED).toByteArray());
+            awaitCond(() -> engine.isVoiceImsReady() && client.isRadioStateConsideredOn(),
+                    "explicit UNSOL 204 REGISTERED recovers radioOn fail-safe");
         } finally {
             client.stop();
             server.closeServer();

@@ -494,8 +494,48 @@ public final class VolteManagerLogicTest {
                 && !privRbSh.contains("method clear_override")
                 && privRbSh.contains("pm uninstall org.octolab.qcom32ims"),
                 "Priv rollback script clears override via VolteAdminReceiver, deletes IMS profile BEFORE EFS rollback+SYNC, and uninstalls APK");
-        check("2.14".equals(VolteManagerLogic.formatShortImsVersion(VolteManagerLogic.TARGET_IMS_VERSION)),
-                "Target IMS version formats cleanly (2.14)");
+        check("2.15".equals(VolteManagerLogic.formatShortImsVersion(VolteManagerLogic.TARGET_IMS_VERSION)),
+                "Target IMS version formats cleanly (2.15)");
+
+        // 9c. v2.0.5-r1: experimental Passport editions + offline-audited Priv basebands + mandatory raw EFS backup
+        check(VolteManagerLogic.isExperimentalConfirmationValid("I UNDERSTAND UNVERIFIED BASEBAND WRITE"),
+                "Exact experimental confirmation accepted");
+        check(!VolteManagerLogic.isExperimentalConfirmationValid("yes"),
+                "Weak experimental confirmation rejected");
+        for (String fw : new String[]{"AAV985", "AAW068", "AAQ280", "AAQ281"}) {
+            check(fw.equals(VolteManagerLogic.extractPrivFirmwareBuildId("build_id:" + fw)),
+                    "Priv firmware build_id extracted: " + fw);
+            check(VolteManagerLogic.isPrivExperimentalBasebandCompatible("6.2.c2-00011-M8994FAAAANAZM-1", "build_id:" + fw),
+                    "Offline-audited Priv baseband recognized as experimental: " + fw);
+            check(!VolteManagerLogic.isPrivBasebandCompatible("6.2.c2-00011-M8994FAAAANAZM-1", "build_id:" + fw),
+                    "Offline-audited Priv baseband stays separate from verified AAQ289: " + fw);
+        }
+        check(!VolteManagerLogic.isPrivExperimentalBasebandCompatible("6.2.c2-00011-M8994FAAAANAZM-1", "build_id:AAA111"),
+                "Unaudited Priv firmware AAA111 rejected even for experimental route");
+        for (String expDev : new String[]{"oslo", "wichita", "keian", "wseries", "windermere"}) {
+            check(!VolteManagerLogic.isRootOperationAllowed("deploy", "Passport", expDev, 30, false, false),
+                    "Experimental Passport deploy stays fail-closed without opt-in: " + expDev);
+            check(VolteManagerLogic.isRootOperationAllowed("deploy", "Passport", expDev, 30, false, true),
+                    "Experimental Passport deploy allowed with explicit opt-in: " + expDev);
+            check(VolteManagerLogic.isRootOperationAllowed("upgrade", "Passport", expDev, 32, false, true),
+                    "Experimental Passport zero-EFS upgrade allowed on API 32: " + expDev);
+        }
+        check(!VolteManagerLogic.isRootOperationAllowed("deploy", "OnePlus", "bacon", 30, false, true),
+                "Non-Passport device stays hard-blocked even with experimental opt-in");
+        String expPassportSh = VolteManagerLogic.buildRootDeployScript("/tmp/st", "/tmp/bk", true);
+        check(expPassportSh.contains("oslo|wichita|keian|wseries|windermere")
+                && expPassportSh.contains("modemst1 modemst2 fsg")
+                && expPassportSh.contains("RAW_EFS_BACKUP_OK")
+                && expPassportSh.indexOf("RAW_EFS_BACKUP_OK") < expPassportSh.indexOf("--provision-stage6a"),
+                "Experimental Passport deploy script takes raw EFS backup BEFORE provisioning");
+        check(privDeploySh.contains("ERR_EXPERIMENTAL_PRIV_FIRMWARE_BUILD_ID"),
+                "Default Priv deploy script distinguishes offline-audited experimental firmware IDs");
+        String expPrivSh = VolteManagerLogic.buildVeniceRootDeployScript("/tmp/st", "/tmp/bk", true);
+        check(expPrivSh.contains("AAQ289|AAV985|AAW068|AAQ280|AAQ281")
+                && expPrivSh.contains("modemst1 modemst2 fsg fsc")
+                && expPrivSh.contains("RAW_EFS_BACKUP_OK")
+                && expPrivSh.indexOf("RAW_EFS_BACKUP_OK") < expPrivSh.indexOf("--create-ims-profile"),
+                "Experimental Priv deploy script takes raw EFS backup BEFORE WDS/EFS provisioning");
 
         // 9b. v2.0.1-r1 helpers: system-preinstalled detection, short version label, zero-EFS restore-rom-ims script
         check(VolteManagerLogic.isSystemPreinstalledPackagePath("/system_ext/priv-app/Qcom32VolteIms/Qcom32VolteIms.apk"),

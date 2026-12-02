@@ -574,6 +574,7 @@ def validate_profile_dict(prof: dict[str, Any]) -> list[str]:
         for opt_list_key in (
             "verified_baseband_tokens",
             "verified_firmware_build_ids",
+            "experimental_offline_audited_firmware_build_ids",
             "unverified_legacy_firmware_prefixes",
             "conflicting_init_services",
         ):
@@ -619,24 +620,37 @@ def assess_legacy_ims_daemon_conflict(props: dict[str, str]) -> list[str]:
     return hits
 
 
+PRIV_VERIFIED_FIRMWARE_BUILD_IDS: tuple[str, ...] = ("AAQ289",)
+PRIV_EXPERIMENTAL_FIRMWARE_BUILD_IDS: tuple[str, ...] = ("AAV985", "AAW068", "AAQ280", "AAQ281")
+
+
 def assess_priv_baseband(
     baseband: str,
     fw_build_id: str = "",
     *,
     require_firmware_id: bool = True,
+    allow_experimental_firmware_id: bool = False,
 ) -> tuple[bool, str]:
     bb = (baseband or "").strip()
     bb_u = bb.upper()
     fw = (fw_build_id or "").strip()
+    fw_u = fw.upper()
     if not bb:
         return False, "`gsm.version.baseband` is empty on Priv."
     if "M8994FAAAANAZM" not in bb_u and "BO.2.6" not in bb_u:
         return False, f"Priv baseband `{bb}` does not match verified `MPSS.BO.2.6 / M8994FAAAANAZM`."
     if not fw and not require_firmware_id:
         return True, "BASEBAND_PROP_OK_PENDING_ROOT_AAQ289_CHECK"
-    if fw.upper() != "AAQ289":
-        return False, f"Priv firmware build_id `{fw or 'unknown'}` is unverified; `AAQ289` is required."
-    return True, "OK"
+    if fw_u in PRIV_VERIFIED_FIRMWARE_BUILD_IDS:
+        return True, "OK"
+    if fw_u in PRIV_EXPERIMENTAL_FIRMWARE_BUILD_IDS:
+        if allow_experimental_firmware_id:
+            return True, f"EXPERIMENTAL_PRIV_BASEBAND_OPT_IN:{fw_u}"
+        return (
+            False,
+            f"EXPERIMENTAL_PRIV_BASEBAND_OFFLINE_AUDITED:{fw_u} — Priv MPSS.BO.2.6.2.C2 firmware `{fw_u}` passed 2026-12-02 offline binary comparison (identical embedded SW_DEFAULT/HW_DEFAULT MCFG vs AAQ289) but is NOT yet live-verified on hardware. Do NOT downgrade to AAQ289; use explicit `--experimental-priv-baseband` + typed confirmation (auto-backs up raw EFS partitions off-device first).",
+        )
+    return False, f"Priv firmware build_id `{fw or 'unknown'}` is unaudited; `AAQ289` is live-verified (offline-audited experimental: {', '.join(PRIV_EXPERIMENTAL_FIRMWARE_BUILD_IDS)})."
 
 
 def assess_passport_baseband(
@@ -899,6 +913,21 @@ def classify_device_props(
                 require_firmware_id=not unrooted_without_fw,
             )
             if not bb_ok:
+                if bb_msg.startswith("EXPERIMENTAL_PRIV_BASEBAND_OFFLINE_AUDITED:"):
+                    return {
+                        "route": "EXPERIMENTAL_PRIV_BASEBAND_OFFLINE_AUDITED",
+                        "reason": bb_msg,
+                        "matched_profile": matched_prof["profile_id"],
+                        "catalog_family": fam["family_id"] if fam else None,
+                        "rom_signature": rom_sig,
+                        "warnings": warnings + [
+                            "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE: automatic off-device raw EFS partition backup (`modemst1`/`modemst2`/`fsg`/`fsc`) runs before any EFS write."
+                        ],
+                        "recommended_commands": [
+                            "python3 cli/volte_ctl.py backup-efs",
+                            "python3 cli/volte_ctl.py deploy --experimental-priv-baseband",
+                        ],
+                    }
                 return {
                     "route": "NEEDS_COMPATIBLE_BASEBAND",
                     "reason": bb_msg,
@@ -1767,6 +1796,18 @@ def cmd_self_test(repo_root: Path) -> int:
     assert d_priv_healthy["route"] == "ALREADY_ACTIVE_HEALTHY"
     d_priv_bad_fw = classify_device_props({**priv_props, "firmware_build_id": "AAA111"}, profiles)
     assert d_priv_bad_fw["route"] == "NEEDS_COMPATIBLE_BASEBAND"
+    for exp_fw, exp_bb in (
+        ("AAV985", "6.2.c2-00011-M8994FAAAANAZM-1.96809.1.98116.1"),
+        ("AAW068", "6.2.c2-00007-M8994FAAAANAZM-1.88616.1.97840.1"),
+        ("AAQ280", "6.2.c2-00007-M8994FAAAANAZM-1.88616.1.97840.1"),
+        ("AAQ281", "6.2.c2-00011-M8994FAAAANAZM-1.96809.1.98116.1"),
+    ):
+        d_priv_exp = classify_device_props(
+            {**priv_props, "gsm.version.baseband": exp_bb, "firmware_build_id": exp_fw},
+            profiles,
+        )
+        assert d_priv_exp["route"] == "EXPERIMENTAL_PRIV_BASEBAND_OFFLINE_AUDITED", d_priv_exp
+        assert "python3 cli/volte_ctl.py deploy --experimental-priv-baseband" in d_priv_exp["recommended_commands"]
     assert len(search_catalog("venice")) == 1
 
     # 13. v2.0.4-r1 regressions: Priv SDK 31/32 routing, preflight order before ROM-bundled guard,

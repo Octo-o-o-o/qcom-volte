@@ -90,10 +90,15 @@ public final class RilImsWire {
     public static final int RADIO_TECH_IWLAN = 18;
     public static final int RADIO_TECH_WIFI = 19;
 
-    // imsIF.proto RadioStateChanged
+    // imsIF.proto RadioStateChanged (verified from Passport libril-qc-qmi-1.so 0x56d960 & Priv 0x2967d0+0x1dc)
     public static final int RADIO_STATE_OFF = 0;
     public static final int RADIO_STATE_UNAVAILABLE = 1;
-    public static final int RADIO_STATE_ON = 2;
+    public static final int RADIO_STATE_ON = 10;
+    public static final int RADIO_STATE_ON_ALT = 2;
+
+    public static boolean isRadioStateOn(int radioState) {
+        return radioState == RADIO_STATE_ON || radioState == RADIO_STATE_ON_ALT;
+    }
 
     // imsIF.proto CallFailCause selected constants
     public static final int CALL_FAIL_UNOBTAINABLE_NUMBER = 1;

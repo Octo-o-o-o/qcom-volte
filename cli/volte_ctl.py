@@ -69,7 +69,7 @@ REMOTE_TMP_PROVISIONER = "/data/local/tmp/pp_regconfig_provision_v6"
 REMOTE_TMP_VENICE_PROVISIONER = "/data/local/tmp/venice_efs_provision_arm64"
 REMOTE_TMP_VENICE_QMI_CTL = "/data/local/tmp/venice_qmi_ctl_arm64"
 PROFILE_VENICE_ID = "blackberry-priv-venice"
-EXPECTED_VERSION = "2.14-qcom32-volte"
+EXPECTED_VERSION = "2.15-qcom32-volte"
 TARGET_IMS_SHORT = EXPECTED_VERSION.split("-", 1)[0]
 
 PII_REDACT_RE = re.compile(r"\b\d{11,20}\b")
@@ -225,6 +225,12 @@ def authorize_device_operation(
         if unverified:
             raise RuntimeError(EXPERIMENTAL_BANNER + "\nBaseband write refused: both --experimental-unverified-edition and typed confirmation (or --i-understand-unverified-baseband-write) are required.")
         raise RuntimeError("Baseband write refused: no verified Passport or Priv profile matches this device.")
+    if operation in ("upgrade", "install-manager"):
+        if verified or (unverified and experimental):
+            return
+        if unverified:
+            raise RuntimeError(EXPERIMENTAL_BANNER + "\nThis edition is read-only by default; pass --experimental-unverified-edition for zero-EFS APK upgrade/manager install, or use status / inspect-device / rollback.")
+        raise RuntimeError(f"Operation `{operation}` refused: this device does not match a recognized BlackBerry Passport or Priv profile on Android 11 / 12.")
     if unverified:
         raise RuntimeError(EXPERIMENTAL_BANNER + "\nThis edition is read-only; use status or inspect-device. Rollback remains available.")
 
@@ -654,6 +660,17 @@ class VoltePollTimeoutError(RuntimeError):
         self.last_status = last_status
 
 
+class ExperimentalPrivBasebandError(RuntimeError):
+    """Raised when Priv runs an offline-audited MPSS.BO.2.6.2.C2 firmware (AAV985/AAW068/AAQ280/AAQ281)
+    without explicit dual-confirmation experimental opt-in. Always guarantees ZERO EFS items modified."""
+
+    def __init__(self, message: str, *, baseband: str, firmware_build_id: str, reason: str):
+        super().__init__(message)
+        self.baseband = baseband
+        self.firmware_build_id = firmware_build_id
+        self.reason = reason
+
+
 def verify_device_identity(adb: AdbClient, require_verified_efs_profile: bool = True) -> dict[str, object]:
     brand = adb.shell("getprop ro.product.brand", check=False).strip()
     device = adb.shell("getprop ro.product.device").strip()
@@ -755,7 +772,177 @@ def is_priv_venice_identity(ident: dict[str, object]) -> bool:
     return str(ident.get("matched_profile") or "") == PROFILE_VENICE_ID
 
 
-def validate_passport_deploy_environment(adb: AdbClient, ident: dict[str, object]) -> dict[str, str]:
+EFS_BACKUP_BY_NAME_DIRS: tuple[str, ...] = (
+    "/dev/block/bootdevice/by-name",
+    "/dev/block/platform/f9824900.sdhci/by-name",
+    "/dev/block/platform/msm_sdcc.1/by-name",
+)
+PRIV_REQUIRED_EFS_PARTITIONS: tuple[str, ...] = ("modemst1", "modemst2", "fsg", "fsc")
+PRIV_OPTIONAL_EFS_PARTITIONS: tuple[str, ...] = ("nvuser", "perm", "boardid", "prdid", "blog")
+PASSPORT_REQUIRED_EFS_PARTITIONS: tuple[str, ...] = ("modemst1", "modemst2", "fsg")
+PASSPORT_OPTIONAL_EFS_PARTITIONS: tuple[str, ...] = ("fsc",)
+
+
+def _parse_by_name_listing(ls_text: str) -> set[str]:
+    names: set[str] = set()
+    for line in (ls_text or "").splitlines():
+        parts = line.strip().split()
+        if not parts:
+            continue
+        if "->" in parts:
+            idx = parts.index("->")
+            if idx >= 1:
+                names.add(parts[idx - 1])
+        else:
+            cand = parts[-1]
+            if cand not in (".", "..") and not cand.startswith("total"):
+                names.add(cand)
+    return names
+
+
+def backup_raw_efs_partitions(
+    adb: AdbClient,
+    backup_dir: Path,
+    *,
+    is_priv: bool,
+    on_progress: Callable[[str], None] | None = None,
+) -> dict[str, object]:
+    """Pull verified off-device raw EFS/NVRAM partition images under UID 0 (100% read-only on device partitions)."""
+    def step(msg: str) -> None:
+        if on_progress:
+            on_progress(msg)
+
+    by_name_dir: str | None = None
+    discovered: set[str] = set()
+    for cand_dir in EFS_BACKUP_BY_NAME_DIRS:
+        out = adb.shell(f"ls -la {cand_dir} 2>/dev/null || true", timeout=15, check=False)
+        names = _parse_by_name_listing(out)
+        if "modemst1" in names and "modemst2" in names:
+            by_name_dir = cand_dir
+            discovered = names
+            break
+    if by_name_dir is None:
+        raise RuntimeError(
+            "Refusing EFS write (ZERO EFS items modified): could not locate modemst1/modemst2 under "
+            f"{', '.join(EFS_BACKUP_BY_NAME_DIRS)} for mandatory off-device raw EFS partition backup."
+        )
+
+    req_parts = PRIV_REQUIRED_EFS_PARTITIONS if is_priv else PASSPORT_REQUIRED_EFS_PARTITIONS
+    opt_parts = PRIV_OPTIONAL_EFS_PARTITIONS if is_priv else PASSPORT_OPTIONAL_EFS_PARTITIONS
+    missing_req = [p for p in req_parts if p not in discovered]
+    if missing_req:
+        raise RuntimeError(
+            f"Refusing EFS write (ZERO EFS items modified): required EFS partition(s) {missing_req} missing in {by_name_dir}."
+        )
+
+    targets = list(req_parts) + [p for p in opt_parts if p in discovered]
+    part_dir = backup_dir / "efs-partition-backups"
+    part_dir.mkdir(parents=True, exist_ok=True)
+    step(f"Backing up raw EFS partitions ({', '.join(targets)}) off-device to {part_dir}...")
+
+    records: list[dict[str, object]] = []
+    for pname in targets:
+        dev_path = f"{by_name_dir}/{pname}"
+        remote_tmp = f"/data/local/tmp/qcom_volte_bk_{pname}.img"
+        local_img = part_dir / f"{pname}.img"
+        try:
+            dd_out = adb.shell(
+                f"dd if='{dev_path}' of='{remote_tmp}' bs=65536 2>&1 && sha256sum '{remote_tmp}'",
+                timeout=60,
+                check=False,
+            )
+            sha_m = re.search(r"\b([0-9a-fA-F]{64})\b", dd_out)
+            if not sha_m:
+                if pname in req_parts:
+                    raise RuntimeError(
+                        f"Refusing EFS write (ZERO EFS items modified): failed to dump/hash required EFS partition `{pname}`: {sanitize_text(dd_out.strip())}"
+                    )
+                continue
+            dev_sha = sha_m.group(1).lower()
+            pull_proc = adb.run(["pull", remote_tmp, str(local_img)], timeout=60, check=False)
+            if getattr(pull_proc, "returncode", 0) != 0:
+                if pname in req_parts:
+                    err_detail = (getattr(pull_proc, "stderr", "") or getattr(pull_proc, "stdout", "")).strip()
+                    raise RuntimeError(
+                        f"Refusing EFS write (ZERO EFS items modified): adb pull failed for required EFS partition `{pname}`: {sanitize_text(err_detail)}"
+                    )
+                continue
+            if not local_img.is_file() or local_img.stat().st_size == 0:
+                if pname in req_parts:
+                    raise RuntimeError(
+                        f"Refusing EFS write (ZERO EFS items modified): pulled EFS partition `{pname}` is missing or empty."
+                    )
+                continue
+            host_sha = sha256_bytes(local_img.read_bytes())
+            if host_sha != dev_sha:
+                if pname in req_parts:
+                    raise RuntimeError(
+                        f"Refusing EFS write (ZERO EFS items modified): SHA-256 mismatch while backing up required EFS partition `{pname}` "
+                        f"(device={dev_sha[:16]}..., host={host_sha[:16]}...)."
+                    )
+                continue
+            records.append({
+                "partition": pname,
+                "device_node": dev_path,
+                "file": f"{pname}.img",
+                "bytes": local_img.stat().st_size,
+                "sha256": host_sha,
+                "required": pname in req_parts,
+            })
+        finally:
+            adb.shell(f"rm -f '{remote_tmp}'", timeout=15, check=False)
+
+    backed_names = {str(r["partition"]) for r in records}
+    missing_after = [p for p in req_parts if p not in backed_names]
+    if missing_after:
+        raise RuntimeError(
+            f"Refusing EFS write (ZERO EFS items modified): required EFS partition backup incomplete ({missing_after})."
+        )
+
+    manifest = {
+        "backup_kind": "raw_efs_partitions_off_device",
+        "created_at": dt.datetime.now(dt.timezone.utc).astimezone().isoformat(),
+        "by_name_dir": by_name_dir,
+        "backup_dir": str(part_dir),
+        "partitions_count": len(records),
+        "partitions": records,
+        "restore_note": "Keep this folder off-device. Restorable via TWRP/Recovery or rooted dd if ever needed; never flash another unit's EFS partitions.",
+    }
+    (part_dir / "MANIFEST.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    step(f"Verified off-device raw EFS backup complete ({len(records)} partitions, SHA-256 matched): {part_dir}")
+    return manifest
+
+
+def run_backup_efs_flow(
+    adb: AdbClient,
+    on_progress: Callable[[str], None] | None = None,
+    backup_root: Path | None = None,
+) -> dict[str, object]:
+    """Standalone read-only command to enable ADB Root and back up raw EFS partitions off-device."""
+    if on_progress:
+        on_progress("Enabling ADB Root (UID 0) for read-only raw EFS partition backup...")
+    adb.ensure_root()
+    ident = verify_device_identity(adb, require_verified_efs_profile=False)
+    is_priv = is_priv_venice_identity(ident)
+    root_dir = backup_root if backup_root is not None else persistent_backup_root()
+    backup_dir = root_dir / ("volte-ctl-efs-backup-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    manifest = backup_raw_efs_partitions(adb, backup_dir, is_priv=is_priv, on_progress=on_progress)
+    return {
+        "efs_backup": "COMPLETE",
+        "efs_writes": 0,
+        "identity": ident,
+        **manifest,
+    }
+
+
+def validate_passport_deploy_environment(
+    adb: AdbClient,
+    ident: dict[str, object],
+    *,
+    experimental_priv_baseband: bool = False,
+    acknowledged_unverified_write: bool = False,
+) -> dict[str, object]:
     """Pre-flight ROM & baseband safety guard executed BEFORE any modem EFS write on Passport or Priv."""
     if is_priv_venice_identity(ident):
         fw_raw = sanitize_text(
@@ -768,16 +955,42 @@ def validate_passport_deploy_environment(adb: AdbClient, ident: dict[str, object
         )
         fw_build_id = device_readiness.extract_firmware_build_id(fw_raw)
         baseband = str(ident.get("baseband") or "")
-        bb_check = device_readiness.assess_priv_baseband(baseband, fw_build_id)
+        allow_exp = bool(experimental_priv_baseband and acknowledged_unverified_write)
+        bb_check = device_readiness.assess_priv_baseband(
+            baseband,
+            fw_build_id,
+            allow_experimental_firmware_id=allow_exp,
+        )
         if not bb_check["compatible"]:
+            if bb_check.get("experimental_priv_firmware"):
+                raise ExperimentalPrivBasebandError(
+                    f"{EXPERIMENTAL_BANNER}\n"
+                    f"Refusing EFS write (ZERO EFS items modified): offline-audited Priv MPSS.BO.2.6.2.C2 baseband "
+                    f"(gsm.version.baseband={baseband!r}, firmware_build_id={fw_build_id!r}, reason={bb_check['reason']}) "
+                    "is NOT yet live-verified on real hardware (only `AAQ289` is live-verified). "
+                    "2026-12-02 offline binary comparison confirmed identical embedded SW_DEFAULT/HW_DEFAULT MCFG and core VoLTE subsystems vs AAQ289 "
+                    "— you do NOT need to downgrade to AAQ289. To opt in experimentally (with automatic off-device raw EFS partition backup first), "
+                    "re-run with `--experimental-priv-baseband` and typed confirmation (`--i-understand-unverified-baseband-write` for non-interactive use). / "
+                    f"已安全拦截（未改动任何基带 EFS 项）：检测到 Priv 同分支基带 ({baseband or '未知'} / {fw_build_id})，"
+                    "该版本已完成离线镜像比对（内置 MCFG 与已实测 AAQ289 一致），无需降刷 AAQ289，但尚未在真机实测；"
+                    "请通过实验入口并完成机外 EFS 原始分区自动备份与二次输入确认后再测试。",
+                    baseband=baseband,
+                    firmware_build_id=fw_build_id,
+                    reason=str(bb_check["reason"]),
+                )
             raise RuntimeError(
                 f"Refusing EFS write (ZERO EFS items modified): incompatible Priv baseband "
                 f"(gsm.version.baseband={baseband!r}, firmware_build_id={fw_build_id!r}, reason={bb_check['reason']}). "
-                "BlackBerry Priv (`venice` / `MSM8992`) VoLTE requires stock `AAQ289` (`MPSS.BO.2.6` / `M8994FAAAANAZM`) modem firmware. / "
+                "BlackBerry Priv (`venice` / `MSM8992`) VoLTE requires stock `AAQ289` (`MPSS.BO.2.6` / `M8994FAAAANAZM`) modem firmware "
+                "(offline-audited experimental builds: AAV985 / AAW068 / AAQ280 / AAQ281). / "
                 f"已安全拦截（未改动任何基带 EFS 项）：当前 Priv 基带版本 ({baseband or '未知'} / {fw_build_id or '无容器标识'}) 不兼容，"
-                "需原厂 `AAQ289` (`MPSS.BO.2.6`) 基带镜像后再激活 VoLTE。"
+                "需原厂 `AAQ289`（或已完成离线审计的实验版本 AAV985 / AAW068 / AAQ280 / AAQ281）基带后再激活 VoLTE。"
             )
-        return {"baseband": baseband, "firmware_build_id": fw_build_id}
+        return {
+            "baseband": baseband,
+            "firmware_build_id": fw_build_id,
+            "experimental_priv_firmware": bool(bb_check.get("experimental_priv_firmware")),
+        }
 
     legacy_svcs = ident.get("legacy_ims_daemons")
     sys_props = ident.get("legacy_sys_ims_props")
@@ -1024,14 +1237,15 @@ def cmd_self_test(out_json: str | None = None) -> int:
                 raise AssertionError("experimental edition unexpectedly writable")
             except RuntimeError:
                 pass
+            authorize_device_operation(identity, op, experimental=True)
     verified = {"verified_efs_profile": True, "experimental_unverified_edition": False}
     authorize_device_operation(verified, "deploy")
     authorize_device_operation(verified, "rollback")
-    for op in ("deploy", "rollback"):
+    for op in ("deploy", "rollback", "upgrade", "install-manager"):
         try:
             authorize_device_operation({"verified_efs_profile": False, "experimental_unverified_edition": False}, op,
                                        experimental=True, acknowledged=True)
-            raise AssertionError("non-Passport EFS write unexpectedly allowed")
+            raise AssertionError("non-Passport operation unexpectedly allowed")
         except RuntimeError:
             pass
     assert not confirm_experimental_write(False, True, is_tty=True)
@@ -1160,11 +1374,25 @@ def cmd_self_test(out_json: str | None = None) -> int:
     # Offline mock-ADB safety tests: pre-flight ROM/baseband guards, post-reboot radio-loss auto-rollback,
     # non-destructive IMS timeout when SIM remains LOADED, and hardened rollback when radio is wedged.
     class _SimPassportAdb(AdbClient):
-        def __init__(self, props: dict[str, str], fw_contents: str = "build_id:AAB982", post_reboot_sim: str = "LOADED"):
+        def __init__(
+            self,
+            props: dict[str, str],
+            fw_contents: str = "build_id:AAB982",
+            post_reboot_sim: str = "LOADED",
+            *,
+            fail_backup: bool = False,
+        ):
             super().__init__("mock-adb", "MOCKSERIAL")
             self.props = dict(props)
             self.fw_contents = fw_contents
             self.post_reboot_sim = post_reboot_sim
+            self.fail_backup = fail_backup
+            self._part_blobs = {
+                "modemst1": b"PP_MODEMST1" * 64,
+                "modemst2": b"PP_MODEMST2" * 64,
+                "fsg": b"PP_FSG" * 64,
+                "fsc": b"PP_FSC" * 16,
+            }
             self.commands: list[str] = []
             self.reboots = 0
 
@@ -1172,6 +1400,14 @@ def cmd_self_test(out_json: str | None = None) -> int:
             self.commands.append("ensure_root")
 
         def run(self, args: list[str], timeout: int = 60, check: bool = True) -> subprocess.CompletedProcess[str]:
+            if args and args[0] == "pull" and len(args) >= 3:
+                remote, local = args[1], args[2]
+                self.commands.append(f"run:pull:{remote}")
+                for pname, blob in self._part_blobs.items():
+                    if remote.endswith(f"qcom_volte_bk_{pname}.img"):
+                        Path(local).write_bytes(blob)
+                        return subprocess.CompletedProcess(["adb", *args], 0, stdout="1 file pulled\n", stderr="")
+                return subprocess.CompletedProcess(["adb", *args], 1, stdout="", stderr="missing")
             joined = " ".join(args)
             self.commands.append(f"run:{joined}")
             return subprocess.CompletedProcess(["adb", *args], 0, stdout="Success\n", stderr="")
@@ -1194,6 +1430,20 @@ def cmd_self_test(out_json: str | None = None) -> int:
 
         def shell(self, cmd: str, timeout: int = 60, check: bool = True) -> str:
             self.commands.append(f"shell:{cmd}")
+            if "ls -la /dev/block/bootdevice/by-name" in cmd:
+                if self.fail_backup:
+                    return ""
+                return "\n".join(
+                    f"lrwxrwxrwx 1 root root 20 {p} -> /dev/block/mmcblk0p{i}"
+                    for i, p in enumerate(self._part_blobs, start=10)
+                ) + "\n"
+            if cmd.startswith("dd if='") and "sha256sum" in cmd:
+                if self.fail_backup:
+                    return "dd: permission denied\n"
+                for pname, blob in self._part_blobs.items():
+                    if f"/{pname}'" in cmd:
+                        return f"1+0 records in\n{sha256_bytes(blob)}  /data/local/tmp/qcom_volte_bk_{pname}.img\n"
+                return ""
             if cmd == "getenforce":
                 return self.props.get("selinux", "Enforcing")
             if cmd == "cat /proc/sys/kernel/random/boot_id":
@@ -1343,6 +1593,18 @@ def cmd_self_test(out_json: str | None = None) -> int:
                 raise AssertionError("Experimental opt-ins bypassed legacy daemon preflight")
             assert not any("run:push" in c or "--provision-stage6a" in c for c in adb_oslo_conflict.commands)
 
+        adb_oslo_bkfail = _SimPassportAdb(oslo_props, fail_backup=True)
+        oslo_bkfail_blocked = False
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                run_deploy_flow(adb_oslo_bkfail, fake_apk, fake_prov,
+                                experimental_unverified_edition=True, acknowledged_unverified_write=True,
+                                backup_root=td_path)
+        except RuntimeError as exc:
+            oslo_bkfail_blocked = "ZERO EFS items modified" in str(exc)
+        assert oslo_bkfail_blocked is True
+        assert not any("run:push" in c or "--provision-stage6a" in c for c in adb_oslo_bkfail.commands)
+
         adb_oslo_good = _SimPassportAdb(oslo_props)
         with patch.object(this_module, "poll_until_volte_ready", return_value={"volte_stack_healthy": True}), \
              contextlib.redirect_stderr(io.StringIO()):
@@ -1350,8 +1612,15 @@ def cmd_self_test(out_json: str | None = None) -> int:
                                     experimental_unverified_edition=True, acknowledged_unverified_write=True,
                                     backup_root=td_path)
         assert ready["verified_firmware_build_id"] == "AAB982"
-        assert "not a restorable" in str(ready["backup_limitation"])
-        assert any("--provision-stage6a" in c for c in adb_oslo_good.commands)
+        assert ready["experimental_unverified_edition"] is True
+        assert "Raw EFS partition backup" in str(ready["backup_limitation"])
+        oslo_bk_manifest_p = Path(str(ready["efs_partition_backup_directory"])) / "MANIFEST.json"
+        assert oslo_bk_manifest_p.is_file()
+        oslo_bk_manifest = json.loads(oslo_bk_manifest_p.read_text(encoding="utf-8"))
+        assert {"modemst1", "modemst2", "fsg"}.issubset({p["partition"] for p in oslo_bk_manifest["partitions"]})
+        oslo_pull_idx = next((i for i, c in enumerate(adb_oslo_good.commands) if c.startswith("run:pull:")), -1)
+        oslo_prov_idx = next((i for i, c in enumerate(adb_oslo_good.commands) if "--provision-stage6a" in c), -1)
+        assert oslo_pull_idx >= 0 and oslo_prov_idx > oslo_pull_idx
 
         adb_oslo_missing_fw = _SimPassportAdb(oslo_props, fw_contents="")
         try:
@@ -1706,6 +1975,154 @@ def cmd_self_test(out_json: str | None = None) -> int:
         assert "AAQ289" in str(priv_down_status.get("recovery_hint", ""))
         assert "AAB982" not in str(priv_down_status.get("recovery_hint", ""))
 
+        # h6. Offline-audited Priv MPSS.BO.2.6.2.C2 basebands (AAV985/AAW068/AAQ280/AAQ281):
+        #     fail-closed by default, mandatory raw EFS partition backup before experimental write,
+        #     unaudited build_id AAA111 stays hard-blocked even with experimental opt-in.
+        class _SimPrivBackupAdb(_SimPrivAdb):
+            def __init__(self, props: dict[str, str], fw_contents: str, *, fail_backup: bool = False):
+                super().__init__(props, fw_contents=fw_contents)
+                self.fail_backup = fail_backup
+                self.remote_blobs: dict[str, bytes] = {}
+
+            def run(self, args: list[str], timeout: int = 30, check: bool = True) -> str:
+                if args and args[0] == "pull" and len(args) == 3:
+                    remote_p, local_p = args[1], args[2]
+                    self.commands.append(f"run:pull:{remote_p}")
+                    blob = self.remote_blobs.get(remote_p, b"")
+                    if blob:
+                        Path(local_p).write_bytes(blob)
+                    return "1 file pulled\n"
+                return super().run(args, timeout=timeout, check=check)
+
+            def shell(self, cmd: str, timeout: int = 60, check: bool = True) -> str:
+                if cmd.startswith("ls -la /dev/block/bootdevice/by-name"):
+                    self.commands.append(f"shell:{cmd}")
+                    if self.fail_backup:
+                        return ""
+                    return (
+                        "lrwxrwxrwx 1 root root 21 modemst1 -> /dev/block/mmcblk0p19\n"
+                        "lrwxrwxrwx 1 root root 21 modemst2 -> /dev/block/mmcblk0p20\n"
+                        "lrwxrwxrwx 1 root root 20 fsg -> /dev/block/mmcblk0p5\n"
+                        "lrwxrwxrwx 1 root root 21 fsc -> /dev/block/mmcblk0p21\n"
+                        "lrwxrwxrwx 1 root root 21 nvuser -> /dev/block/mmcblk0p23\n"
+                    )
+                if cmd.startswith("dd if='/dev/block/bootdevice/by-name/"):
+                    self.commands.append(f"shell:{cmd}")
+                    m_in = re.search(r"by-name/([a-z0-9_]+)'", cmd)
+                    m_out = re.search(r"of='([^']+)'", cmd)
+                    assert m_in and m_out
+                    pname, rtmp = m_in.group(1), m_out.group(1)
+                    blob = f"RAW_EFS_BACKUP_{pname}".encode("utf-8")
+                    self.remote_blobs[rtmp] = blob
+                    return f"1+0 records out\n{sha256_bytes(blob)}  {rtmp}\n"
+                return super().shell(cmd, timeout=timeout, check=check)
+
+        priv_aav985_props = dict(base_priv_props)
+        priv_aav985_props["gsm.version.baseband"] = "6.2.c2-00011-M8994FAAAANAZM-1.96809.1.98116.1"
+        adb_aav_default = _SimPrivBackupAdb(priv_aav985_props, fw_contents="build_id:AAV985")
+        raised_exp_err = False
+        try:
+            run_deploy_flow(
+                adb_aav_default, fake_apk, fake_venice_prov,
+                qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
+            )
+        except ExperimentalPrivBasebandError as exc:
+            raised_exp_err = (
+                exc.firmware_build_id == "AAV985"
+                and "ZERO EFS items modified" in str(exc)
+                and "--experimental-priv-baseband" in str(exc)
+            )
+        assert raised_exp_err is True and not any("run:push" in c for c in adb_aav_default.commands)
+
+        # Without second acknowledgement, experimental_priv_baseband alone still refuses with ZERO writes
+        adb_aav_noack = _SimPrivBackupAdb(priv_aav985_props, fw_contents="build_id:AAV985")
+        refused_noack = False
+        try:
+            run_deploy_flow(
+                adb_aav_noack, fake_apk, fake_venice_prov,
+                qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
+                experimental_priv_baseband=True, acknowledged_unverified_write=False,
+            )
+        except ExperimentalPrivBasebandError:
+            refused_noack = True
+        assert refused_noack is True and not any("run:push" in c for c in adb_aav_noack.commands)
+
+        # If mandatory raw EFS partition backup fails, experimental deploy aborts with ZERO EFS writes
+        adb_aav_bkfail = _SimPrivBackupAdb(priv_aav985_props, fw_contents="build_id:AAV985", fail_backup=True)
+        aborted_bkfail = False
+        try:
+            run_deploy_flow(
+                adb_aav_bkfail, fake_apk, fake_venice_prov,
+                qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
+                experimental_priv_baseband=True, acknowledged_unverified_write=True,
+            )
+        except RuntimeError as exc:
+            aborted_bkfail = (not isinstance(exc, ExperimentalPrivBasebandError)) and "ZERO EFS items modified" in str(exc)
+        assert aborted_bkfail is True and not any("run:push" in c for c in adb_aav_bkfail.commands)
+
+        # With dual opt-in + healthy raw EFS backup, AAV985 backs up modemst1/modemst2/fsg/fsc BEFORE any modem write
+        adb_aav_ok = _SimPrivBackupAdb(priv_aav985_props, fw_contents="build_id:AAV985")
+        aav_res = run_deploy_flow(
+            adb_aav_ok, fake_apk, fake_venice_prov,
+            qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
+            experimental_priv_baseband=True, acknowledged_unverified_write=True,
+        )
+        assert aav_res["volte_stack_healthy"] is True
+        assert aav_res["experimental_priv_baseband"] is True
+        assert aav_res["verified_firmware_build_id"] == "AAV985"
+        bk_manifest_p = Path(str(aav_res["efs_partition_backup_directory"])) / "MANIFEST.json"
+        assert bk_manifest_p.is_file()
+        bk_manifest = json.loads(bk_manifest_p.read_text(encoding="utf-8"))
+        assert {"modemst1", "modemst2", "fsg", "fsc"}.issubset({p["partition"] for p in bk_manifest["partitions"]})
+        pull_idx = next((i for i, c in enumerate(adb_aav_ok.commands) if c.startswith("run:pull:")), -1)
+        wds_idx = next((i for i, c in enumerate(adb_aav_ok.commands) if "--create-ims-profile" in c), -1)
+        assert pull_idx >= 0 and wds_idx > pull_idx, f"expected raw EFS backup before WDS/EFS write: {adb_aav_ok.commands}"
+
+        # Verify AAW068 / AAQ280 / AAQ281 also fail-closed by default and succeed only with dual opt-in + raw EFS backup
+        for exp_fw, exp_bb in (
+            ("AAW068", "6.2.c2-00007-M8994FAAAANAZM-1.88616.1.97840.1"),
+            ("AAQ280", "6.2.c2-00007-M8994FAAAANAZM-1.88616.1.97840.1"),
+            ("AAQ281", "6.2.c2-00011-M8994FAAAANAZM-1.96809.1.98116.1"),
+        ):
+            p_map = dict(base_priv_props)
+            p_map["gsm.version.baseband"] = exp_bb
+            adb_blk = _SimPrivBackupAdb(p_map, fw_contents=f"build_id:{exp_fw}")
+            got_exp = False
+            try:
+                run_deploy_flow(
+                    adb_blk, fake_apk, fake_venice_prov,
+                    qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
+                )
+            except ExperimentalPrivBasebandError as exc:
+                got_exp = exc.firmware_build_id == exp_fw and "ZERO EFS items modified" in str(exc)
+            assert got_exp is True and not any("run:push" in c for c in adb_blk.commands)
+            adb_go = _SimPrivBackupAdb(p_map, fw_contents=f"build_id:{exp_fw}")
+            res_go = run_deploy_flow(
+                adb_go, fake_apk, fake_venice_prov,
+                qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
+                experimental_priv_baseband=True, acknowledged_unverified_write=True,
+            )
+            assert res_go["volte_stack_healthy"] is True and res_go["experimental_priv_baseband"] is True and res_go["verified_firmware_build_id"] == exp_fw
+
+        # Unaudited Priv build_id AAA111 stays hard-blocked (NOT ExperimentalPrivBasebandError) even with dual opt-in
+        adb_priv_unaudited = _SimPrivBackupAdb(priv_aav985_props, fw_contents="build_id:AAA111")
+        hard_blocked = False
+        try:
+            run_deploy_flow(
+                adb_priv_unaudited, fake_apk, fake_venice_prov,
+                qmi_ctl_path=fake_venice_qmi, poll_timeout_sec=5, poll_interval_sec=0.01, backup_root=td_path,
+                experimental_priv_baseband=True, acknowledged_unverified_write=True,
+            )
+        except RuntimeError as exc:
+            hard_blocked = (not isinstance(exc, ExperimentalPrivBasebandError)) and "ZERO EFS items modified" in str(exc)
+        assert hard_blocked is True and not any("run:push" in c for c in adb_priv_unaudited.commands)
+
+        # Standalone read-only backup-efs flow succeeds with zero EFS writes
+        adb_bk_only = _SimPrivBackupAdb(priv_aav985_props, fw_contents="build_id:AAV985")
+        bk_only_res = run_backup_efs_flow(adb_bk_only, backup_root=td_path)
+        assert bk_only_res["efs_backup"] == "COMPLETE" and bk_only_res["efs_writes"] == 0
+        assert bk_only_res["partitions_count"] == 5
+
         # i. v2.0.1-r1: ROM-integrated official org.octolab.qcom32ims detection, release-keys guard & zero-EFS restore-rom-ims
         assert is_system_apk_path("/system_ext/priv-app/Qcom32VolteIms/Qcom32VolteIms.apk") is True
         assert is_system_apk_path("/data/app/~~abc/org.octolab.qcom32ims/base.apk") is False
@@ -1713,6 +2130,7 @@ def cmd_self_test(out_json: str | None = None) -> int:
         assert format_short_ims_version("2.12-qcom32-volte") == "2.12"
         assert format_short_ims_version("2.13-qcom32-volte") == "2.13"
         assert format_short_ims_version("2.14-qcom32-volte") == "2.14"
+        assert format_short_ims_version("2.15-qcom32-volte") == "2.15"
         assert format_short_ims_version("2.10-passport-volte") == "2.10"
 
         class _SimRomOfficialAdb(_SimPassportAdb):
@@ -1842,6 +2260,7 @@ def run_deploy_flow(
     replace_rom_bundled_ims: bool = False,
     allow_custom_signed_apk: bool = False,
     qmi_ctl_path: Path | None = None,
+    experimental_priv_baseband: bool = False,
 ) -> dict[str, object]:
     def step(msg: str) -> None:
         if on_progress:
@@ -1890,7 +2309,18 @@ def run_deploy_flow(
     is_priv = is_priv_venice_identity(ident)
     resolved_prov, resolved_qmi = _resolve_and_validate_provisioner_pair(is_priv, prov_path, qmi_ctl_path)
     step("Checking ROM & baseband compatibility..." if is_priv else "Checking ROM legacy IMS daemons & Passport baseband compatibility...")
-    env_info = validate_passport_deploy_environment(adb, ident)
+    env_info = validate_passport_deploy_environment(
+        adb,
+        ident,
+        experimental_priv_baseband=experimental_priv_baseband,
+        acknowledged_unverified_write=acknowledged_unverified_write,
+    )
+    is_exp_priv_bb = bool(is_priv and env_info.get("experimental_priv_firmware"))
+    if is_exp_priv_bb:
+        step(
+            f"{EXPERIMENTAL_BANNER} — Proceeding with offline-audited Priv baseband "
+            f"{env_info['firmware_build_id']} ({env_info['baseband']}) after explicit confirmation."
+        )
 
     if not efs_only:
         step("Cleaning up any superseded legacy IMS package...")
@@ -1909,7 +2339,7 @@ def run_deploy_flow(
         )
         replace_state = disable_rom_bundled_ims_for_replace(adb, active_bundled)
         try:
-            adb.run(["install", "-r", str(apk_path)], timeout=60)
+            adb.run(["install", "-r", str(apk_path)], timeout=120)
             apk_installed_early = True
         except Exception as install_exc:
             restore_rom_bundled_ims_packages(
@@ -1924,9 +2354,16 @@ def run_deploy_flow(
     root_dir = backup_root if backup_root is not None else persistent_backup_root()
     backup_dir = root_dir / ("volte-ctl-deploy-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
     backup_dir.mkdir(parents=True, exist_ok=True)
+    raw_efs_backup: dict[str, object] | None = None
 
     if is_priv:
         assert resolved_qmi is not None
+        if is_exp_priv_bb:
+            step(
+                "Experimental Priv baseband safety gate: taking mandatory verified off-device raw EFS partition backup "
+                "(modemst1/modemst2/fsg/fsc) BEFORE any modem write..."
+            )
+            raw_efs_backup = backup_raw_efs_partitions(adb, backup_dir, is_priv=True, on_progress=step)
         try:
             step(f"Saving Priv EFS inspection log (not a restorable backup) to {backup_dir}...")
             adb.run(["push", str(resolved_prov), REMOTE_TMP_VENICE_PROVISIONER], timeout=30)
@@ -1947,6 +2384,12 @@ def run_deploy_flow(
         finally:
             adb.shell(f"rm -f {REMOTE_TMP_VENICE_PROVISIONER} {REMOTE_TMP_VENICE_QMI_CTL}", check=False)
     else:
+        if bool(ident.get("experimental_unverified_edition")):
+            step(
+                "Experimental Passport edition safety gate: taking mandatory verified off-device raw EFS partition backup "
+                "(modemst1/modemst2/fsg) BEFORE any modem write..."
+            )
+            raw_efs_backup = backup_raw_efs_partitions(adb, backup_dir, is_priv=False, on_progress=step)
         try:
             step(f"Saving EFS inspection log (not a restorable backup) to {backup_dir}...")
             adb.run(["push", str(resolved_prov), REMOTE_TMP_PROVISIONER], timeout=30)
@@ -1976,7 +2419,7 @@ def run_deploy_flow(
         assert apk_path is not None
         if not apk_installed_early:
             step(f"Installing Qcom32VolteIms.apk v{TARGET_IMS_SHORT} & applying persistent CarrierConfig...")
-            adb.run(["install", "-r", str(apk_path)], timeout=60)
+            adb.run(["install", "-r", str(apk_path)], timeout=120)
         else:
             step(f"Applying persistent CarrierConfig override for official Qcom32VolteIms.apk v{TARGET_IMS_SHORT}...")
         adb.shell(
@@ -2031,10 +2474,16 @@ def run_deploy_flow(
                 rb_kind = "SYMMETRIC"
                 req_en = "LineageOS 18.1 (`venice`) and stock BlackBerry Priv `AAQ289` (`MPSS.BO.2.6`) modem firmware"
                 req_zh = "LineageOS 18.1 与原厂 `AAQ289` (`MPSS.BO.2.6`) 基带镜像"
+                if raw_efs_backup is not None:
+                    req_en += f" (raw off-device EFS backup preserved at {raw_efs_backup['backup_dir']})"
+                    req_zh += f"（原始机外 EFS 分区备份已保存在 {raw_efs_backup['backup_dir']}）"
             else:
                 rb_kind = "FIXED"
                 req_en = "Enforcing LineageOS 18.1 (`lineage-18.1-20260129-UNOFFICIAL-wseries`) and BlackBerry Android `AAB982` `NON-HLOS.bin` baseband"
                 req_zh = "Enforcing 版 LineageOS 18.1 与 `AAB982` 基带镜像"
+                if raw_efs_backup is not None:
+                    req_en += f" (raw off-device EFS backup preserved at {raw_efs_backup['backup_dir']})"
+                    req_zh += f"（原始机外 EFS 分区备份已保存在 {raw_efs_backup['backup_dir']}）"
             raise RuntimeError(
                 "Post-reboot cellular radio/SIM became unavailable (gsm.sim.state='') on this ROM/baseband combination; "
                 f"AUTOMATIC {rb_kind} EFS ROLLBACK COMPLETED (observed post-rollback sim_state={restored_sim!r}); original values and signal recovery are not guaranteed. "
@@ -2050,7 +2499,20 @@ def run_deploy_flow(
         ready_status["disabled_rom_bundled_ims_packages"] = replace_state["disabled_packages"]
     ready_status["post_reboot_boot_id"] = new_boot
     ready_status["backup_directory"] = str(backup_dir)
-    ready_status["backup_limitation"] = "Inspection log and hashes only; not a restorable EFS backup."
+    if raw_efs_backup is not None:
+        if is_priv:
+            ready_status["experimental_priv_baseband"] = True
+        else:
+            ready_status["experimental_unverified_edition"] = True
+        ready_status["efs_partition_backup_directory"] = raw_efs_backup["backup_dir"]
+        ready_status["efs_partition_backup"] = raw_efs_backup
+        part_list = "modemst1/modemst2/fsg/fsc" if is_priv else "modemst1/modemst2/fsg"
+        ready_status["backup_limitation"] = (
+            f"Raw EFS partition backup ({part_list}) saved off-device with SHA-256 manifest; "
+            "the separate EFS inspection log contains hashes only."
+        )
+    else:
+        ready_status["backup_limitation"] = "Inspection log and hashes only; not a restorable EFS backup."
     ready_status["verified_firmware_build_id"] = env_info["firmware_build_id"]
     if apk_path is not None and not efs_only:
         ready_status["apk_sha256"] = sha256_bytes(apk_path.read_bytes())
@@ -2127,6 +2589,7 @@ def run_upgrade_apk_flow(
     replace_rom_bundled_ims: bool = False,
     allow_custom_signed_apk: bool = False,
     poll_timeout_sec: int = 35,
+    experimental_unverified_edition: bool = False,
 ) -> dict[str, object]:
     if on_progress:
         on_progress(
@@ -2139,6 +2602,7 @@ def run_upgrade_apk_flow(
     authorize_device_operation(
         ident,
         "upgrade",
+        experimental=experimental_unverified_edition,
         rom_bundled_mode=rom_bundled_mode,
         allow_custom_signed_apk=allow_custom_signed_apk,
     )
@@ -2154,6 +2618,7 @@ def run_upgrade_apk_flow(
         authorize_device_operation(
             ident,
             "upgrade",
+            experimental=experimental_unverified_edition,
             rom_bundled_mode="replace",
             allow_custom_signed_apk=allow_custom_signed_apk,
         )
@@ -2163,7 +2628,7 @@ def run_upgrade_apk_flow(
 
     cleanup_legacy_packages(adb, include_manager=False)
     try:
-        adb.run(["install", "-r", str(apk_path)], timeout=60)
+        adb.run(["install", "-r", str(apk_path)], timeout=120)
     except Exception as install_exc:
         if replace_state["disabled_packages"]:
             restore_rom_bundled_ims_packages(
@@ -2212,13 +2677,14 @@ def run_install_manager_flow(
     adb: AdbClient,
     manager_apk_path: Path,
     on_progress: Callable[[str], None] | None = None,
+    experimental_unverified_edition: bool = False,
 ) -> dict[str, object]:
     if on_progress:
         on_progress("Verifying device identity & installing Qcom32VolteManager.apk...")
     ident = verify_device_identity(adb, require_verified_efs_profile=False)
-    authorize_device_operation(ident, "install-manager")
+    authorize_device_operation(ident, "install-manager", experimental=experimental_unverified_edition)
     cleanup_legacy_packages(adb, include_manager=True)
-    adb.run(["install", "-r", str(manager_apk_path)], timeout=60)
+    adb.run(["install", "-r", str(manager_apk_path)], timeout=120)
     return {
         "installed_package": MANAGER_PKG,
         "manager_apk_sha256": sha256_bytes(manager_apk_path.read_bytes()),
@@ -2449,6 +2915,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("self-test", help="Run offline unit tests for parsers, profile guards, catalog & PII redaction")
     sub.add_parser("status", help="Read-only live VoLTE, ImsResolver & QMI_IMSA status check")
     sub.add_parser(
+        "backup-efs",
+        help="Read-only ADB Root dump of raw EFS partitions (modemst1/modemst2/fsg/fsc) off-device with SHA-256 verification",
+    )
+    sub.add_parser(
         "inspect-device",
         help="100% read-only 4-Gate readiness check for any connected 32-bit Qualcomm phone + AI/GitHub porting guide",
     )
@@ -2474,6 +2944,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Non-destructively disable ROM-bundled IMS & supervisor, provision Stage 6A EFS, and install official org.octolab.qcom32ims (requires test-keys; reversible via rollback)",
     )
     p_deploy.add_argument("--experimental-unverified-edition", action="store_true", help="Opt in to an unverified Passport edition; separate confirmation also required")
+    p_deploy.add_argument(
+        "--experimental-priv-baseband",
+        action="store_true",
+        help="Opt in to an offline-audited Priv MPSS.BO.2.6.2.C2 baseband (AAV985/AAW068/AAQ280/AAQ281); separate confirmation and automatic off-device raw EFS partition backup also required",
+    )
     p_deploy.add_argument("--i-understand-unverified-baseband-write", action="store_true", help="Second explicit acknowledgement for non-interactive experimental use")
 
     p_oslo = sub.add_parser("prepare-oslo-rom", help="Check or repair legacy IMS init on the tested oslo ROM")
@@ -2494,9 +2969,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Non-destructively disable ROM-bundled IMS & supervisor and switch to official org.octolab.qcom32ims with zero EFS writes (implies reboot)",
     )
+    p_upg.add_argument(
+        "--experimental-unverified-edition",
+        action="store_true",
+        help="Allow zero-EFS APK upgrade on recognized unverified Passport editions (oslo/wichita/keian/wseries/windermere)",
+    )
 
     p_mgr = sub.add_parser("install-manager", help="Install optional on-device companion app Qcom32VolteManager.apk")
     p_mgr.add_argument("--manager-apk", default=None, help="Path to signed Qcom32VolteManager.apk")
+    p_mgr.add_argument(
+        "--experimental-unverified-edition",
+        action="store_true",
+        help="Allow zero-EFS companion manager install on recognized unverified Passport editions",
+    )
 
     p_rb = sub.add_parser("rollback", help="Run fixed/symmetric EFS cleanup, uninstall APK, and reboot")
     p_rb.add_argument("--provisioner", default=None, help="Path to provisioner binary (auto-selects ARM32 Passport or ARM64 Priv)")
@@ -2531,16 +3016,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.subcmd == "status":
         emit_json(query_live_volte_status(adb), args.out_json)
         return 0
+    if args.subcmd == "backup-efs":
+        emit_json(run_backup_efs_flow(adb), args.out_json)
+        return 0
     if args.subcmd == "inspect-device":
         emit_json(device_readiness.run_readonly_readiness_audit(adb), args.out_json)
         return 0
     if args.subcmd == "deploy":
         ident = verify_device_identity(adb, require_verified_efs_profile=False)
         acknowledged = False
-        if ident["experimental_unverified_edition"]:
+        if ident["experimental_unverified_edition"] or args.experimental_priv_baseband:
             print("\n" + "=" * 72 + "\n" + EXPERIMENTAL_BANNER + "\n" + "=" * 72, file=sys.stderr)
-            acknowledged = confirm_experimental_write(args.experimental_unverified_edition,
-                args.i_understand_unverified_baseband_write, is_tty=bool(sys.stdin and sys.stdin.isatty()))
+            explicit_opt_in = bool(
+                args.experimental_unverified_edition if ident["experimental_unverified_edition"] else args.experimental_priv_baseband
+            )
+            acknowledged = confirm_experimental_write(
+                explicit_opt_in,
+                args.i_understand_unverified_baseband_write,
+                is_tty=bool(sys.stdin and sys.stdin.isatty()),
+            )
         rom_mode = "efs-only" if args.efs_only else ("replace" if args.replace_rom_bundled_ims else "block")
         authorize_device_operation(
             ident,
@@ -2569,6 +3063,7 @@ def main(argv: list[str] | None = None) -> int:
                 replace_rom_bundled_ims=args.replace_rom_bundled_ims,
                 allow_custom_signed_apk=bool(args.apk),
                 qmi_ctl_path=qmi_ctl,
+                experimental_priv_baseband=args.experimental_priv_baseband,
             ),
             args.out_json,
         )
@@ -2583,13 +3078,21 @@ def main(argv: list[str] | None = None) -> int:
                 require_registered=args.require_registered,
                 replace_rom_bundled_ims=args.replace_rom_bundled_ims,
                 allow_custom_signed_apk=bool(args.apk),
+                experimental_unverified_edition=args.experimental_unverified_edition,
             ),
             args.out_json,
         )
         return 0
     if args.subcmd == "install-manager":
         mgr = resolve_artifact(args.manager_apk, "Qcom32VolteManager.apk")
-        emit_json(run_install_manager_flow(adb, mgr), args.out_json)
+        emit_json(
+            run_install_manager_flow(
+                adb,
+                mgr,
+                experimental_unverified_edition=args.experimental_unverified_edition,
+            ),
+            args.out_json,
+        )
         return 0
     if args.subcmd == "rollback":
         rb_ident = verify_device_identity(adb, require_verified_efs_profile=False)

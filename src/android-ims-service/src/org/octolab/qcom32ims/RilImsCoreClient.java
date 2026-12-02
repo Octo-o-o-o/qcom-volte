@@ -164,6 +164,14 @@ public final class RilImsCoreClient {
         return lastPeerPid;
     }
 
+    public int getLastRadioState() {
+        return lastRadioState;
+    }
+
+    public boolean isRadioStateConsideredOn() {
+        return !sawRadioStateEvent || RilImsWire.isRadioStateOn(lastRadioState);
+    }
+
     public int getLastRegState() {
         return lastRegState;
     }
@@ -288,7 +296,7 @@ public final class RilImsCoreClient {
 
     private void sendRegThenServicePollInternal() {
         sendRequestInternal(RilImsWire.REQ_IMS_REGISTRATION_STATE, new byte[0], frame -> {
-            if (sawRadioStateEvent && lastRadioState != RilImsWire.RADIO_STATE_ON) {
+            if (!isRadioStateConsideredOn()) {
                 finishRegPollCycle();
                 return;
             }
@@ -311,12 +319,12 @@ public final class RilImsCoreClient {
     }
 
     private void sendServiceStatusAfterRegInternal() {
-        if (!connected || (sawRadioStateEvent && lastRadioState != RilImsWire.RADIO_STATE_ON)) {
+        if (!connected || !isRadioStateConsideredOn()) {
             finishRegPollCycle();
             return;
         }
         sendRequestInternal(RilImsWire.REQ_QUERY_SERVICE_STATUS, new byte[0], frame -> {
-            if (sawRadioStateEvent && lastRadioState != RilImsWire.RADIO_STATE_ON) {
+            if (!isRadioStateConsideredOn()) {
                 finishRegPollCycle();
                 return;
             }
@@ -630,7 +638,7 @@ public final class RilImsCoreClient {
             }
 
             if (bootstrapped) {
-                boolean radioOff = sawRadioStateEvent && lastRadioState != RilImsWire.RADIO_STATE_ON;
+                boolean radioOff = !isRadioStateConsideredOn();
                 boolean ready = (lastRegState == RilImsWire.REG_STATE_REGISTERED) && lastVoiceEnabledOnLte;
                 long regInterval;
                 if (radioOff) {
@@ -713,7 +721,7 @@ public final class RilImsCoreClient {
                     int rs = RilImsWire.decodeRadioState(frame.payload());
                     sawRadioStateEvent = true;
                     lastRadioState = rs;
-                    if (rs == RilImsWire.RADIO_STATE_ON) {
+                    if (RilImsWire.isRadioStateOn(rs)) {
                         unregPollBackoffStep = 0;
                         sendPassiveRegAndServicePoll();
                         requestCallSync();
@@ -728,6 +736,9 @@ public final class RilImsCoreClient {
                     unregPollBackoffStep = 0;
                     if (frame.payloadLength() > 0) {
                         RilImsWire.RegObservation ro = RilImsWire.decodeRegistration(frame.payload());
+                        if (ro.state == RilImsWire.REG_STATE_REGISTERED) {
+                            lastRadioState = RilImsWire.RADIO_STATE_ON;
+                        }
                         if (ro.state > 0) {
                             boolean effectiveVoice = (ro.state == RilImsWire.REG_STATE_REGISTERED)
                                     && rawServiceVoiceOnLte;

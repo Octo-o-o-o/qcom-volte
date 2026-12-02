@@ -21,6 +21,8 @@ ROM_BUNDLED_IMS_PKGS: tuple[str, ...] = ("com.passport.volte",)
 
 PRIV_VENICE_DEVICES: tuple[str, ...] = ("venice",)
 PRIV_MODEL_TOKENS: tuple[str, ...] = ("priv", "stv100", "venice")
+PRIV_VERIFIED_FIRMWARE_BUILD_IDS: tuple[str, ...] = ("AAQ289",)
+PRIV_EXPERIMENTAL_FIRMWARE_BUILD_IDS: tuple[str, ...] = ("AAV985", "AAW068", "AAQ280", "AAQ281")
 
 PASSPORT_WSERIES_DEVICES: tuple[str, ...] = (
     "wolverine",
@@ -247,6 +249,7 @@ def assess_priv_baseband(
     firmware_build_id: str = "",
     *,
     require_firmware_id: bool = True,
+    allow_experimental_firmware_id: bool = False,
 ) -> dict[str, Any]:
     bb = (baseband or "").strip()
     bb_u = bb.upper()
@@ -255,6 +258,7 @@ def assess_priv_baseband(
     if not bb:
         return {
             "compatible": False,
+            "experimental_priv_firmware": False,
             "reason": "missing_baseband",
             "detail_zh": "未读取到 gsm.version.baseband，请确认无线电已启动后再检查。",
             "detail_en": "gsm.version.baseband is empty; wait for radio startup before provisioning.",
@@ -262,31 +266,75 @@ def assess_priv_baseband(
     if not has_bo26:
         return {
             "compatible": False,
+            "experimental_priv_firmware": False,
             "reason": "unrecognized_priv_baseband",
             "detail_zh": f"当前 Priv 基带（{bb}）与已验证的 AAQ289（MPSS.BO.2.6 / M8994FAAAANAZM）不一致，禁止盲写。",
             "detail_en": f"Priv baseband ({bb}) does not match verified AAQ289 (MPSS.BO.2.6 / M8994FAAAANAZM); write blocked.",
         }
-    if fw and fw != "AAQ289":
+    if fw in PRIV_VERIFIED_FIRMWARE_BUILD_IDS:
         return {
-            "compatible": False,
-            "reason": "unverified_priv_firmware_id",
-            "detail_zh": f"检测到基带容器 build_id={fw}，目前仅验证 AAQ289。",
-            "detail_en": f"Detected modem firmware build_id={fw}; only AAQ289 is verified.",
+            "compatible": True,
+            "experimental_priv_firmware": False,
+            "firmware_unverified_needs_root": False,
+            "reason": "verified_aaq289",
+            "detail_zh": f"通过（已核验 Priv {fw} / MPSS.BO.2.6 基带：{bb}）",
+            "detail_en": f"PASS (Verified Priv {fw} / MPSS.BO.2.6 baseband: {bb})",
         }
-    if not fw and require_firmware_id:
+    if fw in PRIV_EXPERIMENTAL_FIRMWARE_BUILD_IDS:
+        if allow_experimental_firmware_id:
+            return {
+                "compatible": True,
+                "experimental_priv_firmware": True,
+                "firmware_unverified_needs_root": False,
+                "reason": "experimental_offline_audited_priv_firmware",
+                "detail_zh": (
+                    f"实验放行（Priv 同分支 MPSS.BO.2.6.2.C2 基带 {fw} / {bb}：已完成离线镜像比对，"
+                    "内置 MCFG 与核心 VoLTE 日志子系统与 AAQ289 一致，但未经真机实测；已要求双确认与机外 EFS 分区备份）"
+                ),
+                "detail_en": (
+                    f"EXPERIMENTAL OPT-IN (Offline-audited Priv MPSS.BO.2.6.2.C2 baseband {fw} / {bb}: "
+                    "identical embedded MCFG and core VoLTE QSR subsystems vs AAQ289, not yet live-verified on hardware; "
+                    "explicit dual confirmation and off-device raw EFS partition backup required)"
+                ),
+            }
         return {
             "compatible": False,
+            "experimental_priv_firmware": True,
+            "reason": "experimental_priv_firmware_id",
+            "detail_zh": (
+                f"检测到 Priv 同分支 MPSS.BO.2.6.2.C2 基带容器 build_id={fw}（已完成离线镜像比对，内置 MCFG 与 AAQ289 一致，"
+                "但尚未在真机实测；默认保护拦截，可使用实验入口在自动备份机外 EFS 分区并二次输入确认后测试，无需降级至 AAQ289）"
+            ),
+            "detail_en": (
+                f"Detected offline-audited Priv MPSS.BO.2.6.2.C2 modem build_id={fw} (identical embedded MCFG vs AAQ289, "
+                "not yet live-verified on real hardware; blocked by default — use explicit experimental opt-in with automatic "
+                "off-device EFS partition backup and typed confirmation instead of downgrading to AAQ289)"
+            ),
+        }
+    if fw:
+        return {
+            "compatible": False,
+            "experimental_priv_firmware": False,
+            "reason": "unverified_priv_firmware_id",
+            "detail_zh": f"检测到未审计基带容器 build_id={fw}，目前仅实测 AAQ289（离线已审计实验项：AAV985 / AAW068 / AAQ280 / AAQ281）。",
+            "detail_en": f"Detected unaudited modem firmware build_id={fw}; only AAQ289 is live-verified (offline-audited experimental: AAV985 / AAW068 / AAQ280 / AAQ281).",
+        }
+    if require_firmware_id:
+        return {
+            "compatible": False,
+            "experimental_priv_firmware": False,
             "firmware_unverified_needs_root": True,
             "reason": "firmware_id_unreadable",
-            "detail_zh": "运行基带匹配 MPSS.BO.2.6，但需 Root 读取 /firmware/image/contents.txt 核验 build_id:AAQ289。",
-            "detail_en": "Runtime baseband matches MPSS.BO.2.6; Root is needed to confirm build_id:AAQ289 in /firmware/image/contents.txt.",
+            "detail_zh": "运行基带匹配 MPSS.BO.2.6，但需 Root 读取 /firmware/image/contents.txt 核验 build_id（已实测 AAQ289）。",
+            "detail_en": "Runtime baseband matches MPSS.BO.2.6; Root is needed to confirm build_id in /firmware/image/contents.txt (AAQ289 verified).",
         }
     return {
         "compatible": True,
-        "firmware_unverified_needs_root": not bool(fw),
+        "experimental_priv_firmware": False,
+        "firmware_unverified_needs_root": True,
         "reason": "verified_aaq289",
-        "detail_zh": f"通过（已核验 Priv AAQ289 / MPSS.BO.2.6 基带：{bb}）",
-        "detail_en": f"PASS (Verified Priv AAQ289 / MPSS.BO.2.6 baseband: {bb})",
+        "detail_zh": f"运行基带匹配 MPSS.BO.2.6（{bb}），部署时将在 Root 下核验 /firmware/image/contents.txt 容器版本。",
+        "detail_en": f"Runtime baseband matches MPSS.BO.2.6 ({bb}); deploy will verify /firmware/image/contents.txt under Root.",
     }
 
 
@@ -879,7 +927,10 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
         g3_zh = "SIM 已加载，但语音和数据均无服务，运行时基带版本为空。先只读核对基带运行模式及固件来源；工厂测试模式是已见过的一种原因。"
         g3_en = "SIM loaded, but voice and data are out of service and the runtime baseband is blank. Check the modem operating mode and firmware provenance read-only. Factory test mode is one observed cause."
     elif passport_bb is not None and not passport_bb["compatible"]:
-        g3_status = "FAIL_INCOMPATIBLE_BASEBAND"
+        if is_priv and passport_bb.get("experimental_priv_firmware"):
+            g3_status = "WARN_EXPERIMENTAL_PRIV_BASEBAND"
+        else:
+            g3_status = "FAIL_INCOMPATIBLE_BASEBAND"
         g3_zh = passport_bb["detail_zh"]
         g3_en = passport_bb["detail_en"]
     elif passport_bb is not None and passport_bb.get("firmware_unverified_needs_root"):
@@ -908,6 +959,24 @@ def run_readonly_readiness_audit(adb: Any) -> dict[str, Any]:
 
     if g3_status == "FAIL_RADIO_STARTUP_UNAVAILABLE":
         match.update(route="PASSPORT_RADIO_STARTUP_UNAVAILABLE", summary_zh=g3_zh, summary_en=g3_en)
+    elif (
+        is_priv
+        and sdk_int in SUPPORTED_ANDROID_SDKS
+        and passport_bb is not None
+        and not passport_bb["compatible"]
+        and passport_bb.get("experimental_priv_firmware")
+    ):
+        match["route"] = "EXPERIMENTAL_PRIV_BASEBAND_OFFLINE_AUDITED"
+        match["summary_zh"] = (
+            f"实验性同分支 Priv 基带（build_id={fw_build_id}，未经真机实测）：默认保护拦截写入；"
+            "已完成离线镜像比对（内置 MCFG 与 AAQ289 一致），无需降级至 AAQ289，"
+            "可通过 `--experimental-priv-baseband` 或桌面工具双确认实验入口在自动备份机外 EFS 分区后测试。"
+        )
+        match["summary_en"] = (
+            f"Experimental offline-audited Priv baseband (build_id={fw_build_id}, not live-verified on hardware): "
+            "blocked by default; embedded MCFG matches AAQ289 — no need to downgrade. "
+            "Use `--experimental-priv-baseband` or desktop typed confirmation (auto-backs up raw EFS partitions off-device first)."
+        )
     elif (is_passport or is_priv) and sdk_int in SUPPORTED_ANDROID_SDKS and (
         legacy_conflict["conflicting"] or (passport_bb is not None and not passport_bb["compatible"])
     ):
@@ -1494,6 +1563,34 @@ def run_unit_tests() -> int:
     check(assess_priv_baseband("MPSS.BO.2.6.c1-00018-M8994FAAAANAZM-1", "", require_firmware_id=False)["compatible"] is True, "Priv unrooted BO.2.6 compatible pending root check")
     check(assess_priv_baseband("MPSS.DI.4.0.1-M8974AAAAANAZM-1", "AAQ289")["compatible"] is False, "Priv rejects non-BO.2.6 baseband")
     check(assess_priv_baseband("MPSS.BO.2.6.c1-00018-M8994FAAAANAZM-1", "AAA111")["compatible"] is False, "Priv rejects non-AAQ289 build_id")
+    check(
+        assess_priv_baseband("6.2.c2-00011-M8994FAAAANAZM-1.96809.1.98116.1", "AAA111", allow_experimental_firmware_id=True)["compatible"] is False,
+        "Priv unaudited build_id AAA111 stays hard-blocked even with experimental flag",
+    )
+    for exp_fw, exp_bb in (
+        ("AAV985", "6.2.c2-00011-M8994FAAAANAZM-1.96809.1.98116.1"),
+        ("AAW068", "6.2.c2-00007-M8994FAAAANAZM-1.88616.1.97840.1"),
+        ("AAQ280", "6.2.c2-00007-M8994FAAAANAZM-1.88616.1.97840.1"),
+        ("AAQ281", "6.2.c2-00011-M8994FAAAANAZM-1.96809.1.98116.1"),
+    ):
+        blk = assess_priv_baseband(exp_bb, exp_fw)
+        check(
+            blk["compatible"] is False
+            and blk["experimental_priv_firmware"] is True
+            and blk["reason"] == "experimental_priv_firmware_id",
+            f"Priv offline-audited {exp_fw} blocked by default as experimental",
+        )
+        opt = assess_priv_baseband(exp_bb, exp_fw, allow_experimental_firmware_id=True)
+        check(
+            opt["compatible"] is True
+            and opt["experimental_priv_firmware"] is True
+            and opt["reason"] == "experimental_offline_audited_priv_firmware",
+            f"Priv offline-audited {exp_fw} allowed only with explicit experimental opt-in",
+        )
+        check(
+            assess_priv_baseband("MPSS.DI.4.0.1-M8974AAAAANAZM-1", exp_fw, allow_experimental_firmware_id=True)["compatible"] is False,
+            f"Priv {exp_fw} with wrong baseband family stays blocked even with experimental opt-in",
+        )
 
     class _MockPrivAdb:
         def __init__(self, *, uid: str = "0", fw: str = "build_id:AAQ289", bb: str = "6.2.c2-00007-M8994FAAAANAZM-1.73672.1.97850.1") -> None:
@@ -1546,6 +1643,21 @@ def run_unit_tests() -> int:
     check(priv_unroot_ok["passport_baseband_check"]["compatible"] is True, "Unrooted Priv clipped baseband compatible pending root")
     priv_bad_fw = run_readonly_readiness_audit(_MockPrivAdb(uid="0", fw="build_id:AAA111"))
     check(priv_bad_fw["catalog_match"]["route"] == "NEEDS_ROM_OR_BASEBAND_UPGRADE", "Priv incompatible firmware blocked")
+    priv_exp_fw = run_readonly_readiness_audit(
+        _MockPrivAdb(uid="0", fw="build_id:AAV985", bb="6.2.c2-00011-M8994FAAAANAZM-1.96809.1.98116.1")
+    )
+    check(
+        priv_exp_fw["catalog_match"]["route"] == "EXPERIMENTAL_PRIV_BASEBAND_OFFLINE_AUDITED",
+        "Priv offline-audited AAV985 routes to experimental offline-audited guidance",
+    )
+    check(
+        priv_exp_fw["gates"]["gate3_modem_ims"]["status"] == "WARN_EXPERIMENTAL_PRIV_BASEBAND",
+        "Priv AAV985 Gate 3 reports WARN_EXPERIMENTAL_PRIV_BASEBAND",
+    )
+    check(
+        priv_exp_fw["passport_baseband_check"]["compatible"] is False,
+        "Priv AAV985 stays fail-closed by default in readiness check",
+    )
     check(len(list_catalog_entries("venice")) == 1, "Search venice finds Priv family")
 
     return assertions

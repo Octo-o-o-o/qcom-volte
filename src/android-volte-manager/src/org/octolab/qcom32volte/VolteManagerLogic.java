@@ -30,8 +30,9 @@ public final class VolteManagerLogic {
     public static final String STATUS_AUTHORITY = "org.octolab.qcom32ims.status";
     public static final String ROM_BUNDLED_STATUS_AUTHORITY = "com.passport.volte.status";
     public static final String STATUS_METHOD = "get_status";
-    public static final String TARGET_IMS_VERSION = "2.14-qcom32-volte";
-    public static final String TARGET_IMS_SHORT = "v2.14";
+    public static final String TARGET_IMS_VERSION = "2.15-qcom32-volte";
+    public static final String TARGET_IMS_SHORT = "v2.15";
+    public static final String EXPERIMENTAL_CONFIRMATION = "I UNDERSTAND UNVERIFIED BASEBAND WRITE";
     public static final String GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom-volte";
 
     private static final String[] PASSPORT_WSERIES_DEVICES = new String[]{
@@ -305,6 +306,18 @@ public final class VolteManagerLogic {
         return "libimsa_probe.so";
     }
 
+    public static boolean isExperimentalConfirmationValid(String typed) {
+        return EXPERIMENTAL_CONFIRMATION.equals(typed == null ? "" : typed.trim());
+    }
+
+    public static String extractPrivFirmwareBuildId(String firmwareContents) {
+        if (firmwareContents == null || firmwareContents.isEmpty()) {
+            return "";
+        }
+        Matcher m = Pattern.compile("(?im)^\\s*build_id\\s*:\\s*([A-Za-z0-9._-]+)").matcher(firmwareContents);
+        return m.find() ? m.group(1).trim().toUpperCase(Locale.ROOT) : "";
+    }
+
     public static boolean isPrivBasebandPropCompatible(String basebandProp) {
         String bb = basebandProp == null ? "" : basebandProp.trim().toUpperCase(Locale.ROOT);
         if (bb.isEmpty()) {
@@ -321,12 +334,32 @@ public final class VolteManagerLogic {
         return Pattern.compile("(?im)^\\s*build_id\\s*:\\s*AAQ289(?:\\s|$)").matcher(fw).find();
     }
 
+    public static boolean isPrivExperimentalBasebandCompatible(String basebandProp, String firmwareContents) {
+        if (!isPrivBasebandPropCompatible(basebandProp)) {
+            return false;
+        }
+        String fw = firmwareContents == null ? "" : firmwareContents;
+        return Pattern.compile("(?im)^\\s*build_id\\s*:\\s*(?:AAV985|AAW068|AAQ280|AAQ281)(?:\\s|$)").matcher(fw).find();
+    }
+
     public static boolean isRootOperationAllowed(
             String mode,
             String model,
             String device,
             int sdkInt,
             boolean romBundledImsPresent) {
+        return isRootOperationAllowed(mode, model, device, sdkInt, romBundledImsPresent, false);
+    }
+
+    public static boolean isRootOperationAllowed(
+            String mode,
+            String model,
+            String device,
+            int sdkInt,
+            boolean romBundledImsPresent,
+            boolean allowExperimentalEdition) {
+        boolean passportAllowed = verifyPassportIdentity(model, device, sdkInt)
+                || (allowExperimentalEdition && isExperimentalPassportEdition(model, device, sdkInt));
         if ("rollback".equals(mode)) {
             return isPassportFamilyIdentity(model, device, sdkInt) || isPrivVeniceIdentity(model, device, sdkInt);
         }
@@ -336,13 +369,13 @@ public final class VolteManagerLogic {
         if ("deploy_efs_only".equals(mode)
                 || "deploy_replace".equals(mode)
                 || "upgrade_replace".equals(mode)) {
-            return verifyPassportIdentity(model, device, sdkInt);
+            return passportAllowed;
         }
         if (romBundledImsPresent) {
             return false;
         }
         if ("deploy".equals(mode) || "upgrade".equals(mode)) {
-            return verifyPassportIdentity(model, device, sdkInt) || isPrivVeniceIdentity(model, device, sdkInt);
+            return passportAllowed || isPrivVeniceIdentity(model, device, sdkInt);
         }
         return false;
     }
@@ -448,9 +481,11 @@ public final class VolteManagerLogic {
         }
         if (isExperimentalPassportEdition(model, device, sdkInt)) {
             return new DeviceCatalogMatch("EXPERIMENTAL_UNVERIFIED_EDITION", PROFILE_WOLVERINE_ID,
-                    "Passport 未经真机验证版本（只读）", "Passport unverified edition (read-only)",
-                    "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证；仅只读与回滚。",
-                    "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证; read-only and rollback only.", testKeys);
+                    "Passport 实验性版本（如银色版 oslo / AT&T wichita / 保时捷 keian）",
+                    "Passport experimental edition (Silver Edition oslo / AT&T wichita / Porsche keian)",
+                    "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证；支持自动备份原始 EFS 与二次输入确认后一键开启，回滚始终可用。",
+                    "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证; experimental enable available with mandatory raw EFS backup + typed confirmation; rollback remains available.",
+                    testKeys);
         }
         if (isPassportWseriesCodename(devL) || matchesPassportModelToken(modU)) {
             return new DeviceCatalogMatch(
@@ -650,7 +685,7 @@ public final class VolteManagerLogic {
         boolean legacyConflict = hasConflictingLegacyImsDaemon(legacyDaemonSummary);
         String bbClean = basebandProp == null ? "" : basebandProp.trim();
         String romBundledClean = romBundledImsPkg == null ? "" : romBundledImsPkg.trim();
-        boolean isPassport = "VERIFIED_PASSPORT_READY".equals(m.route);
+        boolean isPassport = "VERIFIED_PASSPORT_READY".equals(m.route) || "EXPERIMENTAL_UNVERIFIED_EDITION".equals(m.route);
         boolean isPriv = "VERIFIED_PRIV_READY".equals(m.route);
 
         String modemGate;
@@ -693,10 +728,15 @@ public final class VolteManagerLogic {
                     modemGate = english
                             ? ("PASS (Priv MPSS.BO.2.6 / AAQ289 verified: " + safeText(bbClean) + ")")
                             : ("通过（Priv MPSS.BO.2.6 / AAQ289 基带校验通过：" + safeText(bbClean) + "）");
+                } else if (isPrivExperimentalBasebandCompatible(bbClean, firmwareContents)) {
+                    String fwId = extractPrivFirmwareBuildId(firmwareContents);
+                    modemGate = english
+                            ? ("EXPERIMENTAL-AUDITED (Priv MPSS.BO.2.6.2.C2 / " + fwId + ": offline MCFG & VoLTE QSR match AAQ289; auto raw EFS backup + typed confirmation required)")
+                            : ("离线已审计实验项（Priv MPSS.BO.2.6.2.C2 / " + fwId + "：内置 MCFG 与核心 VoLTE 与 AAQ289 一致，无需降刷；写入前需自动备份原始 EFS 并二次输入确认）");
                 } else {
                     modemGate = english
-                            ? ("FAIL (Incompatible Priv modem '" + safeText(bbClean) + "' or missing build_id:AAQ289)")
-                            : ("不兼容（当前 Priv 基带 '" + safeText(bbClean) + "' 或缺少 build_id:AAQ289 容器标识）");
+                            ? ("FAIL (Incompatible Priv modem '" + safeText(bbClean) + "' or unaudited build_id — AAQ289 verified; AAV985/AAW068/AAQ280/AAQ281 offline-audited)")
+                            : ("不兼容（当前 Priv 基带 '" + safeText(bbClean) + "' 或未审计 build_id；已验证 AAQ289，离线已审计 AAV985/AAW068/AAQ280/AAQ281）");
                 }
             } else if (!bbClean.isEmpty()) {
                 modemGate = english
@@ -1111,11 +1151,44 @@ public final class VolteManagerLogic {
                 + "fi\n";
     }
 
+    private static String rawEfsBackupShellLines(String backupQuoted, boolean isPriv) {
+        String reqParts = isPriv ? "modemst1 modemst2 fsg fsc" : "modemst1 modemst2 fsg";
+        String optParts = isPriv ? "nvuser perm boardid prdid blog" : "fsc";
+        return "BY_NAME=''\n"
+                + "for D in /dev/block/bootdevice/by-name /dev/block/platform/f9824900.sdhci/by-name /dev/block/platform/msm_sdcc.1/by-name; do\n"
+                + "  if [ -e \"$D/modemst1\" ] && [ -e \"$D/modemst2\" ]; then BY_NAME=\"$D\"; break; fi\n"
+                + "done\n"
+                + "if [ -z \"$BY_NAME\" ]; then echo 'ERR_RAW_EFS_BACKUP_FAILED:by-name_missing'; exit 31; fi\n"
+                + "EFS_BK_DIR=" + backupQuoted + "/efs-partition-backups\n"
+                + "mkdir -p \"$EFS_BK_DIR\"\n"
+                + "rm -f \"$EFS_BK_DIR/SHA256SUMS.txt\"\n"
+                + "for P in " + reqParts + "; do\n"
+                + "  if [ ! -e \"$BY_NAME/$P\" ]; then echo \"ERR_RAW_EFS_BACKUP_FAILED:missing_$P\"; exit 31; fi\n"
+                + "  if ! dd if=\"$BY_NAME/$P\" of=\"$EFS_BK_DIR/$P.img\" bs=65536 2>/dev/null; then echo \"ERR_RAW_EFS_BACKUP_FAILED:dd_$P\"; exit 31; fi\n"
+                + "  if [ ! -s \"$EFS_BK_DIR/$P.img\" ]; then echo \"ERR_RAW_EFS_BACKUP_FAILED:empty_$P\"; exit 31; fi\n"
+                + "  sha256sum \"$EFS_BK_DIR/$P.img\" >> \"$EFS_BK_DIR/SHA256SUMS.txt\" || { echo \"ERR_RAW_EFS_BACKUP_FAILED:sha_$P\"; exit 31; }\n"
+                + "done\n"
+                + "for P in " + optParts + "; do\n"
+                + "  if [ -e \"$BY_NAME/$P\" ]; then\n"
+                + "    dd if=\"$BY_NAME/$P\" of=\"$EFS_BK_DIR/$P.img\" bs=65536 2>/dev/null || true\n"
+                + "    if [ -s \"$EFS_BK_DIR/$P.img\" ]; then sha256sum \"$EFS_BK_DIR/$P.img\" >> \"$EFS_BK_DIR/SHA256SUMS.txt\" || true; fi\n"
+                + "  fi\n"
+                + "done\n"
+                + "sync || true\n"
+                + "PUB_BK=\"/sdcard/Download/QcomVolte-EFS-Backup-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo latest)\"\n"
+                + "mkdir -p \"$PUB_BK\" 2>/dev/null && cp -f \"$EFS_BK_DIR\"/* \"$PUB_BK/\" 2>/dev/null && sync || true\n"
+                + "echo \"RAW_EFS_BACKUP_OK:$EFS_BK_DIR (copy:$PUB_BK)\"\n";
+    }
+
     public static String buildRootDeployScript(String appStagedDir, String backupDir) {
+        return buildRootDeployScript(appStagedDir, backupDir, false);
+    }
+
+    public static String buildRootDeployScript(String appStagedDir, String backupDir, boolean allowExperimentalEdition) {
         String stageQuoted = quoteSh(appStagedDir);
         String backupQuoted = quoteSh(backupDir);
         return "set -e\n"
-                + verifiedDeployGuardLines()
+                + (allowExperimentalEdition ? passportDeviceGuardLines() : verifiedDeployGuardLines())
                 + romBundledImsConflictGuardLines()
                 + passportDeploySafetyGuardLines()
                 + "TMP_PROV='/data/local/tmp/pp_regconfig_provision_v6'\n"
@@ -1123,6 +1196,7 @@ public final class VolteManagerLogic {
                 + "trap 'rm -f /data/local/tmp/pp_regconfig_provision_v6 /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
                 + legacyCleanupLines()
                 + "mkdir -p " + backupQuoted + "\n"
+                + (allowExperimentalEdition ? rawEfsBackupShellLines(backupQuoted, false) : "")
                 + "cp " + stageQuoted + "/pp_regconfig_provision_v6 \"$TMP_PROV\"\n"
                 + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"
                 + "chmod 0700 \"$TMP_PROV\"\n"
@@ -1137,14 +1211,19 @@ public final class VolteManagerLogic {
     }
 
     public static String buildRootDeployEfsOnlyScript(String appStagedDir, String backupDir) {
+        return buildRootDeployEfsOnlyScript(appStagedDir, backupDir, false);
+    }
+
+    public static String buildRootDeployEfsOnlyScript(String appStagedDir, String backupDir, boolean allowExperimentalEdition) {
         String stageQuoted = quoteSh(appStagedDir);
         String backupQuoted = quoteSh(backupDir);
         return "set -e\n"
-                + verifiedDeployGuardLines()
+                + (allowExperimentalEdition ? passportDeviceGuardLines() : verifiedDeployGuardLines())
                 + passportDeploySafetyGuardLines()
                 + "TMP_PROV='/data/local/tmp/pp_regconfig_provision_v6'\n"
                 + "trap 'rm -f /data/local/tmp/pp_regconfig_provision_v6' EXIT\n"
                 + "mkdir -p " + backupQuoted + "\n"
+                + (allowExperimentalEdition ? rawEfsBackupShellLines(backupQuoted, false) : "")
                 + "cp " + stageQuoted + "/pp_regconfig_provision_v6 \"$TMP_PROV\"\n"
                 + "chmod 0700 \"$TMP_PROV\"\n"
                 + "\"$TMP_PROV\" --inspect-state > " + backupQuoted + "/efs-inspect-before.txt\n"
@@ -1158,10 +1237,14 @@ public final class VolteManagerLogic {
     }
 
     public static String buildRootDeployReplaceRomImsScript(String appStagedDir, String backupDir) {
+        return buildRootDeployReplaceRomImsScript(appStagedDir, backupDir, false);
+    }
+
+    public static String buildRootDeployReplaceRomImsScript(String appStagedDir, String backupDir, boolean allowExperimentalEdition) {
         String stageQuoted = quoteSh(appStagedDir);
         String backupQuoted = quoteSh(backupDir);
         return "set -e\n"
-                + verifiedDeployGuardLines()
+                + (allowExperimentalEdition ? passportDeviceGuardLines() : verifiedDeployGuardLines())
                 + testKeysGuardLines()
                 + passportDeploySafetyGuardLines()
                 + "TMP_PROV='/data/local/tmp/pp_regconfig_provision_v6'\n"
@@ -1169,6 +1252,7 @@ public final class VolteManagerLogic {
                 + "trap 'rm -f /data/local/tmp/pp_regconfig_provision_v6 /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
                 + legacyCleanupLines()
                 + "mkdir -p " + backupQuoted + "\n"
+                + (allowExperimentalEdition ? rawEfsBackupShellLines(backupQuoted, false) : "")
                 + "cp " + stageQuoted + "/pp_regconfig_provision_v6 \"$TMP_PROV\"\n"
                 + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"
                 + "chmod 0700 \"$TMP_PROV\"\n"
@@ -1184,9 +1268,13 @@ public final class VolteManagerLogic {
     }
 
     public static String buildRootUpgradeApkScript(String appStagedDir) {
+        return buildRootUpgradeApkScript(appStagedDir, false);
+    }
+
+    public static String buildRootUpgradeApkScript(String appStagedDir, boolean allowExperimentalEdition) {
         String stageQuoted = quoteSh(appStagedDir);
         return "set -e\n"
-                + verifiedDeployGuardLines()
+                + (allowExperimentalEdition ? passportDeviceGuardLines() : verifiedDeployGuardLines())
                 + romBundledImsConflictGuardLines()
                 + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
                 + "trap 'rm -f /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
@@ -1200,9 +1288,13 @@ public final class VolteManagerLogic {
     }
 
     public static String buildRootUpgradeReplaceRomImsScript(String appStagedDir) {
+        return buildRootUpgradeReplaceRomImsScript(appStagedDir, false);
+    }
+
+    public static String buildRootUpgradeReplaceRomImsScript(String appStagedDir, boolean allowExperimentalEdition) {
         String stageQuoted = quoteSh(appStagedDir);
         return "set -e\n"
-                + verifiedDeployGuardLines()
+                + (allowExperimentalEdition ? passportDeviceGuardLines() : verifiedDeployGuardLines())
                 + testKeysGuardLines()
                 + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
                 + "trap 'rm -f /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
@@ -1303,7 +1395,19 @@ public final class VolteManagerLogic {
                 + "esac\n";
     }
 
-    private static String veniceDeploySafetyGuardLines() {
+    private static String veniceDeploySafetyGuardLines(boolean allowExperimentalPrivBaseband) {
+        String fwCheck = allowExperimentalPrivBaseband
+                ? "if ! printf '%s\\n' \"$FW_TXT\" | grep -iqE '^[[:space:]]*build_id[[:space:]]*:[[:space:]]*(AAQ289|AAV985|AAW068|AAQ280|AAQ281)([[:space:]]|$)'; then\n"
+                    + "  echo \"ERR_UNVERIFIED_PRIV_FIRMWARE_BUILD_ID:AAQ289 or offline-audited AAV985/AAW068/AAQ280/AAQ281 is required\"; exit 25\n"
+                    + "fi\n"
+                : "if printf '%s\\n' \"$FW_TXT\" | grep -iqE '^[[:space:]]*build_id[[:space:]]*:[[:space:]]*AAQ289([[:space:]]|$)'; then\n"
+                    + "  :\n"
+                    + "elif printf '%s\\n' \"$FW_TXT\" | grep -iqE '^[[:space:]]*build_id[[:space:]]*:[[:space:]]*(AAV985|AAW068|AAQ280|AAQ281)([[:space:]]|$)'; then\n"
+                    + "  EXP_FW=$(printf '%s\\n' \"$FW_TXT\" | grep -ioE '(AAV985|AAW068|AAQ280|AAQ281)' | head -n 1 | tr 'a-z' 'A-Z')\n"
+                    + "  echo \"ERR_EXPERIMENTAL_PRIV_FIRMWARE_BUILD_ID:$EXP_FW\"; exit 25\n"
+                    + "else\n"
+                    + "  echo \"ERR_UNVERIFIED_PRIV_FIRMWARE_BUILD_ID:AAQ289 is required\"; exit 25\n"
+                    + "fi\n";
         return "SIM_ST=$(getprop gsm.sim.state)\n"
                 + "case \"$SIM_ST\" in\n"
                 + "  *LOADED*) ;;\n"
@@ -1315,23 +1419,26 @@ public final class VolteManagerLogic {
                 + "  *) echo \"ERR_INCOMPATIBLE_PRIV_BASEBAND:baseband=$BB_VER (Expected AAQ289 MPSS.BO.2.6 / M8994FAAAANAZM)\"; exit 24 ;;\n"
                 + "esac\n"
                 + "FW_TXT=$(cat /firmware/image/contents.txt /firmware/IMAGE/CONTENTS.TXT /vendor/firmware_mnt/image/contents.txt 2>/dev/null || true)\n"
-                + "if ! printf '%s\\n' \"$FW_TXT\" | grep -iqE '^[[:space:]]*build_id[[:space:]]*:[[:space:]]*AAQ289([[:space:]]|$)'; then\n"
-                + "  echo \"ERR_UNVERIFIED_PRIV_FIRMWARE_BUILD_ID:AAQ289 is required\"; exit 25\n"
-                + "fi\n";
+                + fwCheck;
     }
 
     public static String buildVeniceRootDeployScript(String appStagedDir, String backupDir) {
+        return buildVeniceRootDeployScript(appStagedDir, backupDir, false);
+    }
+
+    public static String buildVeniceRootDeployScript(String appStagedDir, String backupDir, boolean allowExperimentalPrivBaseband) {
         String stageQuoted = quoteSh(appStagedDir);
         String backupQuoted = quoteSh(backupDir);
         return "set -e\n"
                 + veniceDeviceGuardLines()
                 + testKeysGuardLines()
-                + veniceDeploySafetyGuardLines()
+                + veniceDeploySafetyGuardLines(allowExperimentalPrivBaseband)
                 + "TMP_PROV='/data/local/tmp/venice_efs_provision_arm64'\n"
                 + "TMP_QMI='/data/local/tmp/venice_qmi_ctl_arm64'\n"
                 + "TMP_APK='/data/local/tmp/Qcom32VolteIms.apk'\n"
                 + "trap 'rm -f /data/local/tmp/venice_efs_provision_arm64 /data/local/tmp/venice_qmi_ctl_arm64 /data/local/tmp/Qcom32VolteIms.apk' EXIT\n"
                 + "mkdir -p " + backupQuoted + "\n"
+                + (allowExperimentalPrivBaseband ? rawEfsBackupShellLines(backupQuoted, true) : "")
                 + "cp " + stageQuoted + "/venice_efs_provision_arm64 \"$TMP_PROV\"\n"
                 + "cp " + stageQuoted + "/venice_qmi_ctl_arm64 \"$TMP_QMI\"\n"
                 + "cp " + stageQuoted + "/Qcom32VolteIms.apk \"$TMP_APK\"\n"

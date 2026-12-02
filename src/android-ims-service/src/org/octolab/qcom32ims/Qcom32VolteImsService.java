@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit;
  * ImsResolver dynamic-feature-query service instances never touch rild_ims0.
  */
 public final class Qcom32VolteImsService extends ImsService {
-    static final String SERVICE_VERSION = "2.14-qcom32-volte";
+    static final String SERVICE_VERSION = "2.15-qcom32-volte";
     private static final String TAG = "Qcom32VolteIms";
     private static final int KEY_VOLTE_PROVISIONING_STATUS = 10;
     private static final int KEY_VT_PROVISIONING_STATUS = 11;
@@ -388,6 +388,8 @@ public final class Qcom32VolteImsService extends ImsService {
         if (rilClient != null) {
             out.println("rilConnected=" + rilClient.isConnected()
                     + " rildPid=" + rilClient.getLastPeerPid()
+                    + " radioState=" + rilClient.getLastRadioState()
+                    + " radioOn=" + rilClient.isRadioStateConsideredOn()
                     + " modemRegState=" + rilClient.getLastRegState()
                     + " modemVoiceLte=" + rilClient.isLastVoiceEnabledOnLte()
                     + " serviceSummary=" + rilClient.getLastServiceSummary());
