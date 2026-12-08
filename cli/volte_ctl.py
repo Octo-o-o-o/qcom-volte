@@ -69,7 +69,7 @@ REMOTE_TMP_PROVISIONER = "/data/local/tmp/pp_regconfig_provision_v6"
 REMOTE_TMP_VENICE_PROVISIONER = "/data/local/tmp/venice_efs_provision_arm64"
 REMOTE_TMP_VENICE_QMI_CTL = "/data/local/tmp/venice_qmi_ctl_arm64"
 PROFILE_VENICE_ID = "blackberry-priv-venice"
-EXPECTED_VERSION = "2.15-qcom32-volte"
+EXPECTED_VERSION = "2.16-qcom32-volte"
 TARGET_IMS_SHORT = EXPECTED_VERSION.split("-", 1)[0]
 
 PII_REDACT_RE = re.compile(r"\b\d{11,20}\b")
@@ -2131,6 +2131,7 @@ def cmd_self_test(out_json: str | None = None) -> int:
         assert format_short_ims_version("2.13-qcom32-volte") == "2.13"
         assert format_short_ims_version("2.14-qcom32-volte") == "2.14"
         assert format_short_ims_version("2.15-qcom32-volte") == "2.15"
+        assert format_short_ims_version("2.16-qcom32-volte") == "2.16"
         assert format_short_ims_version("2.10-passport-volte") == "2.10"
 
         class _SimRomOfficialAdb(_SimPassportAdb):

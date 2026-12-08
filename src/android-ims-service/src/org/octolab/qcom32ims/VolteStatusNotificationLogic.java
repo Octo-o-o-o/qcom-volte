@@ -204,6 +204,11 @@ public final class VolteStatusNotificationLogic {
         public final Kind kind;
         public final String title;
         public final String body;
+        public final String titleKey;
+        public final String bodyKey;
+        public final String carrierKey;
+        public final String carrierPlmn;
+        public final String networkLabel;
         public final String reason;
         public final SessionState nextState;
 
@@ -212,38 +217,64 @@ public final class VolteStatusNotificationLogic {
                 Kind kind,
                 String title,
                 String body,
+                String titleKey,
+                String bodyKey,
+                String carrierKey,
+                String carrierPlmn,
+                String networkLabel,
                 String reason,
                 SessionState nextState) {
             this.action = action;
             this.kind = kind;
             this.title = title;
             this.body = body;
+            this.titleKey = titleKey;
+            this.bodyKey = bodyKey;
+            this.carrierKey = carrierKey;
+            this.carrierPlmn = carrierPlmn;
+            this.networkLabel = networkLabel;
             this.reason = reason;
             this.nextState = nextState;
         }
 
         static Decision noop(String reason, SessionState nextState) {
-            return new Decision(Action.NOOP, Kind.NONE, "", "", reason, nextState);
+            return new Decision(Action.NOOP, Kind.NONE, "", "", "", "", "", "", "", reason, nextState);
         }
 
         static Decision cancel(String reason, SessionState nextState) {
             nextState.lastPostedFingerprint = "";
             nextState.lastPostedKind = Kind.NONE.name();
             nextState.lastPostedTitle = "";
-            return new Decision(Action.CANCEL, Kind.NONE, "", "", reason, nextState);
+            return new Decision(Action.CANCEL, Kind.NONE, "", "", "", "", "", "", "", reason, nextState);
         }
 
         static Decision post(
                 Kind kind,
                 String title,
                 String body,
+                String titleKey,
+                String bodyKey,
+                String carrierKey,
+                String carrierPlmn,
+                String networkLabel,
                 String fingerprint,
                 String reason,
                 SessionState nextState) {
             nextState.lastPostedFingerprint = fingerprint;
             nextState.lastPostedKind = kind.name();
             nextState.lastPostedTitle = title;
-            return new Decision(Action.POST, kind, title, body, reason, nextState);
+            return new Decision(
+                    Action.POST,
+                    kind,
+                    title,
+                    body,
+                    titleKey,
+                    bodyKey,
+                    carrierKey,
+                    carrierPlmn,
+                    networkLabel,
+                    reason,
+                    nextState);
         }
     }
 
@@ -425,6 +456,32 @@ public final class VolteStatusNotificationLogic {
         }
     }
 
+    public static String formatCarrierKey(String simOperator) {
+        String op = QmiProbeSummaryParser.sanitizeSimOperator(simOperator);
+        switch (op) {
+            case "46001":
+            case "46006":
+            case "46009":
+                return "carrier_china_unicom";
+            case "46003":
+            case "46005":
+            case "46011":
+            case "46012":
+                return "carrier_china_telecom";
+            case "46000":
+            case "46002":
+            case "46004":
+            case "46007":
+            case "46008":
+                return "carrier_china_mobile";
+            case "46015":
+            case "46020":
+                return "carrier_china_broadnet";
+            default:
+                return op.isEmpty() ? "carrier_active_sim" : "";
+        }
+    }
+
     public static String formatCarrierName(String simOperator, boolean english) {
         String op = QmiProbeSummaryParser.sanitizeSimOperator(simOperator);
         switch (op) {
@@ -500,7 +557,18 @@ public final class VolteStatusNotificationLogic {
         if (fp.equals(st.lastPostedFingerprint)) {
             return Decision.noop("duplicate_reboot_required", st);
         }
-        return Decision.post(Kind.REBOOT_REQUIRED, title, body, fp, "reboot_required_marked", st);
+        return Decision.post(
+                Kind.REBOOT_REQUIRED,
+                title,
+                body,
+                "notif_reboot_title",
+                "notif_reboot_body",
+                "",
+                "",
+                "",
+                fp,
+                "reboot_required_marked",
+                st);
     }
 
     public static SessionState onPackageReplaced(SessionState prev, String currentBootToken) {
@@ -579,8 +647,10 @@ public final class VolteStatusNotificationLogic {
             }
         }
 
-        String carrierShort = formatCarrierName(in.simOperator, in.englishLocale);
-        String carrierFull = formatCarrierWithCode(in.simOperator, in.englishLocale);
+        String carrierPlmn = QmiProbeSummaryParser.sanitizeSimOperator(in.simOperator);
+        String carrierKey = formatCarrierKey(carrierPlmn);
+        String carrierShort = formatCarrierName(carrierPlmn, in.englishLocale);
+        String carrierFull = formatCarrierWithCode(carrierPlmn, in.englishLocale);
         String sessionKey = "boot=" + st.bootToken + "|sim=" + st.activeSimOperator + "|seq=" + st.swapSeq;
 
         // 5. IMS & VoLTE healthy! Notify once per (boot, SIM, swapSeq) session
@@ -591,7 +661,11 @@ public final class VolteStatusNotificationLogic {
             st.notifiedActivatedInSession = true;
             String title;
             String body;
+            String titleKey;
+            String bodyKey;
             if (st.hotSwappedInBoot) {
+                titleKey = "notif_swap_active_title";
+                bodyKey = "notif_swap_active_body";
                 title = in.englishLocale
                         ? ("SIM Swapped: VoLTE Active · " + carrierShort)
                         : ("换卡成功：VoLTE 已激活 · " + carrierShort);
@@ -599,6 +673,8 @@ public final class VolteStatusNotificationLogic {
                         ? (carrierFull + " 4G HD Voice & LTE data continuity are ready.")
                         : (carrierFull + " 4G 高清语音与通话不断网已就绪，可直接拨号测试。");
             } else {
+                titleKey = "notif_active_title";
+                bodyKey = "notif_active_body";
                 title = in.englishLocale
                         ? ("VoLTE Active & Ready · " + carrierShort)
                         : ("VoLTE 已激活就绪 · " + carrierShort);
@@ -607,7 +683,18 @@ public final class VolteStatusNotificationLogic {
                         : (carrierFull + " 4G 高清语音与通话不断网已就绪，点击可查看实时状态。");
             }
             String fp = sessionKey + "|kind=" + Kind.ACTIVATED.name() + "|en=" + in.englishLocale;
-            return Decision.post(Kind.ACTIVATED, title, body, fp, "volte_activated", st);
+            return Decision.post(
+                    Kind.ACTIVATED,
+                    title,
+                    body,
+                    titleKey,
+                    bodyKey,
+                    carrierKey,
+                    carrierPlmn,
+                    "",
+                    fp,
+                    "volte_activated",
+                    st);
         }
 
         // 6. If already activated earlier in this exact session, ignore routine elevator/tunnel drops
@@ -626,15 +713,19 @@ public final class VolteStatusNotificationLogic {
                         ? "Modem/SIM Not Ready (No Signal) — Rollback VoLTE"
                         : "基带或 SIM 未就绪（无信号）— 请执行 VoLTE 回滚恢复";
                 String rBody;
+                String rBodyKey;
                 if (isVeniceDevice(in.deviceCodename)) {
+                    rBodyKey = "notif_radio_body_venice";
                     rBody = in.englishLocale
                             ? "Modem failed to initialize after boot. Check LineageOS 18.1 and AAQ289 (MPSS.BO.2.6) baseband. Open Manager or consider PC rollback; original EFS values and signal recovery are not guaranteed."
                             : "开机后基带未完成初始化。请检查 LineageOS 18.1 与 AAQ289（MPSS.BO.2.6）基带；可打开管理端或在电脑上尝试回滚，不保证恢复 EFS 原值或信号。";
                 } else if (isWolverineDevice(in.deviceCodename) || in.deviceCodename.isEmpty()) {
+                    rBodyKey = "notif_radio_body_wolverine";
                     rBody = in.englishLocale
                             ? "Modem failed to initialize after boot. Check legacy imsqmidaemon and AAB982 baseband. Open Manager or consider fixed PC rollback; original EFS values and signal recovery are not guaranteed."
                             : "开机后基带未完成初始化。请检查旧版 imsqmidaemon 与 AAB982 基带；可打开管理端或在电脑上尝试固定回滚，不保证恢复 EFS 原值或信号。";
                 } else {
+                    rBodyKey = "notif_radio_body_generic";
                     rBody = in.englishLocale
                             ? "Modem failed to initialize after boot. Check ROM/baseband compatibility or run rollback; original EFS values and signal recovery are not guaranteed."
                             : "开机后基带未完成初始化。请检查 ROM/基带兼容性或执行回滚；不保证恢复 EFS 原值或信号。";
@@ -647,6 +738,11 @@ public final class VolteStatusNotificationLogic {
                         Kind.RADIO_UNAVAILABLE,
                         rTitle,
                         rBody,
+                        "notif_radio_title",
+                        rBodyKey,
+                        "",
+                        "",
+                        "",
                         rFp,
                         "diagnostic_" + Kind.RADIO_UNAVAILABLE.name(),
                         st);
@@ -658,10 +754,14 @@ public final class VolteStatusNotificationLogic {
         Kind kind;
         String title;
         String body;
+        String titleKey;
+        String bodyKey;
         String netLabel = in.networkType.isEmpty() ? "UNKNOWN" : in.networkType;
 
         if (st.hotSwappedInBoot) {
             kind = Kind.SIM_SWAP_REBOOT_NEEDED;
+            titleKey = "notif_swap_reboot_title";
+            bodyKey = "notif_swap_reboot_body";
             title = in.englishLocale
                     ? "SIM Swap Detected — Reboot to Activate VoLTE"
                     : "检测到已换卡 — 请重启手机激活 VoLTE";
@@ -674,6 +774,8 @@ public final class VolteStatusNotificationLogic {
             boolean cmccOnWolverine = isChinaMobile(in.simOperator)
                     && (isWolverineDevice(in.deviceCodename) || in.deviceCodename.isEmpty());
             if (cmccOnWolverine) {
+                titleKey = "notif_wait_4g_cmcc_title";
+                bodyKey = "notif_wait_4g_cmcc_body";
                 title = in.englishLocale
                         ? "Not on 4G LTE · VoLTE Standby (China Mobile)"
                         : "未驻留 4G 网络 · VoLTE 待机中 (中国移动)";
@@ -683,6 +785,8 @@ public final class VolteStatusNotificationLogic {
                         : ("当前网络为 " + netLabel
                                 + "（Passport 射频仅支持移动 FDD B3/B8 4G 频段，不支持 TDD B38–B41）；进入 FDD 4G 覆盖后将自动激活 VoLTE。");
             } else {
+                titleKey = "notif_wait_4g_title";
+                bodyKey = "notif_wait_4g_body";
                 title = in.englishLocale
                         ? ("Awaiting 4G LTE · VoLTE Standby (" + carrierShort + ")")
                         : ("未驻留 4G 网络 · VoLTE 待机中 (" + carrierShort + ")");
@@ -692,6 +796,8 @@ public final class VolteStatusNotificationLogic {
             }
         } else if (in.qmiTestMode > 0 || (in.qmiProbeAvailable && in.qmiTestMode < 0)) {
             kind = Kind.MODEM_CONFIG_INACTIVE;
+            titleKey = "notif_modem_inactive_title";
+            bodyKey = "notif_modem_inactive_body";
             title = in.englishLocale
                     ? "Modem VoLTE Inactive — Reboot or Provision"
                     : "基带 VoLTE 配置未生效 — 请重启手机";
@@ -702,6 +808,8 @@ public final class VolteStatusNotificationLogic {
                             + " 4G 网络，但基带 VoLTE 配置尚未加载生效；请正常重启一次手机或运行激活工具。");
         } else {
             kind = Kind.LTE_IMS_PENDING;
+            titleKey = "notif_lte_pending_title";
+            bodyKey = "notif_lte_pending_body";
             title = in.englishLocale
                     ? ("On 4G LTE, VoLTE Not Registered · " + carrierShort)
                     : ("4G 已连接但 VoLTE 尚未注册 · " + carrierShort);
@@ -714,6 +822,17 @@ public final class VolteStatusNotificationLogic {
         if (fp.equals(st.lastPostedFingerprint)) {
             return Decision.noop("duplicate_diagnostic_" + kind.name(), st);
         }
-        return Decision.post(kind, title, body, fp, "diagnostic_" + kind.name(), st);
+        return Decision.post(
+                kind,
+                title,
+                body,
+                titleKey,
+                bodyKey,
+                carrierKey,
+                carrierPlmn,
+                netLabel,
+                fp,
+                "diagnostic_" + kind.name(),
+                st);
     }
 }

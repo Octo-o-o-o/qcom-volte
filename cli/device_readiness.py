@@ -556,7 +556,7 @@ def build_ai_prompt(props: dict[str, str], match: dict[str, Any], gates: dict[st
     g2 = gates.get("gate2_ril_diag", {}).get("status", "UNKNOWN")
     g3 = gates.get("gate3_modem_ims", {}).get("status", "UNKNOWN")
     g4 = gates.get("gate4_audio_hal", {}).get("status", "UNKNOWN")
-    if lang == "en":
+    if not str(lang or "").lower().startswith("zh"):
         return (
             f"I cloned {GITHUB_REPO_URL} and connected my {model} (codename `{device}`, SoC `{platform}`, "
             f"SDK {sdk}, build tags `{tags}`, family `{match['family_id']}`, route `{match['route']}`). "
@@ -1071,7 +1071,7 @@ def format_readiness_audit(audit: dict[str, Any], lang: str = "zh") -> str:
     tags = props.get("ro.build.tags") or "?"
     bb = props.get("gsm.version.baseband") or "?"
 
-    if lang == "en":
+    if not str(lang or "").lower().startswith("zh"):
         return (
             "=== Qcom VoLTE · Multi-Arch Device Identification & Read-Only 4-Gate Report ===\n"
             f"Device        : {brand} {model} (codename: {device})\n"
@@ -1128,7 +1128,7 @@ def format_readiness_audit(audit: dict[str, Any], lang: str = "zh") -> str:
 
 
 def format_catalog_overview(lang: str = "zh") -> str:
-    if lang == "en":
+    if not str(lang or "").lower().startswith("zh"):
         lines = [
             "=== Qcom VoLTE · Verified Devices (32-Bit & 64-Bit) & Qualcomm Porting Matrix ===",
             "",

@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>完整使用与集成指南 | Qcom VoLTE</title>
-  <meta name="description" content="Qcom VoLTE（高通双架构 Android 11 / 12 原生 VoLTE 通话栈，支持黑莓 Passport ARM32 与黑莓 Priv ARM64）分步教程：Root 调试、Windows 一键版、免 Root 状态面板 App、跨平台 CLI、Priv 64 位、Android 12 双模式、ROM 源码集成、运营商验证范围与回滚。">
+  <title>黑莓 Passport / Priv VoLTE 安装与回滚指南 | Qcom VoLTE</title>
+  <meta name="description" content="Qcom VoLTE 分步安装与回滚指南：黑莓 Passport（32位）与 Priv（64位）Root 调试、Windows 一键版、手机状态 App、Android 12 双模式、ROM 源码集成与 EFS 备份回滚。">
+  <meta name="keywords" content="Qcom VoLTE指南,黑莓Passport VoLTE教程,黑莓Priv VoLTE教程,Android 11 VoLTE安装,Android 12 VoLTE,EFS备份回滚,MSM8974,MSM8992,LineageOS 18.1,LineageOS 19.1">
+  <meta name="author" content="OctoLab (千手实验室)">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
   <meta name="theme-color" content="#f4f5f0">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/assets/icon.png">
@@ -13,27 +16,93 @@
   <link rel="alternate" hreflang="zh-CN" href="https://qcom-volte.octoooo.com/guide">
   <link rel="alternate" hreflang="en" href="https://qcom-volte.octoooo.com/en/guide">
   <link rel="alternate" hreflang="x-default" href="https://qcom-volte.octoooo.com/guide">
-  <meta property="og:title" content="完整使用与集成指南 | Qcom VoLTE">
-  <meta property="og:description" content="黑莓 Passport wolverine 与黑莓 Priv venice 的安装、验证范围与安全回滚指南。">
-  <meta property="og:type" content="website">
+  <meta property="og:title" content="黑莓 Passport / Priv VoLTE 安装与回滚指南 | Qcom VoLTE">
+  <meta property="og:description" content="黑莓 Passport wolverine（32位）与黑莓 Priv venice（64位）Android 11 / 12 原生 VoLTE 安装、验证范围与 EFS 安全回滚指南。">
+  <meta property="og:type" content="article">
   <meta property="og:url" content="https://qcom-volte.octoooo.com/guide">
-  <meta property="og:site_name" content="Qcom VoLTE">
+  <meta property="og:site_name" content="Qcom VoLTE · 千手实验室">
   <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:image" content="https://qcom-volte.octoooo.com/assets/og-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Qcom VoLTE 黑莓 Passport 与 Priv 安装和回滚指南">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="黑莓 Passport / Priv VoLTE 安装与回滚指南 | Qcom VoLTE">
+  <meta name="twitter:description" content="黑莓 Passport 与 Priv Android 11 / 12 原生 VoLTE 分步教程：Root 调试、Windows 一键版、手机状态 App、Android 12 双模式与回滚。">
+  <meta name="twitter:image" content="https://qcom-volte.octoooo.com/assets/og-card.png">
+  <meta name="twitter:image:alt" content="Qcom VoLTE 黑莓 Passport 与 Priv 安装和回滚指南">
   <script src="/appearance.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/guide.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "@id": "https://qcom-volte.octoooo.com/guide#article",
+        "headline": "黑莓 Passport / Priv VoLTE 完整使用与集成指南",
+        "description": "Qcom VoLTE 分步教程：覆盖黑莓 Passport（32位 MSM8974）与黑莓 Priv（64位 MSM8992）在 Android 11 / 12 下的 Root 调试、Windows 一键版、手机管理 App、跨平台 CLI、ROM 源码集成、真实通话验收与基带回滚。",
+        "inLanguage": "zh-CN",
+        "dateModified": "2026-12-04",
+        "mainEntityOfPage": "https://qcom-volte.octoooo.com/guide",
+        "image": "https://qcom-volte.octoooo.com/assets/og-card.png",
+        "author": {
+          "@type": "Organization",
+          "name": "千手实验室 (OctoLab)",
+          "url": "https://octoooo.com"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "千手实验室 (OctoLab)",
+          "url": "https://octoooo.com"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://qcom-volte.octoooo.com/guide#breadcrumb",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Qcom VoLTE 首页",
+            "item": "https://qcom-volte.octoooo.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "完整使用与集成指南",
+            "item": "https://qcom-volte.octoooo.com/guide"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到正文</a>
 
-  <div class="sister-bar">
-    <div class="shell">
-      <span><strong>系统确认：</strong>本指南适用于高通 32 位 <strong>Passport（Android 11 / 12，LineageOS 18.1 / 19.1）</strong> 与 64 位 <strong>Priv（Android 11，LineageOS 18.1）</strong>。</span>
-      <span>原厂 BB10 OS 10.3.3 用户请前往 <a href="https://bb10-volte.octoooo.com/guide" target="_blank" rel="noopener noreferrer">BB10 VoLTE 使用指南 →</a></span>
+  <nav class="sister-bar" aria-label="按系统选择项目">
+    <div class="shell route-switch">
+      <div class="route-choice route-choice-current" aria-current="page">
+        <span class="route-body">
+          <span class="route-os">Android 11 / 12</span>
+          <span class="route-name">Qcom VoLTE<small>Passport 与 Priv，留在本站</small></span>
+        </span>
+        <span class="route-state">当前</span>
+      </div>
+      <a class="route-choice route-choice-jump" href="https://bbtools.octoooo.com/" target="_blank" rel="noopener noreferrer">
+        <span class="route-body">
+          <span class="route-os">BlackBerry 10</span>
+          <span class="route-name">OctoBBTools<small>原厂 OS 10.3.3 一站式工具箱</small></span>
+        </span>
+        <span class="route-state">前往官网 →</span>
+      </a>
     </div>
-  </div>
+  </nav>
 
   <header class="site-header">
     <div class="shell">
@@ -66,13 +135,13 @@
   <main id="main">
     <section class="guide-hero" aria-labelledby="guide-title">
       <div class="shell">
-        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v2.0.5-r1</span></p>
+        <p class="eyebrow">SETUP &amp; INTEGRATION GUIDE · <span data-release-version>v2.0.6-r1</span></p>
         <h1 id="guide-title">从检查设备到双架构安装与回滚</h1>
         <p class="guide-intro">已验证黑莓 Passport wolverine（32 位，联通 Android 11 / 12）与黑莓 Priv venice（64 位 Android 11，<code>AAQ289</code> 联通+电信通话已测，移动待测），同时在全端开放 Passport 实验版本与 Priv 同源离线审计基带（写前强制口令确认与原始 EFS 备份）。</p>
-        <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定/对称回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带，v2.0.0-r1–v2.0.3-r1 的 Priv ARM64 PIE 缺少 PT_INTERP，且 <strong>v2.0.4-r1（IMS v2.14）存在 RADIO_STATE_ON（2 与实机 10 错配）导致实机持续 IMS 未注册的回归</strong>；请立即升级至 v2.0.5-r1（IMS v2.15）。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
+        <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定/对称回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带，v2.0.0-r1–v2.0.3-r1 的 Priv ARM64 PIE 缺少 PT_INTERP，且 <strong>v2.0.4-r1（IMS v2.14）存在 RADIO_STATE_ON（2 与实机 10 错配）导致实机持续 IMS 未注册的回归</strong>；请立即升级至 v2.0.6-r1（IMS v2.16）。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
         <div class="guide-actions">
-          <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载 Windows 一键版 EXE</span><small>推荐 · Passport 32 位 + Priv 64 位 · 无需 Magisk</small></span></a>
-          <a class="button button-secondary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/QcomVolteManager-2.0.5-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载手机端管理 APK</span><small>免 su 实时状态面板 + 多机型体检</small></span></a>
+          <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载 Windows 一键版 EXE</span><small>推荐 · Passport 32 位 + Priv 64 位 · 无需 Magisk</small></span></a>
+          <a class="button button-secondary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/QcomVolteManager-2.0.6-r1.apk" target="_blank" rel="noopener noreferrer"><span class="button-copy"><span>下载手机端管理 APK</span><small>免 su 实时状态面板 + 多机型体检</small></span></a>
         </div>
       </div>
     </section>
@@ -127,7 +196,7 @@
         <section class="guide-section" id="method-windows">
           <h2>03. 方式一：Windows 桌面一键激活工具（最推荐）</h2>
           <ol class="step-list">
-            <li>下载 <code>qcom-volte-2.0.5-r1-windows-x64.exe</code> 并双击运行（无需安装 Python 或 ADB）。</li>
+            <li>下载 <code>qcom-volte-2.0.6-r1-windows-x64.exe</code> 并双击运行（无需安装 Python 或 ADB）。</li>
             <li>确认顶部「当前手机」下拉框已识别到手机序列号，点击 <strong>「1. 检查状态」</strong>（其他高通老旗舰可点击 <strong>「机型检测与适配指引」</strong> 查看 4 道门禁体检并复制 AI 提示词）。</li>
             <li>匹配 Passport（<code>wolverine</code> 及 <code>oslo</code> 等实验版本）或 Priv（<code>AAQ289</code> 及 <code>AAV985</code>/<code>AAW068</code>/<code>AAQ280</code>/<code>AAQ281</code>）后点击 <strong>「2. 一键开启 VoLTE」</strong>（实验版本/基带会弹出二次风险确认框并先自动拉取原始 EFS 分区备份；若 Android 12 ROM 已内置 <code>com.passport.volte</code> 或原生集成官方版，按钮显示为 <strong>「2. 开启基带 / 切换官方新版」</strong>，点开即可二选一）。</li>
             <li>程序按实时识别结果动态匹配 32 位或 64 位基带供给并安装双架构 Fat APK v2.15，随后正常重启核验；常规检查日志不能替代完整原值备份。</li>
@@ -137,7 +206,7 @@
 
         <section class="guide-section" id="method-manager">
           <h2>04. 方式二：手机端独立状态与管理 App</h2>
-          <p>安装 <code>QcomVolteManager-2.0.5-r1.apk</code>（桌面图标名称 <strong>Qcom VoLTE</strong>）：</p>
+          <p>安装 <code>QcomVolteManager-2.0.6-r1.apk</code>（桌面图标名称 <strong>Qcom VoLTE</strong>）：</p>
           <ol class="step-list">
             <li><strong>无 Magisk 场景（免 su 实时状态面板 + 多机型只读体检）：</strong>打开应用点击「刷新状态」，通过带调用方校验的只读 <code>content://org.octolab.qcom32ims.status</code>（或 ROM 内置 <code>content://com.passport.volte.status</code>）接口读取当前 SIM 运营商、<code>rild_ims0</code>、<code>QMI_IMSA</code> 与系统注册状态。</li>
             <li>机内一键激活支持 Passport 各版与 Priv 5 版基带（实验项写前须输入风险口令并先自动将原始 EFS 分区备份至 <code>/sdcard/Download/QcomVolte-EFS-Backup-*</code>，并保留回滚）。</li>
@@ -146,7 +215,7 @@
 
         <section class="guide-section" id="method-cli">
           <h2>05. 方式三：macOS / Linux / 跨平台便携包（CLI &amp; GUI）</h2>
-          <p>下载并解压 <code>qcom-volte-2.0.5-r1-portable.zip</code>（内置 ARM32 + ARM64 载荷、双架构 APK 与 <code>devices/</code> Profile 库，仅需 Python 3.9+ 与 <code>adb</code>）：</p>
+          <p>下载并解压 <code>qcom-volte-2.0.6-r1-portable.zip</code>（内置 ARM32 + ARM64 载荷、双架构 APK 与 <code>devices/</code> Profile 库，仅需 Python 3.9+ 与 <code>adb</code>）：</p>
           <pre class="code-block"><code># 1. 离线自检 / 查看机型目录
 python3 cli/volte_ctl.py self-test
 python3 cli/volte_ctl.py list-models
@@ -164,7 +233,7 @@ python3 cli/volte_ctl.py deploy --experimental-priv-baseband
 # 4. 系统已自带 VoLTE 或从旧版（含 v2.14）零基带原位升级：
 python3 cli/volte_ctl.py deploy --efs-only
 python3 cli/volte_ctl.py deploy --replace-rom-bundled-ims
-python3 cli/volte_ctl.py upgrade-apk --reboot   # 零基带写入：原位升级至官方 v2.15
+python3 cli/volte_ctl.py upgrade-apk --reboot   # 零基带写入：原位升级至官方 v2.16
 python3 cli/volte_ctl.py restore-rom-ims        # 零基带写入：切回系统内置版
 
 # 5. 安装手机端状态 App 或启动跨平台桌面图形界面
@@ -255,10 +324,10 @@ $(call inherit-product, packages/services/Qcom32VolteIms/device-qcom32-volte.mk)
         <section class="guide-section" id="verify">
           <h2>15. 校验下载文件 SHA-256</h2>
           <pre class="code-block"><code># Windows PowerShell:
-Get-FileHash "$HOME\Downloads\qcom-volte-2.0.5-r1-windows-x64.exe" -Algorithm SHA256
+Get-FileHash "$HOME\Downloads\qcom-volte-2.0.6-r1-windows-x64.exe" -Algorithm SHA256
 
 # macOS / Linux:
-shasum -a 256 ~/Downloads/qcom-volte-2.0.5-r1-portable.zip</code></pre>
+shasum -a 256 ~/Downloads/qcom-volte-2.0.6-r1-portable.zip</code></pre>
         </section>
       </div>
     </div>

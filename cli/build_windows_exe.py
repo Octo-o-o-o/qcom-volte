@@ -110,6 +110,8 @@ def inspect_pyinstaller_archive(exe_path: Path) -> int:
         "devices/blackberry-passport-wolverine/profile.json",
         "devices/blackberry-priv-venice/profile.json",
         "vendor/platform-tools/adb.exe",
+        "i18n/desktop/en.json",
+        "i18n/desktop/zh.json",
         "THIRD-PARTY-NOTICES.txt",
     }
     normalized = {n.replace("\\", "/") for n in names}
@@ -225,6 +227,8 @@ def main() -> int:
         "device_readiness",
         "--hidden-import",
         "oslo_rom",
+        "--hidden-import",
+        "i18n",
         "--add-data",
         f"{staged_payloads}{os.pathsep}payloads",
         "--add-data",
@@ -233,6 +237,8 @@ def main() -> int:
         f"{staged_pt}{os.pathsep}vendor/platform-tools",
         "--add-data",
         f"{REPO_ROOT / 'assets'}{os.pathsep}assets",
+        "--add-data",
+        f"{REPO_ROOT / 'i18n' / 'desktop'}{os.pathsep}i18n/desktop",
         "--add-data",
         f"{notices_file}{os.pathsep}.",
         "--distpath",

@@ -1,0 +1,21 @@
+# Qcom VoLTE
+
+> Source-available Multi-ABI (32-bit ARM32 & 64-bit ARM64) native 4G VoLTE & Android 11 / 12 ImsService stack for legacy Qualcomm platforms (Snapdragon 800/801 MSM8974 and Snapdragon 808 MSM8992), created by OctoLab (千手实验室).
+
+- Official Website (Chinese): https://qcom-volte.octoooo.com/
+- Official Website (English): https://qcom-volte.octoooo.com/en/
+- Setup & Integration Guide (Chinese): https://qcom-volte.octoooo.com/guide
+- Setup & Integration Guide (English): https://qcom-volte.octoooo.com/en/guide
+- GitHub Repository: https://github.com/Octo-o-o-o/qcom-volte
+- Direct Downloads (Cloudflare R2): https://qcom-downloads.octoooo.com/v2.0.6-r1/
+- License: PolyForm Noncommercial 1.0.0 (free for personal noncommercial use; commercial license via octoooo@octoooo.com)
+
+## Verified & Supported Hardware Scope (v2.0.6-r1 / IMS v2.16)
+- **BlackBerry Passport (`wolverine`, 32-bit MSM8974)**: Live-verified on China Unicom 46001 (Android 11 & community LineageOS 19.1 Android 12). Experimental Passport editions (`oslo`, `wichita`, `keian`, `wseries`, `windermere`) are unlocked behind typed risk confirmation and mandatory SHA-256 raw EFS backup.
+- **BlackBerry Priv (`venice`, 64-bit MSM8992)**: Live-verified on `AAQ289` (`MPSS.BO.2.6`) for China Unicom 46001 and China Telecom 46003/46011 MO/MT voice calls, cold reboot, and 5.1 s airplane-mode recovery; sibling offline-audited basebands (`AAV985`, `AAW068`, `AAQ280`, `AAQ281`) unlocked with typed confirmation and mandatory raw EFS backup; China Mobile 46000 IMS config ready and pending live SIM check.
+- **Safety Limits**: Emergency calling (110/112/911) is not supported or certified; IMS SMS is not implemented; always independently back up `modemst1`, `modemst2`, and `fsg` off-device before modem EFS writes.
+
+## Related OctoLab Projects
+- **OctoLab Studio**: https://octoooo.com/
+- **OctoBBTools (Stock BlackBerry 10 Toolkit)**: https://bbtools.octoooo.com/
+- **BB10 VoLTE (Stock BlackBerry 10 OS 10.3.3)**: https://bb10-volte.octoooo.com/

@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Qcom VoLTE — 高通双架构（32 位 + 64 位）Android 11 / 12 原生 4G VoLTE 通话栈（黑莓 Passport &amp; Priv）</title>
-  <meta name="description" content="高通老旗舰（32 位骁龙 800/801 MSM8974 与 64 位骁龙 808 MSM8992）源码可见原生 4G VoLTE 与 Multi-ABI Android 11 / 12 ImsService 通话栈，已实测黑莓 Passport（wolverine）与黑莓 Priv（venice）。个人非商用免费，支持 Windows 一键版、手机状态伴侣 App、跨平台 CLI 与社区公益 ROM 集成。">
+  <title>Qcom VoLTE — 黑莓 Passport / Priv 高通 Android 11/12 原生 4G VoLTE</title>
+  <meta name="description" content="高通老旗舰（骁龙 800/801 MSM8974 32位与骁龙 808 MSM8992 64位）源码可见 Android 11 / 12 原生 4G VoLTE 与 ImsService 通话栈，实测黑莓 Passport 与 Priv。个人非商用免费，支持 Windows 一键版与手机状态 App。">
+  <meta name="keywords" content="Qcom VoLTE,黑莓Passport VoLTE,黑莓Priv VoLTE,BlackBerry Passport Android 11,BlackBerry Priv LineageOS,MSM8974 VoLTE,MSM8992 VoLTE,高通32位VoLTE,高通64位VoLTE,Android 11 ImsService,Android 12 VoLTE,骁龙801 VoLTE,骁龙808 VoLTE,千手实验室,OctoLab">
+  <meta name="author" content="OctoLab (千手实验室)">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
   <meta name="theme-color" content="#f4f5f0">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/assets/icon.png">
@@ -13,16 +16,144 @@
   <link rel="alternate" hreflang="zh-CN" href="https://qcom-volte.octoooo.com/">
   <link rel="alternate" hreflang="en" href="https://qcom-volte.octoooo.com/en/">
   <link rel="alternate" hreflang="x-default" href="https://qcom-volte.octoooo.com/">
-  <meta property="og:title" content="Qcom VoLTE — 高通双架构 Android 11 / 12 原生 4G 高清通话栈">
-  <meta property="og:description" content="已实测黑莓 Passport wolverine（32位）与黑莓 Priv venice（64位，联通+电信主被叫通过，移动待测）；其他版本和运营商验证范围不同。">
+  <meta property="og:title" content="Qcom VoLTE — 黑莓 Passport / Priv 高通 Android 11/12 原生 4G VoLTE">
+  <meta property="og:description" content="已实测黑莓 Passport wolverine（32位）与黑莓 Priv venice（64位，联通+电信主被叫通过，移动待测）；个人非商用免费，支持 Windows 一键版、手机状态 App、CLI 与 ROM 集成。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://qcom-volte.octoooo.com/">
-  <meta property="og:site_name" content="Qcom VoLTE">
+  <meta property="og:site_name" content="Qcom VoLTE · 千手实验室">
   <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="en_US">
   <meta property="og:image" content="https://qcom-volte.octoooo.com/assets/og-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Qcom VoLTE 黑莓 Passport 与 Priv 双架构 Android 11 / 12 原生 VoLTE 通话栈概览">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Qcom VoLTE — 黑莓 Passport / Priv 高通 Android 11/12 原生 4G VoLTE">
+  <meta name="twitter:description" content="源码可见的高通双架构（32位 MSM8974 + 64位 MSM8992）Android 11 / 12 原生 VoLTE 与 ImsService 通话栈，实测黑莓 Passport 与 Priv。">
+  <meta name="twitter:image" content="https://qcom-volte.octoooo.com/assets/og-card.png">
+  <meta name="twitter:image:alt" content="Qcom VoLTE 黑莓 Passport 与 Priv 双架构 Android 11 / 12 原生 VoLTE 通话栈概览">
   <script src="/appearance.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://octoooo.com/#organization",
+        "name": "千手实验室 (OctoLab)",
+        "alternateName": "OctoLab",
+        "url": "https://octoooo.com",
+        "email": "mailto:octoooo@octoooo.com",
+        "sameAs": [
+          "https://github.com/Octo-o-o-o"
+        ]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://qcom-volte.octoooo.com/#website",
+        "name": "Qcom VoLTE",
+        "alternateName": "高通双架构 Android 11 / 12 原生 VoLTE 通话栈",
+        "url": "https://qcom-volte.octoooo.com/",
+        "inLanguage": "zh-CN",
+        "publisher": { "@id": "https://octoooo.com/#organization" }
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://qcom-volte.octoooo.com/#software",
+        "name": "Qcom VoLTE",
+        "url": "https://qcom-volte.octoooo.com/",
+        "downloadUrl": "https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-windows-x64.exe",
+        "softwareVersion": "2.0.6-r1",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Android 11, Android 12, Windows 10, Windows 11, macOS, Linux",
+        "license": "https://github.com/Octo-o-o-o/qcom-volte/blob/main/LICENSE",
+        "isAccessibleForFree": true,
+        "inLanguage": ["zh-CN", "en"],
+        "description": "面向高通老旗舰（32 位骁龙 800/801 MSM8974 与 64 位骁龙 808 MSM8992）的源码可见 Multi-ABI Android 11 / 12 原生 4G VoLTE 与 ImsService 通话栈，已实测黑莓 Passport（wolverine）与黑莓 Priv（venice）。",
+        "screenshot": "https://qcom-volte.octoooo.com/assets/og-card.png",
+        "author": { "@id": "https://octoooo.com/#organization" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "CNY"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://qcom-volte.octoooo.com/#faq",
+        "inLanguage": "zh-CN",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "使用什么许可？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "源码可见（PolyForm Noncommercial 1.0.0 + 商业授权），个人非商用免费，商用需联系 octoooo@octoooo.com 另行获取授权。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "黑莓 Priv（venice / 64 位）实测与多版基带支持情况如何？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "一台运行 LineageOS 18.1（Android 11）与原厂 AAQ289（MPSS.BO.2.6）基带的 Priv 已实测通过中国联通 46001 与中国电信 46003/46011 主被叫通话、免人工冷重启及 5.1 秒飞行模式自恢复；同源 AAV985/AAW068/AAQ280/AAQ281 基带现已开放激活（写前强制口令确认并自动备份原始 EFS 分区）；中国移动 46000 IMS 配置已就绪，待实卡复核。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Magisk / Root?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "实测 Passport 与 Priv 的桌面方式均使用 LineageOS 自带 ADB Root，无需刷入 Magisk；激活完成后可关闭 Root 调试。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "银色版和其他 Passport 版本是否开放激活？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "v2.0.5-r1 已在桌面 GUI、手机端管理 App 与 CLI 全面开放 oslo、wichita、keian、wseries 和 windermere 实验性激活（写前强制输入风险口令并自动完成带 SHA-256 的原始 EFS 分区备份，保留回滚）。已有 oslo 联通 46001 实验通话实测与外部用户 oslo 电信 46011 正常反馈。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "支持 Android 12（LineageOS 19.1）吗？系统已经自带 VoLTE 怎么办？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "全栈支持 Android 11 / 12（API 30–32）。v2.0.5-r1 同时识别改名内置版（com.passport.volte）与系统原生集成的官方版（org.octolab.qcom32ims）：若已正常通话直接提示无需重复操作；否则可选方式 A（--efs-only 只开启基带，兼容 release-keys）或方式 B（平滑升级官方 v2.15，随时可不动基带 restore-rom-ims 一键切回）。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "早期已安装 v1.x / v2.0.x（尤其是 v2.0.4-r1）的设备如何升级到 v2.0.5-r1？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "完全无缝且不动基带。v2.0.5-r1 保留了技术包名 org.octolab.qcom32ims 与 org.octolab.qcom32volte，点击桌面工具「升级 VoLTE 服务 v2.15（不动基带）」或执行 upgrade-apk --reboot 即可原位替换掉有 RADIO_STATE_ON 缺陷的 v2.0.4-r1（v2.14）。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "重启后无信号或提示基带不兼容怎么办？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Passport 强制预检旧 IMS 守护进程（如 imsqmidaemon）及 DI.4.0.1 + AAAAANAZM / AAB982 基带，Priv 强制预检 AAQ289（及离线审计 AAV985/AAW068/AAQ280/AAQ281）/ MPSS.BO.2.6。若回滚无法打开 /dev/diag，请先恢复机外备份或刷回原版基带镜像。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "回滚能还原原值吗？支持紧急呼叫（110/119/120/911）吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "回滚不能保证恢复每机原值，请提前独立备份 modemst1/modemst2/fsg。本项目未经过紧急呼叫认证（E911 / IMS Emergency PDN），紧急呼叫不支持，请另备手机。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body class="home-page">
   <a class="skip-link" href="#main">跳到正文</a>
@@ -41,12 +172,24 @@
     </defs>
   </svg>
 
-  <div class="sister-bar">
-    <div class="shell">
-      <span><strong>OctoLab 经典设备 VoLTE 双项目导航：</strong>本站 <strong>Qcom VoLTE</strong>（原 Qcom32 VoLTE 升级为双架构）面向高通 32 位 <strong>Passport（Android 11 / 12）</strong> 与 64 位 <strong>Priv（Android 11）</strong>。</span>
-      <span>仍在使用<strong>原厂 BlackBerry 10（OS 10.3.3）</strong>的 Q10 / Q20 / Passport / P’9983？前往姊妹项目 <a href="https://bb10-volte.octoooo.com/" target="_blank" rel="noopener noreferrer">BB10 VoLTE 官网</a> · <a href="https://github.com/Octo-o-o-o/bb10-volte" target="_blank" rel="noopener noreferrer">GitHub</a></span>
+  <nav class="sister-bar" aria-label="按系统选择项目">
+    <div class="shell route-switch">
+      <div class="route-choice route-choice-current" aria-current="page">
+        <span class="route-body">
+          <span class="route-os">Android 11 / 12</span>
+          <span class="route-name">Qcom VoLTE<small>Passport 与 Priv，留在本站</small></span>
+        </span>
+        <span class="route-state">当前</span>
+      </div>
+      <a class="route-choice route-choice-jump" href="https://bbtools.octoooo.com/" target="_blank" rel="noopener noreferrer">
+        <span class="route-body">
+          <span class="route-os">BlackBerry 10</span>
+          <span class="route-name">OctoBBTools<small>原厂 OS 10.3.3 一站式工具箱</small></span>
+        </span>
+        <span class="route-state">前往官网 →</span>
+      </a>
     </div>
-  </div>
+  </nav>
 
   <header class="site-header">
     <div class="shell">
@@ -87,15 +230,15 @@
             <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>MULTI-ABI QUALCOMM (MSM8974 ARM32 + MSM8992 ARM64) · VERIFIED: PASSPORT &amp; PRIV</p>
             <h1 id="hero-title">为高通老旗舰补齐<br><em>双架构 Android 11 / 12 原生 VoLTE 通话栈。</em></h1>
             <p class="hero-lead">Qcom VoLTE（由 Qcom32 VoLTE 演进至 v2.0 双架构）是源码可见的 Android 11 / 12（API 30–32）Multi-ABI IMS 与基带配置项目（PolyForm Noncommercial 1.0.0 + 商业授权）。主验证机型为<strong>黑莓 Passport <code>wolverine</code></strong>（32 位，联通 46001 Android 11 完整验收 + Android 12 内置 <code>com.passport.volte</code> 双向通话）与<strong>黑莓 Priv <code>venice</code></strong>（64 位 <code>MSM8992</code>，<code>AAQ289</code> 联通 46001 与电信 46003/46011 主被叫通话、冷重启及 5.1 秒飞行模式自恢复通过；移动 46000 待实卡复核）。<code>v2.0.5-r1</code> 同时在桌面 GUI、手机管理端与 CLI 开放 Passport 银色版 <code>oslo</code> 及 <code>wichita</code>、<code>keian</code>、<code>wseries</code>、<code>windermere</code> 与 Priv 同源离线审计基带 <code>AAV985</code>/<code>AAW068</code>/<code>AAQ280</code>/<code>AAQ281</code>（写前强制口令确认与自动原始 EFS 分区机外备份，外部用户已在 <code>oslo</code> 与 Priv <code>AAW068</code> 电信 46011 确认正常）。</p>
-            <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定/对称回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带，v2.0.0-r1–v2.0.3-r1 的 Priv ARM64 PIE 缺少 PT_INTERP，且 <strong>v2.0.4-r1（IMS v2.14）存在 RADIO_STATE_ON（2 与实机 10 错配）导致实机持续 IMS 未注册的回归</strong>；请立即升级至 v2.0.5-r1（IMS v2.15）。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
+            <p class="hero-note"><strong>⚠️ 紧急呼叫不支持、未认证；请备另一部手机。</strong> LTE-only 网络可能无法拨通 110/112/911。写入基带有风险：请先独立备份 EFS 并存到手机之外，风险自负；检查日志不是完整备份，固定/对称回滚不保证原值恢复。请自行备份 modemst1、modemst2、fsg。v1.2.4-r1 及更早版本仍允许对未经验证版本一键写入，v1.2.4-r1 / v1.2.5-r1 会误拒 .DI.4.0.1 运行时基带，v2.0.0-r1–v2.0.3-r1 的 Priv ARM64 PIE 缺少 PT_INTERP，且 <strong>v2.0.4-r1（IMS v2.14）存在 RADIO_STATE_ON（2 与实机 10 错配）导致实机持续 IMS 未注册的回归</strong>；请立即升级至 v2.0.6-r1（IMS v2.16）。v1.2.4 的预检和自动回滚与 v1.2.6 的基带识别修正仅经离线/模拟验证，未在故障真机上验证。</p>
             <div class="hero-actions">
-              <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">
+              <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">
                 <span class="button-copy"><span>下载 Windows 桌面一键版</span><small>推荐 · 覆盖 Passport 各版 32 位 + Priv 5 版基带 64 位 · 免装 Magisk</small></span>
                 <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
               </a>
               <a class="button button-secondary" href="#methods">查看全部 4 种使用方式</a>
             </div>
-            <p class="hero-note">当前发行：<strong data-release-version>v2.0.5-r1</strong> · P0 紧急修复 <code>QcomVolteIms</code> v2.15（修正高通真实 <code>RADIO_STATE_ON=10</code> 根治 v2.14 实机未注册，外部用户已在 Passport <code>oslo</code> 与 Priv <code>AAW068</code> 双机通过），桌面/手机管理端同步开放 Passport 各版与 Priv 离线审计 <code>AAV985</code>/<code>AAW068</code>/<code>AAQ280</code>/<code>AAQ281</code>（写前强制口令确认 + 自动原始 EFS 分区备份），Passport ARM32 二进制 100% 字节不变。 <a href="/guide">使用指南</a></p>
+            <p class="hero-note">当前发行：<strong data-release-version>v2.0.6-r1</strong> · 新增全端（IMS 服务 / 管理 App / 桌面端）社区可扩展 JSON 多语言支持，完整保留 <code>QcomVolteIms</code> v2.16（含真实高通 <code>RADIO_STATE_ON=10</code> 修复）、Passport 各版与 Priv 5 基带门禁（写前强制口令确认 + 自动原始 EFS 分区备份），Passport ARM32 二进制 100% 字节不变。 <a href="/guide">使用指南</a></p>
             <p class="hero-note">单包 Multi-ABI Fat APK（内置 <code>armeabi-v7a</code> + <code>arm64-v8a</code>）；旧包名无缝原位升级。 <a href="/guide#priv">Priv 64 位说明</a> · <a href="/guide#android12">Android 12 说明</a> · <a href="/guide#radio-diagnostics">无信号只读体检</a> · <a href="/guide#silver-edition">银色版实验流程</a></p>
           </div>
 
@@ -104,7 +247,7 @@
             <figure class="software-figure">
               <div class="software-topbar"><span>QCOM VOLTE MULTI-ABI STACK · OCTOLAB</span><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
               <img src="/assets/og-card.png" width="1200" height="630" alt="Qcom VoLTE Passport 与 Priv 双架构验证概览">
-              <figcaption><span><i class="status-dot" aria-hidden="true"></i>Passport wolverine/oslo 等 (ARM32) · Priv venice AAQ289/AAW068 等 (ARM64)</span><small>v2.0.5-r1 源码</small></figcaption>
+              <figcaption><span><i class="status-dot" aria-hidden="true"></i>Passport wolverine/oslo 等 (ARM32) · Priv venice AAQ289/AAW068 等 (ARM64)</span><small>v2.0.6-r1 源码</small></figcaption>
             </figure>
             <div class="signal-note" aria-hidden="true">
               <svg viewBox="0 0 90 44"><path d="M2 36h12l7-24 9 29 10-36 10 31h12l7-15 7 15h12"/></svg>
@@ -173,7 +316,7 @@
           <article class="method-card method-card-primary">
             <div class="method-top"><span>METHOD 01 · WINDOWS X64</span><span class="badge badge-recommended">最推荐 · 免装 Magisk</span></div>
             <h3>Windows 桌面一键激活工具</h3>
-            <p class="method-sub">qcom-volte-2.0.5-r1-windows-x64.exe</p>
+            <p class="method-sub">qcom-volte-2.0.6-r1-windows-x64.exe</p>
             <p>单文件内嵌 ADB、Passport ARM32 与 Priv ARM64 双架构载荷、多机型只读体检面板，以及 Android 12 内置 IMS 双模式向导。</p>
             <ul>
               <li>只需在手机「开发者选项」开启 <strong>USB 调试</strong> 与 <strong>Root 调试（Rooted debugging）</strong></li>
@@ -189,7 +332,7 @@
           <article class="method-card">
             <div class="method-top"><span>METHOD 02 · ON-DEVICE APK</span><span class="badge badge-neutral">免 su 实时面板 + 多机型体检</span></div>
             <h3>手机端独立管理与状态 App</h3>
-            <p class="method-sub">QcomVolteManager-2.0.5-r1.apk（org.octolab.qcom32volte）</p>
+            <p class="method-sub">QcomVolteManager-2.0.6-r1.apk（org.octolab.qcom32volte）</p>
             <p>安装在手机桌面的独立伴侣应用（独立签名不与 <code>UID 1001</code> 冲突），内嵌 32/64 位双架构 SHA-256 校验载荷、只读状态桥接与多机型体检面板。</p>
             <ul>
               <li><strong>无需 Magisk、无需连电脑</strong>：随时查看 SIM 运营商、<code>rild_ims0</code>、<code>QMI_IMSA</code> 状态，或运行 100% 只读多机型适配体检并复制 AI 提示词</li>
@@ -204,7 +347,7 @@
           <article class="method-card">
             <div class="method-top"><span>METHOD 03 · PORTABLE CLI &amp; GUI</span><span class="badge badge-neutral">macOS / Linux / 脚本党</span></div>
             <h3>跨平台便携包（CLI + Tk GUI）</h3>
-            <p class="method-sub">qcom-volte-2.0.5-r1-portable.zip</p>
+            <p class="method-sub">qcom-volte-2.0.6-r1-portable.zip</p>
             <p>零第三方 Python 依赖的命令行与跨平台图形工具，内置已编译签名的 ARM32 + ARM64 工具、双架构 APK 与 <code>devices/</code> Profile 库，解压即用。</p>
             <ul>
               <li><code>python3 cli/volte_ctl.py status</code> / <code>inspect-device</code> / <code>backup-efs</code></li>
@@ -344,8 +487,8 @@
         <div class="section-heading">
           <h2 id="download-title">选择对应安装包，<br><em>核对校验码即可开始。</em></h2>
           <div class="release-summary">
-            <p>当前公开版本<br><strong data-release-version>v2.0.5-r1</strong> · 个人非商用免费版（商用需授权）</p>
-            <a class="text-link" data-release-link href="https://github.com/Octo-o-o-o/qcom-volte/releases/tag/v2.0.5-r1" target="_blank" rel="noopener noreferrer">GitHub Release 说明<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+            <p>当前公开版本<br><strong data-release-version>v2.0.6-r1</strong> · 个人非商用免费版（商用需授权）</p>
+            <a class="text-link" data-release-link href="https://github.com/Octo-o-o-o/qcom-volte/releases/tag/v2.0.6-r1" target="_blank" rel="noopener noreferrer">GitHub Release 说明<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
           </div>
         </div>
 
@@ -356,8 +499,8 @@
             <p class="platform-spec"><span>Windows 10 / 11 · x64</span><span>支持 Passport ARM32 + Priv ARM64 · 免装 Magisk</span></p>
             <p>内嵌 Passport 各版与 Priv 5 版基带 EFS/QMI 载荷、Multi-ABI Fat APK v2.15、Android 12 内置 IMS 双模式向导与写前自动原始 EFS 分区备份。</p>
             <div class="download-actions">
-              <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>下载 Windows 一键版 EXE</a>
-              <a class="checksum-link" data-download="windows-sha" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">SHA-256 校验文件<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+              <a class="button button-primary" data-download="windows" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>下载 Windows 一键版 EXE</a>
+              <a class="checksum-link" data-download="windows-sha" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">SHA-256 校验文件<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
             </div>
             <small class="package-note">独立软件未购买商业 EV 代码签名证书；若遇 SmartScreen 提示，核对 SHA-256 一致后选择“仍要运行”。</small>
           </article>
@@ -368,8 +511,8 @@
             <p class="platform-spec"><span>QcomVolteManager.apk</span><span>Android 11 / 12 ARM32 &amp; ARM64 · 免 su 实时面板</span></p>
             <p>支持 Passport 各版与 Priv 5 版基带免 su 实时状态读取、ROM 内置 <code>com.passport.volte</code> 识别与双模式切换，及写前自动 EFS 备份。</p>
             <div class="download-actions">
-              <a class="button button-primary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/QcomVolteManager-2.0.5-r1.apk" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>下载手机端管理 APK</a>
-              <a class="checksum-link" data-download="manager-sha" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/QcomVolteManager-2.0.5-r1.apk.sha256" target="_blank" rel="noopener noreferrer">SHA-256 校验文件<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+              <a class="button button-primary" data-download="manager" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/QcomVolteManager-2.0.6-r1.apk" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>下载手机端管理 APK</a>
+              <a class="checksum-link" data-download="manager-sha" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/QcomVolteManager-2.0.6-r1.apk.sha256" target="_blank" rel="noopener noreferrer">SHA-256 校验文件<svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
             </div>
             <small class="package-note">内嵌经过 SHA-256 校验的 Multi-ABI Fat <code>QcomVolteIms</code> v2.15 与双架构基带工具。</small>
           </article>
@@ -378,30 +521,30 @@
         <div class="source-download">
           <p><strong>macOS / Linux / 社区公益 ROM 开发者包：</strong>包含跨平台便携 CLI/GUI 包、双架构系统签名通话栈 APK 与完整源码包。</p>
           <div>
-            <a data-download="portable" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-portable.zip" target="_blank" rel="noopener noreferrer">跨平台便携包 ZIP</a>
-            <a data-download="rom-apk" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/QcomVolteIms-2.15-r1-platform.apk" target="_blank" rel="noopener noreferrer">QcomVolteIms 双架构通话栈 APK</a>
-            <a data-download="source" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-source.zip" target="_blank" rel="noopener noreferrer">源码公开 ZIP</a>
-            <a data-download="portable-sha" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">Portable ZIP SHA-256</a>
-            <a data-download="rom-apk-sha" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/QcomVolteIms-2.15-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">IMS APK SHA-256</a>
-            <a data-download="source-sha" href="https://qcom-downloads.octoooo.com/v2.0.5-r1/qcom-volte-2.0.5-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">Source ZIP SHA-256</a>
-            <a data-release-checksums href="https://qcom-downloads.octoooo.com/v2.0.5-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">全部 SHA256SUMS.txt</a>
+            <a data-download="portable" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-portable.zip" target="_blank" rel="noopener noreferrer">跨平台便携包 ZIP</a>
+            <a data-download="rom-apk" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/QcomVolteIms-2.16-r1-platform.apk" target="_blank" rel="noopener noreferrer">QcomVolteIms 双架构通话栈 APK</a>
+            <a data-download="source" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-source.zip" target="_blank" rel="noopener noreferrer">源码公开 ZIP</a>
+            <a data-download="portable-sha" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">Portable ZIP SHA-256</a>
+            <a data-download="rom-apk-sha" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/QcomVolteIms-2.16-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">IMS APK SHA-256</a>
+            <a data-download="source-sha" href="https://qcom-downloads.octoooo.com/v2.0.6-r1/qcom-volte-2.0.6-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">Source ZIP SHA-256</a>
+            <a data-release-checksums href="https://qcom-downloads.octoooo.com/v2.0.6-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">全部 SHA256SUMS.txt</a>
           </div>
         </div>
 
         <div class="mirror-note">
           <p><strong>默认通过 Cloudflare R2（<code>qcom-downloads.octoooo.com</code>）高速直连下载，无需访问 GitHub。</strong>如遇网络波动，也可使用下方 GitHub Releases 镜像，两边文件与 SHA-256 完全一致：</p>
           <p>
-            <a data-github-download="windows" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/qcom-volte-2.0.5-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">GitHub Windows EXE</a> ·
-            <a data-github-download="manager" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/QcomVolteManager-2.0.5-r1.apk" target="_blank" rel="noopener noreferrer">GitHub 手机管理 APK</a> ·
-            <a data-github-download="portable" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/qcom-volte-2.0.5-r1-portable.zip" target="_blank" rel="noopener noreferrer">GitHub 跨平台便携 ZIP</a> ·
-            <a data-github-download="rom-apk" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/QcomVolteIms-2.15-r1-platform.apk" target="_blank" rel="noopener noreferrer">GitHub 通话栈 APK</a> ·
-            <a data-github-download="source" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/qcom-volte-2.0.5-r1-source.zip" target="_blank" rel="noopener noreferrer">GitHub Source ZIP</a> ·
-            <a data-github-download="windows-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/qcom-volte-2.0.5-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">GitHub Windows EXE SHA-256</a> ·
-            <a data-github-download="manager-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/QcomVolteManager-2.0.5-r1.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub Manager APK SHA-256</a> ·
-            <a data-github-download="portable-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/qcom-volte-2.0.5-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP SHA-256</a> ·
-            <a data-github-download="rom-apk-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/QcomVolteIms-2.15-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub IMS APK SHA-256</a> ·
-            <a data-github-download="source-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/qcom-volte-2.0.5-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Source ZIP SHA-256</a> ·
-            <a data-github-checksums href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.5-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">GitHub SHA-256</a>
+            <a data-github-download="windows" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/qcom-volte-2.0.6-r1-windows-x64.exe" target="_blank" rel="noopener noreferrer">GitHub Windows EXE</a> ·
+            <a data-github-download="manager" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/QcomVolteManager-2.0.6-r1.apk" target="_blank" rel="noopener noreferrer">GitHub 手机管理 APK</a> ·
+            <a data-github-download="portable" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/qcom-volte-2.0.6-r1-portable.zip" target="_blank" rel="noopener noreferrer">GitHub 跨平台便携 ZIP</a> ·
+            <a data-github-download="rom-apk" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/QcomVolteIms-2.16-r1-platform.apk" target="_blank" rel="noopener noreferrer">GitHub 通话栈 APK</a> ·
+            <a data-github-download="source" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/qcom-volte-2.0.6-r1-source.zip" target="_blank" rel="noopener noreferrer">GitHub Source ZIP</a> ·
+            <a data-github-download="windows-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/qcom-volte-2.0.6-r1-windows-x64.exe.sha256" target="_blank" rel="noopener noreferrer">GitHub Windows EXE SHA-256</a> ·
+            <a data-github-download="manager-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/QcomVolteManager-2.0.6-r1.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub Manager APK SHA-256</a> ·
+            <a data-github-download="portable-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/qcom-volte-2.0.6-r1-portable.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Portable ZIP SHA-256</a> ·
+            <a data-github-download="rom-apk-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/QcomVolteIms-2.16-r1-platform.apk.sha256" target="_blank" rel="noopener noreferrer">GitHub IMS APK SHA-256</a> ·
+            <a data-github-download="source-sha" href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/qcom-volte-2.0.6-r1-source.zip.sha256" target="_blank" rel="noopener noreferrer">GitHub Source ZIP SHA-256</a> ·
+            <a data-github-checksums href="https://github.com/Octo-o-o-o/qcom-volte/releases/download/v2.0.6-r1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">GitHub SHA-256</a>
           </p>
         </div>
       </div>

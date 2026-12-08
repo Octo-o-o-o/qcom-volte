@@ -1,0 +1,37 @@
+{
+  "_meta": {
+    "code": "zh",
+    "name": "Chinese (Simplified)",
+    "native_name": "简体中文",
+    "direction": "ltr"
+  },
+  "strings": {
+    "notif_channel_name": "VoLTE 激活与换卡状态通知",
+    "notif_channel_desc": "在开机、更换 SIM 卡或写入基带配置后，提示 VoLTE 是否激活就绪或需要重启手机。",
+    "carrier_china_unicom": "中国联通",
+    "carrier_china_telecom": "中国电信",
+    "carrier_china_mobile": "中国移动",
+    "carrier_china_broadnet": "中国广电",
+    "carrier_active_sim": "当前 SIM",
+    "notif_reboot_title": "VoLTE 配置已就绪 — 请重启手机生效",
+    "notif_reboot_body": "基带 VoLTE 配置与 Android IMS 持久绑定已写入，请正常重启一次手机完成激活。",
+    "notif_swap_active_title": "换卡成功：VoLTE 已激活 · {0}",
+    "notif_swap_active_body": "{0} 4G 高清语音与通话不断网已就绪，可直接拨号测试。",
+    "notif_active_title": "VoLTE 已激活就绪 · {0}",
+    "notif_active_body": "{0} 4G 高清语音与通话不断网已就绪，点击可查看实时状态。",
+    "notif_radio_title": "基带或 SIM 未就绪（无信号）— 请执行 VoLTE 回滚恢复",
+    "notif_radio_body_venice": "开机后基带未完成初始化。请检查 LineageOS 18.1 与 AAQ289（MPSS.BO.2.6）基带；可打开管理端或在电脑上尝试回滚，不保证恢复 EFS 原值或信号。",
+    "notif_radio_body_wolverine": "开机后基带未完成初始化。请检查旧版 imsqmidaemon 与 AAB982 基带；可打开管理端或在电脑上尝试固定回滚，不保证恢复 EFS 原值或信号。",
+    "notif_radio_body_generic": "开机后基带未完成初始化。请检查 ROM/基带兼容性或执行回滚；不保证恢复 EFS 原值或信号。",
+    "notif_swap_reboot_title": "检测到已换卡 — 请重启手机激活 VoLTE",
+    "notif_swap_reboot_body": "已为 {0} 写入持久绑定，但基带尚未完成新卡注册；请正常重启一次手机以完成激活。",
+    "notif_wait_4g_cmcc_title": "未驻留 4G 网络 · VoLTE 待机中 (中国移动)",
+    "notif_wait_4g_cmcc_body": "当前网络为 {0}（Passport 射频仅支持移动 FDD B3/B8 4G 频段，不支持 TDD B38–B41）；进入 FDD 4G 覆盖后将自动激活 VoLTE。",
+    "notif_wait_4g_title": "未驻留 4G 网络 · VoLTE 待机中 ({0})",
+    "notif_wait_4g_body": "当前网络为 {0}，进入 4G LTE 信号覆盖后将自动完成 VoLTE 激活。",
+    "notif_modem_inactive_title": "基带 VoLTE 配置未生效 — 请重启手机",
+    "notif_modem_inactive_body": "已连接 {0} 4G 网络，但基带 VoLTE 配置尚未加载生效；请正常重启一次手机或运行激活工具。",
+    "notif_lte_pending_title": "4G 已连接但 VoLTE 尚未注册 · {0}",
+    "notif_lte_pending_body": "{0} 已驻留 4G，但运营商侧尚未完成 IMS 注册；请确认该卡已开通 VoLTE 业务，或正常重启一次手机重试。"
+  }
+}

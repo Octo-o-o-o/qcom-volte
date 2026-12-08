@@ -26,6 +26,8 @@ jobs:
           echo "/opt/zig" >> $GITHUB_PATH
       - name: Run C & Java Host Unit Tests
         run: python3 cli/build_all.py --host-tests-only
+      - name: Check community i18n packs
+        run: python3 tools/check_i18n.py
       - name: Run CLI Self-Test
         run: python3 cli/volte_ctl.py self-test
       - name: Run Built-in AI Skill & Profile Self-Test

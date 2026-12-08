@@ -1,6 +1,6 @@
 # Qcom VoLTE：高通双架构（32 位 + 64 位）Android 11 / 12 原生通话栈
 
-**源码可见（PolyForm Noncommercial 1.0.0 + 商业授权）** · [English](README.en.md) · [设备范围](devices/README.md) · [安装与回滚](docs/guide/INSTALL_AND_ROLLBACK.md) · [官网源码](website/)
+**源码可见（PolyForm Noncommercial 1.0.0 + 商业授权）** · [English](README.en.md) · [多语言贡献 / Translating](TRANSLATING.md) · [设备范围](devices/README.md) · [安装与回滚](docs/guide/INSTALL_AND_ROLLBACK.md) · [官网源码](website/)
 
 **Qcom VoLTE**（由 `qcom32-volte` 在 `v2.0.0-r1` 平滑升级为双架构通用栈）包含多架构（`armeabi-v7a` + `arm64-v8a`）Android 11 / 12（API 30–32）原生 IMS 服务和按设备隔离的基带 EFS / QMI 配置工具：
 
@@ -11,7 +11,9 @@
 >
 > **基带写入有风险。** 修改前务必持有并妥善保存在手机之外的原始基带分区备份（`modemst1`、`modemst2`、`fsg`），风险自负。`v2.0.5-r1` 新增 `backup-efs` 命令并在实验性机型/基带写入前强制自动拉取原始 EFS 分区；常规检查日志和哈希仍**不是可完整回灌的原始备份**，固定/对称回滚也不保证恢复每机每字节原值。
 >
-> **重要升级提示（请立即升级至 `v2.0.5-r1`）**：**`v2.0.4-r1`（`QcomVolteIms v2.14`）存在 P0 级 `RADIO_STATE_ON` 常量回归缺陷**（将高通真实无线电就绪态 `10` 误判为 `2`，导致 Passport 与 Priv 实机持续显示「IMS 未注册」），已由 **`v2.0.5-r1`（`QcomVolteIms v2.15`）彻底修复**（支持零基带写入原位升级）。此外，`v1.2.4-r1` 及更早版本缺少未验证机型门禁，`v1.2.4-r1` / `v1.2.5-r1` 会误判拦截 `.DI.4.0.1` 运行时基带串，`v2.0.0-r1`–`v2.0.3-r1` 的 Priv ARM64 PIE 二进制缺少 `PT_INTERP`。请统一升级至 **`v2.0.5-r1`**。
+> **多语言支持（`v2.0.6-r1` / `QcomVolteIms v2.16`）**：已为 `QcomVolteIms`、`QcomVolteManager` 与桌面 GUI/CLI 全面接入社区可扩展 JSON 多语言架构（`Follow System` / `English` / `简体中文` + 英文回退，支持越南语 `vi.json` 等社区语言零代码提交扩充，详见 [TRANSLATING.md](TRANSLATING.md)）。
+>
+> **重要升级提示（请立即升级至 `v2.0.6-r1`）**：**`v2.0.4-r1`（`QcomVolteIms v2.14`）存在 P0 级 `RADIO_STATE_ON` 常量回归缺陷**（将高通真实无线电就绪态 `10` 误判为 `2`，导致 Passport 与 Priv 实机持续显示「IMS 未注册」），已由 **`v2.0.5-r1` 及最新的 `v2.0.6-r1`（`QcomVolteIms v2.16`）彻底修复**（支持零基带写入原位升级）。此外，`v1.2.4-r1` 及更早版本缺少未验证机型门禁，`v1.2.4-r1` / `v1.2.5-r1` 会误判拦截 `.DI.4.0.1` 运行时基带串，`v2.0.0-r1`–`v2.0.3-r1` 的 Priv ARM64 PIE 二进制缺少 `PT_INTERP`。请统一升级至 **`v2.0.6-r1`**。
 
 ## 验证范围
 

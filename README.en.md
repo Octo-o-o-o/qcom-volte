@@ -1,6 +1,6 @@
 # Qcom VoLTE — Multi-Arch (32-Bit & 64-Bit) Android 11 / 12 Calling Stack for Legacy Qualcomm
 
-**Source-available (PolyForm Noncommercial 1.0.0; commercial license available)** · [中文](README.md) · [Devices](devices/README.md) · [Install and rollback](docs/guide/INSTALL_AND_ROLLBACK.md)
+**Source-available (PolyForm Noncommercial 1.0.0; commercial license available)** · [中文](README.md) · [Translating](TRANSLATING.md) · [Devices](devices/README.md) · [Install and rollback](docs/guide/INSTALL_AND_ROLLBACK.md)
 
 **Qcom VoLTE** (evolved from `qcom32-volte` in `v2.0.0-r1` to a unified Multi-ABI 32-bit & 64-bit stack) provides an Android 11 / 12 (API 30–32) `ImsService` and device-guarded modem EFS / QMI provisioning tooling:
 
@@ -11,7 +11,9 @@
 >
 > **Modem EFS writes are risky.** Make an independent device-specific EFS backup (`modemst1`, `modemst2`, `fsg`) first, keep it off-device, and use at your own risk. `v2.0.5-r1` adds a standalone `backup-efs` command and enforces mandatory raw EFS partition backup before experimental Passport/Priv baseband writes; ordinary inspection logs and hashes remain **not a complete restorable backup**, and fixed/symmetric rollback does not guarantee restoration of every original byte.
 >
-> **CRITICAL UPGRADE NOTICE (Upgrade to `v2.0.5-r1` immediately)**: **`v2.0.4-r1` (`QcomVolteIms v2.14`) contained a P0 `RADIO_STATE_ON` regression** (comparing against `2` instead of Qualcomm QCRIL's real `10`, locking real Passport & Priv units in permanent "IMS Not Registered"). **`v2.0.5-r1` (`QcomVolteIms v2.15`) fixes this completely** via a zero-EFS in-place APK upgrade. Earlier `v1.2.4-r1` lacked the edition gate, `v1.2.4-r1`/`v1.2.5-r1` falsely rejected `.DI.4.0.1` runtime basebands, and `v2.0.0-r1`–`v2.0.3-r1` Priv ARM64 PIE binaries lacked `PT_INTERP`. Upgrade to **`v2.0.5-r1`**.
+> **Community-extensible multi-language (`v2.0.6-r1` / `QcomVolteIms v2.16`)**: Added dynamic JSON language packs across `QcomVolteIms`, `QcomVolteManager`, and the Desktop GUI/CLI (`Follow System` / `English` / `简体中文`, global English fallback, zero-code community drop-in such as Vietnamese `vi.json`; see [TRANSLATING.md](TRANSLATING.md)).
+>
+> **CRITICAL UPGRADE NOTICE (Upgrade to `v2.0.6-r1` immediately)**: **`v2.0.4-r1` (`QcomVolteIms v2.14`) contained a P0 `RADIO_STATE_ON` regression** (comparing against `2` instead of Qualcomm QCRIL's real `10`, locking real Passport & Priv units in permanent "IMS Not Registered"). **`v2.0.5-r1` and latest `v2.0.6-r1` (`QcomVolteIms v2.16`) fix this completely** via a zero-EFS in-place APK upgrade. Earlier `v1.2.4-r1` lacked the edition gate, `v1.2.4-r1`/`v1.2.5-r1` falsely rejected `.DI.4.0.1` runtime basebands, and `v2.0.0-r1`–`v2.0.3-r1` Priv ARM64 PIE binaries lacked `PT_INTERP`. Upgrade to **`v2.0.6-r1`**.
 
 ## Verification checklist
 

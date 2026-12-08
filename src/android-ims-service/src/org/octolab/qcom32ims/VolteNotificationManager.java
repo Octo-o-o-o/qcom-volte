@@ -254,17 +254,56 @@ public final class VolteNotificationManager {
             return;
         }
 
-        boolean en = isEnglishLocale();
-        ensureChannel(nm, en);
+        ImsI18n i18n = ImsI18n.forContext(context);
+        ensureChannel(nm, i18n);
+
+        String carrierShort = (dec.carrierKey != null && !dec.carrierKey.isEmpty())
+                ? i18n.tr(dec.carrierKey)
+                : (dec.carrierPlmn != null && !dec.carrierPlmn.isEmpty() ? ("PLMN " + dec.carrierPlmn) : "");
+        String carrierFull = (dec.carrierKey != null && !dec.carrierKey.isEmpty()
+                && dec.carrierPlmn != null && !dec.carrierPlmn.isEmpty())
+                ? (carrierShort + " (" + dec.carrierPlmn + ")")
+                : carrierShort;
+
+        String titleArg = ("notif_swap_active_title".equals(dec.titleKey)
+                || "notif_active_title".equals(dec.titleKey)
+                || "notif_wait_4g_title".equals(dec.titleKey)
+                || "notif_lte_pending_title".equals(dec.titleKey))
+                ? carrierShort
+                : "";
+        String bodyArg;
+        if ("notif_wait_4g_cmcc_body".equals(dec.bodyKey) || "notif_wait_4g_body".equals(dec.bodyKey)) {
+            bodyArg = dec.networkLabel;
+        } else if ("notif_swap_active_body".equals(dec.bodyKey)
+                || "notif_active_body".equals(dec.bodyKey)
+                || "notif_swap_reboot_body".equals(dec.bodyKey)
+                || "notif_modem_inactive_body".equals(dec.bodyKey)
+                || "notif_lte_pending_body".equals(dec.bodyKey)) {
+            bodyArg = carrierFull;
+        } else {
+            bodyArg = "";
+        }
+        String renderedTitle = (dec.titleKey != null && !dec.titleKey.isEmpty())
+                ? (titleArg.isEmpty() ? i18n.tr(dec.titleKey) : i18n.trf(dec.titleKey, titleArg))
+                : dec.title;
+        if (renderedTitle.equals(dec.titleKey)) {
+            renderedTitle = dec.title;
+        }
+        String renderedBody = (dec.bodyKey != null && !dec.bodyKey.isEmpty())
+                ? (bodyArg.isEmpty() ? i18n.tr(dec.bodyKey) : i18n.trf(dec.bodyKey, bodyArg))
+                : dec.body;
+        if (renderedBody.equals(dec.bodyKey)) {
+            renderedBody = dec.body;
+        }
 
         PendingIntent tapIntent = buildTapPendingIntent(context);
         int accentArgb = (dec.kind == VolteStatusNotificationLogic.Kind.ACTIVATED) ? 0xFF2E654D : 0xFF984B3E;
 
         Notification.Builder nb = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_volte)
-                .setContentTitle(dec.title)
-                .setContentText(dec.body)
-                .setStyle(new Notification.BigTextStyle().bigText(dec.body))
+                .setContentTitle(renderedTitle)
+                .setContentText(renderedBody)
+                .setStyle(new Notification.BigTextStyle().bigText(renderedBody))
                 .setColor(accentArgb)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
@@ -279,14 +318,12 @@ public final class VolteNotificationManager {
 
         nm.notify(NOTIFICATION_ID, nb.build());
         lastSummary = trigger + ":posted:" + dec.kind.name();
-        Log.i(TAG, lastSummary + " title=" + dec.title);
+        Log.i(TAG, lastSummary + " title=" + renderedTitle);
     }
 
-    private static void ensureChannel(NotificationManager nm, boolean english) {
-        String name = english ? "VoLTE Status & SIM Swap Alerts" : "VoLTE 激活与换卡状态通知";
-        String desc = english
-                ? "Notifies whether 4G VoLTE is active or if a reboot is needed after boot, SIM swap, or provisioning."
-                : "在开机、更换 SIM 卡或写入基带配置后，提示 VoLTE 是否激活就绪或需要重启手机。";
+    private static void ensureChannel(NotificationManager nm, ImsI18n i18n) {
+        String name = i18n.tr("notif_channel_name");
+        String desc = i18n.tr("notif_channel_desc");
         NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT);
         ch.setDescription(desc);

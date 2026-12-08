@@ -30,8 +30,8 @@ public final class VolteManagerLogic {
     public static final String STATUS_AUTHORITY = "org.octolab.qcom32ims.status";
     public static final String ROM_BUNDLED_STATUS_AUTHORITY = "com.passport.volte.status";
     public static final String STATUS_METHOD = "get_status";
-    public static final String TARGET_IMS_VERSION = "2.15-qcom32-volte";
-    public static final String TARGET_IMS_SHORT = "v2.15";
+    public static final String TARGET_IMS_VERSION = "2.16-qcom32-volte";
+    public static final String TARGET_IMS_SHORT = "v2.16";
     public static final String EXPERIMENTAL_CONFIRMATION = "I UNDERSTAND UNVERIFIED BASEBAND WRITE";
     public static final String GITHUB_REPO_URL = "https://github.com/Octo-o-o-o/qcom-volte";
 
@@ -66,6 +66,8 @@ public final class VolteManagerLogic {
         public final String carrierSummary;
         public final String headlineZh;
         public final String headlineEn;
+        public final String headlineKey;
+        public final String[] headlineArgs;
 
         public StatusSnapshot(
                 String matchedProfileId,
@@ -155,30 +157,48 @@ public final class VolteManagerLogic {
             String shortVer = formatShortImsVersion(this.imsServiceVersion);
             String verTag = shortVer.isEmpty() ? "" : (" v" + shortVer);
             if (this.volteHealthy && this.romBundledIms) {
+                this.headlineKey = "headline_rom_bundled_healthy";
+                this.headlineArgs = new String[]{this.imsPackageName, verTag};
                 this.headlineZh = "VoLTE 已就绪 · 系统已内置 " + this.imsPackageName + verTag + "（可直接使用，也可不动基带平滑升级官方新版）";
                 this.headlineEn = "VoLTE ready · ROM built-in " + this.imsPackageName + verTag + " active (ready to use, or switch smoothly to official APK)";
             } else if (this.volteHealthy) {
+                this.headlineKey = "headline_healthy";
+                this.headlineArgs = new String[]{verTag};
                 this.headlineZh = "VoLTE 已就绪" + verTag + "（可直接拔线，用系统拨号器实测通话与 4G 信号）";
                 this.headlineEn = "VoLTE ready" + verTag + " (unplug USB and verify with a native Dialer call + LTE)";
             } else if (this.radioUnavailable && imsServicePresent) {
+                this.headlineKey = "headline_radio_unavailable";
+                this.headlineArgs = new String[0];
                 this.headlineZh = "手机当前无信号 / 未读到 SIM 卡 — 可点下方清理恢复再核查 ROM 与基带（不保证恢复原值或信号）";
                 this.headlineEn = "No cellular signal / SIM unavailable — Run cleanup below and verify ROM & baseband (original bytes/signal not guaranteed)";
             } else if (this.romBundledIms) {
+                this.headlineKey = "headline_rom_bundled_need_modem";
+                this.headlineArgs = new String[]{this.imsPackageName, verTag};
                 this.headlineZh = "系统已内置 VoLTE 组件（" + this.imsPackageName + verTag + "），只差开启手机基带 VoLTE · 点下方即可选择启用或升级官方新版";
                 this.headlineEn = "ROM already includes VoLTE (" + this.imsPackageName + verTag + "), modem VoLTE not enabled yet — tap below to enable or switch to official";
             } else if (!isVerifiedEfsProfile) {
+                this.headlineKey = "headline_readonly";
+                this.headlineArgs = new String[0];
                 this.headlineZh = "当前机型处于只读保护模式（点下方「机型检测与适配指引」查看详情或用 AI 自助适配）";
                 this.headlineEn = "Read-only protection mode for this model (tap 'Device Check & Porting Guide' below)";
             } else if (imsServicePresent && telemetryAvailable) {
+                this.headlineKey = "headline_waiting_reg";
+                this.headlineArgs = new String[]{verTag};
                 this.headlineZh = "VoLTE 服务已运行" + verTag + "，等待运营商 4G/VoLTE 注册（请确认 4G 信号与卡已开通 VoLTE）";
                 this.headlineEn = "VoLTE service running" + verTag + ", waiting for 4G LTE / carrier VoLTE registration";
             } else if (imsServicePresent && !suAvailable) {
+                this.headlineKey = "headline_installed_nosu";
+                this.headlineArgs = new String[]{verTag};
                 this.headlineZh = "VoLTE 服务已安装" + verTag + "（无本机 Root，可直接拨号实测或连电脑查看详细状态）";
                 this.headlineEn = "VoLTE service installed" + verTag + " (no local su; test a call directly or check via PC)";
             } else if (!suAvailable) {
+                this.headlineKey = "headline_no_su";
+                this.headlineArgs = new String[0];
                 this.headlineZh = "未检测到本机 Root：请用数据线连接电脑，打开 Qcom VoLTE 桌面工具一键开启";
                 this.headlineEn = "No local su: connect USB and use the Qcom VoLTE desktop tool (ADB Root)";
             } else {
+                this.headlineKey = "headline_not_active";
+                this.headlineArgs = new String[0];
                 this.headlineZh = "VoLTE 尚未开启：点击下方「一键开启 VoLTE」或重启后刷新状态";
                 this.headlineEn = "VoLTE not active yet: tap 'Enable VoLTE' below or reboot and refresh";
             }
@@ -193,6 +213,10 @@ public final class VolteManagerLogic {
         public final String detailZh;
         public final String detailEn;
         public final boolean prebuiltApkCompatible;
+        public final String displayNameKey;
+        public final String[] displayNameArgs;
+        public final String detailKey;
+        public final String[] detailArgs;
 
         public DeviceCatalogMatch(
                 String route,
@@ -202,6 +226,32 @@ public final class VolteManagerLogic {
                 String detailZh,
                 String detailEn,
                 boolean prebuiltApkCompatible) {
+            this(
+                    route,
+                    familyId,
+                    displayNameZh,
+                    displayNameEn,
+                    detailZh,
+                    detailEn,
+                    prebuiltApkCompatible,
+                    "",
+                    new String[0],
+                    "",
+                    new String[0]);
+        }
+
+        public DeviceCatalogMatch(
+                String route,
+                String familyId,
+                String displayNameZh,
+                String displayNameEn,
+                String detailZh,
+                String detailEn,
+                boolean prebuiltApkCompatible,
+                String displayNameKey,
+                String[] displayNameArgs,
+                String detailKey,
+                String[] detailArgs) {
             this.route = route;
             this.familyId = familyId;
             this.displayNameZh = displayNameZh;
@@ -209,6 +259,10 @@ public final class VolteManagerLogic {
             this.detailZh = detailZh;
             this.detailEn = detailEn;
             this.prebuiltApkCompatible = prebuiltApkCompatible;
+            this.displayNameKey = displayNameKey != null ? displayNameKey : "";
+            this.displayNameArgs = displayNameArgs != null ? displayNameArgs : new String[0];
+            this.detailKey = detailKey != null ? detailKey : "";
+            this.detailArgs = detailArgs != null ? detailArgs : new String[0];
         }
     }
 
@@ -404,7 +458,11 @@ public final class VolteManagerLogic {
                     "BlackBerry Priv venice (ARM64 · one STV100 verified on Unicom & Telecom)",
                     "已在 LineageOS 18.1（Android 11 / AAQ289 MPSS.BO.2.6）验证一台联通 46001 与电信 46003/46011 主被叫通话、冷重启与 5.1 秒飞行模式自恢复；移动 46000 待实卡复核。",
                     "Verified on one LineageOS 18.1 (Android 11 / AAQ289 MPSS.BO.2.6) unit with Unicom 46001 & Telecom 46003/46011 MO/MT calls, cold reboot, and 5.1s airplane recovery; China Mobile 46000 pending live check.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_priv_ready",
+                    new String[0],
+                    "cat_detail_priv_ready",
+                    new String[0]);
         }
         if (abiL.startsWith("arm64")) {
             return new DeviceCatalogMatch(
@@ -414,7 +472,11 @@ public final class VolteManagerLogic {
                     "Unverified 64-Bit Platform (Read-Only)",
                     "检测到 64 位 ABI (" + cpuAbi + ")；当前仅验证了 BlackBerry Priv (venice / MSM8992)，其他 64 位机型保持只读锁定以防破坏基带。",
                     "Detected 64-bit ABI (" + cpuAbi + "); only BlackBerry Priv (venice / MSM8992) is verified for 64-bit writes; other 64-bit devices remain read-only.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_unsupported_64bit",
+                    new String[0],
+                    "cat_detail_unsupported_64bit",
+                    new String[]{String.valueOf(cpuAbi)});
         }
         if (devL.equals("k3gxx") || devL.equals("k3g") || modU.contains("G900H")
                 || platL.contains("exynos") || platL.contains("universal5422")
@@ -426,7 +488,11 @@ public final class VolteManagerLogic {
                     "Non-Qualcomm Platform (Unsupported)",
                     "当前设备平台 (" + boardPlatform + " / " + model + ") 并非高通骁龙基带，无法使用 QMI/EFS2 通话栈。",
                     "Board platform (" + boardPlatform + " / " + model + ") is not Qualcomm Snapdragon.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_non_qualcomm",
+                    new String[0],
+                    "cat_detail_non_qualcomm",
+                    new String[]{String.valueOf(boardPlatform), String.valueOf(model)});
         }
         if (devL.equals("pisces") || modU.equals("MI 4W") || modU.equals("MI 3W") || modU.equals("MI 4C")) {
             return new DeviceCatalogMatch(
@@ -436,7 +502,11 @@ public final class VolteManagerLogic {
                     "Xiaomi 3G-Only Variant (No LTE Baseband)",
                     model + " (" + device + ") 为联通/电信 3G 硬件版，无 4G LTE 基带，硬件上无法支持 VoLTE。",
                     model + " (" + device + ") is a 3G-only hardware edition without a 4G LTE modem.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_xiaomi_3g",
+                    new String[0],
+                    "cat_detail_xiaomi_3g",
+                    new String[]{String.valueOf(model), String.valueOf(device)});
         }
         if (modU.contains("G900A") || modU.contains("G900V")) {
             return new DeviceCatalogMatch(
@@ -446,7 +516,11 @@ public final class VolteManagerLogic {
                     "Locked-Bootloader Carrier S5 Variant",
                     "美版定制款 " + model + " 存在 Bootloader 签名锁限制，请注意刷机风险。",
                     model + " has carrier bootloader restrictions; verify unlock status carefully.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_locked_s5",
+                    new String[0],
+                    "cat_detail_locked_s5",
+                    new String[]{String.valueOf(model)});
         }
         if (devL.equals("hammerhead") || modU.equals("NEXUS 5") || modU.contains("LG-D820") || modU.contains("LG-D821")) {
             return new DeviceCatalogMatch(
@@ -456,7 +530,11 @@ public final class VolteManagerLogic {
                     "Google Nexus 5 (Modem Lacks qipcall IMS Engine)",
                     "Nexus 5 (hammerhead) 原厂高通基带裁剪了 Hexagon qipcall VoLTE 引擎，需先核查基带符号。",
                     "Stock Nexus 5 (hammerhead) baseband omits the Hexagon qipcall IMS engine.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_nexus5",
+                    new String[0],
+                    "cat_detail_nexus5",
+                    new String[0]);
         }
 
         if (verifyPassportIdentity(model, device, sdkInt)) {
@@ -468,7 +546,11 @@ public final class VolteManagerLogic {
                         "BlackBerry Passport wolverine (Android 12 · ROM-bundled calls verified on one SQW100-1)",
                         "已在社区 LineageOS 19.1（Android 12）验证一台联通 46001 通过 ROM 内置 com.passport.volte 完成主被叫通话；无内置 IMS 的纯净 Android 12 独立部署尚未真机验证。",
                         "Android 12 (LineageOS 19.1) calls verified on one 46001 unit with ROM-bundled com.passport.volte; standalone deploy on clean Android 12 ROMs is not yet live-verified.",
-                        testKeys);
+                        testKeys,
+                        "cat_name_passport_12_ready",
+                        new String[0],
+                        "cat_detail_passport_12_ready",
+                        new String[0]);
             }
             return new DeviceCatalogMatch(
                     "VERIFIED_PASSPORT_READY",
@@ -477,7 +559,11 @@ public final class VolteManagerLogic {
                     "BlackBerry Passport wolverine (one SQW100-1 verified)",
                     "联通 46001 已实测通话；电信仅验证 LTE 与 IMS 注册，通话未测。",
                     "46001 calls verified on one unit; Telecom LTE and IMS registration only, calls untested.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_passport_ready",
+                    new String[0],
+                    "cat_detail_passport_ready",
+                    new String[0]);
         }
         if (isExperimentalPassportEdition(model, device, sdkInt)) {
             return new DeviceCatalogMatch("EXPERIMENTAL_UNVERIFIED_EDITION", PROFILE_WOLVERINE_ID,
@@ -485,7 +571,11 @@ public final class VolteManagerLogic {
                     "Passport experimental edition (Silver Edition oslo / AT&T wichita / Porsche keian)",
                     "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证；支持自动备份原始 EFS 与二次输入确认后一键开启，回滚始终可用。",
                     "EXPERIMENTAL — NOT VERIFIED ON REAL HARDWARE / 实验性，未经真机验证; experimental enable available with mandatory raw EFS backup + typed confirmation; rollback remains available.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_passport_exp",
+                    new String[0],
+                    "cat_detail_passport_exp",
+                    new String[0]);
         }
         if (isPassportWseriesCodename(devL) || matchesPassportModelToken(modU)) {
             return new DeviceCatalogMatch(
@@ -495,48 +585,71 @@ public final class VolteManagerLogic {
                     "BlackBerry Passport Family (Requires Android 11 / 12 · API 30–32)",
                     "检测到 Passport 机型但系统为 SDK " + sdkInt + "；若为原厂 BB10 系统请访问 bb10-volte.octoooo.com，Android 请刷 LineageOS 18.1 或 19.1。",
                     "Passport detected on SDK " + sdkInt + "; use bb10-volte.octoooo.com for BB10 OS or LineageOS 18.1 / 19.1 for Android 11 / 12.",
-                    testKeys);
+                    testKeys,
+                    "cat_name_passport_needs_rom",
+                    new String[0],
+                    "cat_detail_passport_needs_rom",
+                    new String[]{String.valueOf(sdkInt)});
         }
 
         String famId = "generic-qcom32-candidate";
-        String nameZh = "高通 32 位候选机型（" + (model == null || model.isEmpty() ? devL : model) + "）";
-        String nameEn = "32-Bit Qualcomm Candidate (" + (model == null || model.isEmpty() ? devL : model) + ")";
+        String modLabel = (model == null || model.isEmpty()) ? devL : model;
+        String nameZh = "高通 32 位候选机型（" + modLabel + "）";
+        String nameEn = "32-Bit Qualcomm Candidate (" + modLabel + ")";
+        String nameKey = "cat_name_generic_candidate";
+        String[] nameArgs = new String[]{modLabel};
         if (devL.startsWith("klte") || modU.contains("SM-G900") || modU.contains("SCL23") || modU.contains("SC-04F")) {
             famId = "samsung-galaxy-s5-klte";
+            nameKey = "cat_name_klte";
+            nameArgs = new String[0];
             nameZh = "三星 Galaxy S5 系列 (klte / MSM8974AC)";
             nameEn = "Samsung Galaxy S5 Family (klte / MSM8974AC)";
         } else if (devL.equals("cancro") || devL.equals("virgo") || modU.contains("MI 4") || modU.contains("MI NOTE")) {
             famId = "xiaomi-mi4-cancro";
+            nameKey = "cat_name_cancro";
+            nameArgs = new String[0];
             nameZh = "小米 4 LTE / 小米 Note 系列 (cancro / virgo / MSM8974AC)";
             nameEn = "Xiaomi Mi 4 LTE / Mi Note Family (cancro / virgo / MSM8974AC)";
         } else if (devL.equals("bacon") || devL.startsWith("find7") || modU.contains("A0001") || modU.contains("ONEPLUS") || modU.contains("X900") || modU.contains("X907")) {
             famId = "oneplus-one-bacon";
+            nameKey = "cat_name_bacon";
+            nameArgs = new String[0];
             nameZh = "一加 1 / OPPO Find 7 系列 (bacon / find7 / MSM8974AC)";
             nameEn = "OnePlus One / OPPO Find 7 Family (bacon / find7 / MSM8974AC)";
         } else if (devL.equals("sirius") || devL.equals("leo") || devL.equals("z3") || devL.equals("aries")
                 || devL.equals("z3c") || devL.equals("honami") || devL.equals("amami") || devL.equals("castor")
                 || brandL.equals("sony") || modU.contains("XPERIA") || modU.startsWith("D65") || modU.startsWith("D66") || modU.startsWith("D58")) {
             famId = "sony-xperia-z1-z2-z3";
+            nameKey = "cat_name_sony";
+            nameArgs = new String[0];
             nameZh = "索尼 Xperia Z1 / Z2 / Z3 系列 (Shinano / Rhine MSM8974)";
             nameEn = "Sony Xperia Z1 / Z2 / Z3 Family (Shinano / Rhine MSM8974)";
         } else if (devL.equals("d855") || devL.startsWith("d85") || devL.startsWith("f400") || devL.equals("ls990")
                 || devL.equals("vs985") || devL.startsWith("d80") || devL.equals("g3") || devL.equals("g2")
                 || modU.contains("LG-D85") || modU.contains("LG-D80") || modU.contains("LG-F400")) {
             famId = "lg-g3-g2-msm8974";
+            nameKey = "cat_name_lg";
+            nameArgs = new String[0];
             nameZh = "LG G3 / G2 系列 (d855 / d802 / MSM8974)";
             nameEn = "LG G3 / G2 Family (d855 / d802 / MSM8974)";
         } else if (devL.startsWith("m8") || devL.equals("b2ul") || modU.contains("ONE M8") || modU.contains("HTC_M8")) {
             famId = "htc-one-m8";
+            nameKey = "cat_name_m8";
+            nameArgs = new String[0];
             nameZh = "HTC One M8 系列 (m8 / MSM8974AB/AC)";
             nameEn = "HTC One M8 Family (m8 / MSM8974AB/AC)";
         } else if (devL.equals("victara") || devL.equals("shamu") || devL.equals("quark")
                 || modU.contains("NEXUS 6") || modU.contains("XT109") || modU.contains("XT1225") || modU.contains("XT1254")) {
             famId = "motorola-victara-shamu";
+            nameKey = "cat_name_moto";
+            nameArgs = new String[0];
             nameZh = "Moto X 2014 / Droid Turbo / Nexus 6 系列 (victara / shamu)";
             nameEn = "Moto X 2014 / Droid Turbo / Nexus 6 Family (victara / shamu)";
         } else if (devL.startsWith("hlte") || devL.startsWith("trlte") || devL.startsWith("ks01lte")
                 || modU.contains("SM-N9005") || modU.contains("SM-N910") || modU.contains("GT-I9506")) {
             famId = "samsung-note3-note4-s4ltea";
+            nameKey = "cat_name_note3";
+            nameArgs = new String[0];
             nameZh = "三星 Note 3 / Note 4 / S4 LTE-A 骁龙版 (hlte / trlte / ks01lte)";
             nameEn = "Samsung Note 3 / Note 4 / S4 LTE-A Snapdragon (hlte / trlte / ks01lte)";
         }
@@ -549,7 +662,11 @@ public final class VolteManagerLogic {
                     nameEn,
                     "当前系统为 Android SDK " + sdkInt + "，需先刷入 LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32) 再进行 4-Gate 适配。",
                     "Running Android SDK " + sdkInt + "; flash LineageOS 18.1 / 19.1 (Android 11 / 12, API 30–32) first before 4-Gate porting.",
-                    testKeys);
+                    testKeys,
+                    nameKey,
+                    nameArgs,
+                    "cat_detail_needs_rom",
+                    new String[]{String.valueOf(sdkInt)});
         }
 
         return new DeviceCatalogMatch(
@@ -559,7 +676,11 @@ public final class VolteManagerLogic {
                 nameEn,
                 "通用 Android 11 / 12 通话栈 Qcom32VolteIms 可复用；基带 EFS 槽位需使用 AI + GitHub 仓库内置 Skill 按 4-Gate 只读审计后建档。",
                 "Generic Qcom32VolteIms stack is reusable on Android 11 / 12; use AI + the GitHub repo built-in Skill to run 4-Gate read-only PDP slot discovery.",
-                testKeys);
+                testKeys,
+                nameKey,
+                nameArgs,
+                "cat_detail_candidate",
+                new String[0]);
     }
 
     public static boolean isPassportBasebandPropCompatible(String basebandProp) {

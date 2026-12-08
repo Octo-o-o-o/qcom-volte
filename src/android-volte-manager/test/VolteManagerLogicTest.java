@@ -494,8 +494,8 @@ public final class VolteManagerLogicTest {
                 && !privRbSh.contains("method clear_override")
                 && privRbSh.contains("pm uninstall org.octolab.qcom32ims"),
                 "Priv rollback script clears override via VolteAdminReceiver, deletes IMS profile BEFORE EFS rollback+SYNC, and uninstalls APK");
-        check("2.15".equals(VolteManagerLogic.formatShortImsVersion(VolteManagerLogic.TARGET_IMS_VERSION)),
-                "Target IMS version formats cleanly (2.15)");
+        check("2.16".equals(VolteManagerLogic.formatShortImsVersion(VolteManagerLogic.TARGET_IMS_VERSION)),
+                "Target IMS version formats cleanly (2.16)");
 
         // 9c. v2.0.5-r1: experimental Passport editions + offline-audited Priv basebands + mandatory raw EFS backup
         check(VolteManagerLogic.isExperimentalConfirmationValid("I UNDERSTAND UNVERIFIED BASEBAND WRITE"),
@@ -581,6 +581,29 @@ public final class VolteManagerLogicTest {
             rejectedBadQuote = true;
         }
         check(rejectedBadQuote, "Unsafe shell quote rejected");
+
+        // 10. I18nCatalog + structured headlineKey / catalog keys
+        Path mgrI18n = Paths.get("src/android-volte-manager/assets/i18n");
+        String enJson = new String(Files.readAllBytes(mgrI18n.resolve("en.json")), StandardCharsets.UTF_8);
+        String zhJson = new String(Files.readAllBytes(mgrI18n.resolve("zh.json")), StandardCharsets.UTF_8);
+        I18nCatalog i18n = new I18nCatalog();
+        i18n.addPackJson(enJson);
+        i18n.addPackJson(zhJson);
+        i18n.addPackJson("{\"_meta\":{\"code\":\"vi\",\"name\":\"Vietnamese\",\"native_name\":\"Ti\u1ebfng Vi\u1ec7t\",\"direction\":\"ltr\"},\"strings\":{\"app_title\":\"Tro ly Qcom VoLTE\"}}");
+
+        java.util.List<I18nCatalog.LangOption> opts = i18n.availableLanguages("en");
+        check(opts.size() == 4 && "auto".equals(opts.get(0).code) && "en".equals(opts.get(1).code)
+                && "zh".equals(opts.get(2).code) && "vi".equals(opts.get(3).code), "Manager picker order auto->en->zh->vi");
+        check("Tro ly Qcom VoLTE".equals(i18n.tr("vi", "app_title")), "vi translated key");
+        check(i18n.tr("en", "btn_rollback").equals(i18n.tr("vi", "btn_rollback")), "missing vi key falls back to en");
+        check("Switch Smoothly to Official A {0} B (No Modem Changes)".equals(
+                i18n.trf("en", "btn_upgrade_switch", "A {0} B")), "single-pass placeholder substitution");
+        check(!snapRomBundled.headlineKey.isEmpty() && !i18n.tr("en", snapRomBundled.headlineKey).equals(snapRomBundled.headlineKey),
+                "headlineKey exists in en.json");
+        check(!wolv12Cat.displayNameKey.isEmpty() && !i18n.tr("en", wolv12Cat.displayNameKey).equals(wolv12Cat.displayNameKey),
+                "displayNameKey exists in en.json");
+        check(!wolv12Cat.detailKey.isEmpty() && !i18n.tr("en", wolv12Cat.detailKey).equals(wolv12Cat.detailKey),
+                "detailKey exists in en.json");
 
         System.out.println("PASS VolteManagerLogicTest assertions=" + passed);
     }

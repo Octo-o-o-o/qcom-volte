@@ -23,7 +23,7 @@ import org.passport.imsbridge.legacy.RegistrationObservation;
 import org.passport.imsbridge.legacy.ServiceStatusObservation;
 
 /**
- * Pure-Java JDK-17 host qualification suite for Qcom32VolteIms v2.15.
+ * Pure-Java JDK-17 host qualification suite for Qcom32VolteIms v2.16.
  *
  * Exercises the exact production bytecode of RilImsWire, RilImsCoreClient, CallStateEngine,
  * QmiProbeSummaryParser, and VolteStatusNotificationLogic; cross-checks wire frames byte-for-byte
@@ -56,6 +56,7 @@ public final class Qcom32VolteImsHostTest {
         testStatusNotificationStateMachine();
         testV214HardeningRegressions();
         testV215RealWireRadioStateTen();
+        testImsI18nCatalog();
         System.out.println("PASS; assertions=" + assertions + "; forbidden_26_30=0");
     }
 
@@ -1928,5 +1929,36 @@ public final class Qcom32VolteImsHostTest {
             client.stop();
             server.closeServer();
         }
+    }
+
+    private static void testImsI18nCatalog() throws Exception {
+        java.nio.file.Path i18nDir = java.nio.file.Paths.get("src/android-ims-service/assets/i18n");
+        String enJson = new String(java.nio.file.Files.readAllBytes(i18nDir.resolve("en.json")), "UTF-8");
+        String zhJson = new String(java.nio.file.Files.readAllBytes(i18nDir.resolve("zh.json")), "UTF-8");
+        ImsI18nCatalog cat = new ImsI18nCatalog();
+        cat.addPackJson(enJson);
+        cat.addPackJson(zhJson);
+        cat.addPackJson("{\"_meta\":{\"code\":\"vi\",\"name\":\"Vietnamese\",\"native_name\":\"Ti\u1ebfng Vi\u1ec7t\",\"direction\":\"ltr\"},\"strings\":{\"notif_reboot_title\":\"Da cau hinh VoLTE \u2014 Can khoi dong lai\",\"carrier_china_unicom\":\"China Unicom\"}}");
+
+        check("vi".equals(ImsI18nCatalog.resolveTag("vi-VN", cat.availableCodes())), "resolveTag vi-VN -> vi");
+        check("zh".equals(ImsI18nCatalog.resolveTag("zh_CN", cat.availableCodes())), "resolveTag zh_CN -> zh");
+        check("en".equals(ImsI18nCatalog.resolveTag("fr-FR", cat.availableCodes())), "resolveTag unknown -> en");
+        check("Da cau hinh VoLTE \u2014 Can khoi dong lai".equals(cat.tr("vi", "notif_reboot_title")), "vi translated key");
+        check(cat.tr("en", "notif_channel_name").equals(cat.tr("vi", "notif_channel_name")), "missing vi key falls back to en");
+        check("VoLTE Active & Ready \u00b7 A {0} B".equals(cat.trf("en", "notif_active_title", "A {0} B")), "single-pass placeholder substitution");
+
+        VolteStatusNotificationLogic.SessionState st = new VolteStatusNotificationLogic.SessionState();
+        VolteStatusNotificationLogic.Decision dReboot =
+                VolteStatusNotificationLogic.markRebootRequired(st, "boot-i18n", true);
+        check(!dReboot.titleKey.isEmpty() && !cat.tr("en", dReboot.titleKey).equals(dReboot.titleKey), "reboot titleKey in en.json");
+        check(!dReboot.bodyKey.isEmpty() && !cat.tr("en", dReboot.bodyKey).equals(dReboot.bodyKey), "reboot bodyKey in en.json");
+
+        VolteStatusNotificationLogic.Decision dActive = VolteStatusNotificationLogic.evaluate(
+                new VolteStatusNotificationLogic.SessionState(),
+                new VolteStatusNotificationLogic.EvalInput(
+                        "boot-i18n-2", false, false, true, "46001", "LTE", "wolverine", true, true, 0, true, 10_000L));
+        check("notif_active_title".equals(dActive.titleKey), "active titleKey");
+        check("carrier_china_unicom".equals(dActive.carrierKey), "carrierKey resolved");
+        check(!cat.tr("en", dActive.titleKey).equals(dActive.titleKey), "active titleKey in en.json");
     }
 }

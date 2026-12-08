@@ -1,0 +1,37 @@
+{
+  "_meta": {
+    "code": "en",
+    "name": "English",
+    "native_name": "English",
+    "direction": "ltr"
+  },
+  "strings": {
+    "notif_channel_name": "VoLTE Status & SIM Swap Alerts",
+    "notif_channel_desc": "Notifies whether 4G VoLTE is active or if a reboot is needed after boot, SIM swap, or provisioning.",
+    "carrier_china_unicom": "China Unicom",
+    "carrier_china_telecom": "China Telecom",
+    "carrier_china_mobile": "China Mobile",
+    "carrier_china_broadnet": "China Broadnet",
+    "carrier_active_sim": "Active SIM",
+    "notif_reboot_title": "VoLTE Configured — Reboot Required",
+    "notif_reboot_body": "Modem VoLTE EFS & Android IMS binding saved. Reboot your phone once to complete activation.",
+    "notif_swap_active_title": "SIM Swapped: VoLTE Active · {0}",
+    "notif_swap_active_body": "{0} 4G HD Voice & LTE data continuity are ready.",
+    "notif_active_title": "VoLTE Active & Ready · {0}",
+    "notif_active_body": "{0} 4G HD Voice & LTE data continuity are active. Tap for live status.",
+    "notif_radio_title": "Modem/SIM Not Ready (No Signal) — Rollback VoLTE",
+    "notif_radio_body_venice": "Modem failed to initialize after boot. Check LineageOS 18.1 and AAQ289 (MPSS.BO.2.6) baseband. Open Manager or consider PC rollback; original EFS values and signal recovery are not guaranteed.",
+    "notif_radio_body_wolverine": "Modem failed to initialize after boot. Check legacy imsqmidaemon and AAB982 baseband. Open Manager or consider fixed PC rollback; original EFS values and signal recovery are not guaranteed.",
+    "notif_radio_body_generic": "Modem failed to initialize after boot. Check ROM/baseband compatibility or run rollback; original EFS values and signal recovery are not guaranteed.",
+    "notif_swap_reboot_title": "SIM Swap Detected — Reboot to Activate VoLTE",
+    "notif_swap_reboot_body": "Persistent binding saved for {0}, but modem IMS has not registered yet. Please reboot your phone once.",
+    "notif_wait_4g_cmcc_title": "Not on 4G LTE · VoLTE Standby (China Mobile)",
+    "notif_wait_4g_cmcc_body": "Current network: {0} (Passport supports FDD B3/B8 only, not TDD B38–B41). VoLTE activates automatically on 4G.",
+    "notif_wait_4g_title": "Awaiting 4G LTE · VoLTE Standby ({0})",
+    "notif_wait_4g_body": "Current network: {0}. VoLTE will activate automatically once 4G LTE connects.",
+    "notif_modem_inactive_title": "Modem VoLTE Inactive — Reboot or Provision",
+    "notif_modem_inactive_body": "Connected to {0} 4G LTE, but modem VoLTE config is not active. Reboot once or run Qcom VoLTE provisioning.",
+    "notif_lte_pending_title": "On 4G LTE, VoLTE Not Registered · {0}",
+    "notif_lte_pending_body": "{0} is on 4G LTE, awaiting carrier IMS registration. Verify VoLTE is enabled on this SIM or reboot once."
+  }
+}
